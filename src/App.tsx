@@ -122,11 +122,6 @@ function App() {
     );
   };
 
-  const notifyPreview = (message: string) => {
-    setNotice(message);
-    setMenuOpen(false);
-  };
-
   return (
     <div className="site-shell">
       <div className="announcement">
