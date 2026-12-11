@@ -5,7 +5,6 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
-  Clock3,
   Droplets,
   Flame,
   HandHelping,
@@ -102,8 +101,6 @@ function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [modal]);
-
-  const selectedService = services.find((service) => service.id === selectedServiceId);
 
   const scrollTo = (id: string) => {
     setMenuOpen(false);
