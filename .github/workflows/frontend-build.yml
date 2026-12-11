@@ -21,5 +21,8 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Run helper matching tests
+        run: npm run test
+
       - name: Build frontend
         run: npm run build
