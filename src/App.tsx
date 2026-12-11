@@ -2,14 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import {
   ArrowLeft, ArrowRight, Bell, CalendarDays, Camera, Check, CheckCheck,
-  ChevronDown, ChevronRight, CircleAlert, CircleCheck, Clock3, Headphones,
-  HeartHandshake, Home, KeyRound, MapPin, MessageCircle, MoreHorizontal,
-  Plus, RefreshCw, Search, Send, ShieldCheck, SlidersHorizontal, Sparkles,
-  UserRound, Wallet, X, BadgeCheck, Phone, Settings2, Trash2, RotateCcw,
+  ChevronDown, ChevronRight, CircleAlert, CircleCheck, Headphones,
+  HeartHandshake, KeyRound, MapPin, MoreHorizontal,
+  Plus, RefreshCw, Search, Send, ShieldCheck, Sparkles,
+  X, BadgeCheck, Phone, Settings2, RotateCcw,
 } from "lucide-react";
 import type {
   DemoState, Helper, NotificationItem, RequestStatus, Routine,
-  RoutineFrequency, ScreenId, Service, ServiceRequest,
+  RoutineFrequency, ScreenId, ServiceRequest,
 } from "./app/types";
 import { REQUEST_STATUS_LABELS } from "./app/types";
 import { SERVICES, HELPERS } from "./data/demoData";
@@ -56,10 +56,6 @@ const statusTone: Record<RequestStatus, string> = {
   completed: "status-complete",
   cancelled: "status-muted",
 };
-
-function shortDate(value: string) {
-  return value.split(" · ")[0];
-}
 
 function App() {
   const [demo, setDemo] = useState<DemoState>(() => loadDemoState());
@@ -401,7 +397,7 @@ function App() {
     <div className="screen screen-home">
       <div className="welcome-row">
         <div>
-          <p className="eyebrow">TUESDAY, DECEMBER 11</p>
+          <p className="eyebrow">YOUR DAY, MADE EASIER</p>
           <h1>Good morning, {demo.customer.name}<span className="wave">✳</span></h1>
           <p className="muted-copy">Let's make today a little easier.</p>
         </div>
@@ -698,7 +694,7 @@ function App() {
         <section className="detail-section">
           <div className="section-title-row"><div><p className="eyebrow">THE JOURNEY</p><h2>Request timeline</h2></div><span className="timeline-count">{request.updates.length} updates</span></div>
           <div className="timeline">
-            {request.updates.map((update, index) => (
+            {request.updates.map((update) => (
               <div className={update.done ? "timeline-item done" : "timeline-item"} key={update.id}>
                 <span className="timeline-marker">{update.done ? <Check size={12} /> : <span />}</span>
                 <div className="timeline-content"><div><h3>{update.title}</h3><time>{update.dateLabel}</time></div><p>{update.detail}</p></div>
@@ -939,7 +935,7 @@ function MenuRow({ icon, title, detail, onClick }: { icon: React.ReactNode; titl
 }
 
 function StarRating({ rating }: { rating: number }) {
-  return <span className="star-rating">★</span>;
+  return <span className="star-rating" role="img" aria-label={`Rated ${rating} out of 5`}>★</span>;
 }
 
 function EmptyState({ icon, title, body, action, onAction }: { icon: React.ReactNode; title: string; body: string; action: string; onAction: () => void }) {
