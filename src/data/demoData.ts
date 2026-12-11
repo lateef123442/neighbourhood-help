@@ -124,8 +124,6 @@ export const HELPERS: Helper[] = [
   },
 ];
 
-const now = "Today, 9:24 AM";
-
 export const SEED_DEMO_STATE: DemoState = {
   customer: {
     name: "Sarah",
