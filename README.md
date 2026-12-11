@@ -57,6 +57,7 @@ npm run dev
 Create and preview a production build:
 
 ```bash
+npm run test
 npm run build
 npm run preview
 ```
