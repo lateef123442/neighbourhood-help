@@ -20,97 +20,40 @@ import {
   Truck,
   Wrench,
   X,
+  MessageCircle,
+  CalendarDays,
+  BadgeCheck,
+  LockKeyhole,
+  UserRoundCheck,
 } from "lucide-react";
 
-type ServiceCategory = "Errands" | "Household" | "Repairs";
-type CategoryFilter = "All services" | ServiceCategory;
+type Category = "Errands" | "Household" | "Repairs";
+type Filter = "All services" | Category;
+type ModalKind = "request" | "account" | "helper" | "support" | null;
+type Schedule = "Once" | "Weekly" | "Every 2 weeks" | "Monthly";
 
 type Service = {
   id: string;
   title: string;
   description: string;
-  category: ServiceCategory;
+  category: Category;
   icon: typeof ShoppingBasket;
   tone: string;
-  detail: string;
 };
 
 const services: Service[] = [
-  {
-    id: "errands",
-    title: "Errands & pickups",
-    description: "Market runs, parcel collection and small everyday errands.",
-    category: "Errands",
-    icon: ShoppingBasket,
-    tone: "peach",
-    detail: "Tell us what needs buying or collecting. In a later release, you will be able to review the items and costs before confirming.",
-  },
-  {
-    id: "waste",
-    title: "Waste collection",
-    description: "Arrange a convenient pickup for household waste.",
-    category: "Household",
-    icon: Trash2,
-    tone: "green",
-    detail: "Request a scheduled household waste pickup from an approved local collection partner. Service coverage will depend on your area.",
-  },
-  {
-    id: "water",
-    title: "Water delivery",
-    description: "Get drinking or household water brought to your door.",
-    category: "Household",
-    icon: Droplets,
-    tone: "blue",
-    detail: "Choose the type and quantity of water you need. A local supplier can confirm availability and the final price.",
-  },
-  {
-    id: "gas",
-    title: "Cooking gas",
-    description: "Request a refill or a new cylinder from a local supplier.",
-    category: "Household",
-    icon: Flame,
-    tone: "orange",
-    detail: "Find a participating gas supplier and confirm the refill size, delivery fee and total price before proceeding.",
-  },
-  {
-    id: "laundry",
-    title: "Laundry",
-    description: "Arrange laundry pickup and delivery around your schedule.",
-    category: "Household",
-    icon: Shirt,
-    tone: "purple",
-    detail: "Share your pickup location and preferred time. The provider will confirm timing and pricing before a real booking is made.",
-  },
-  {
-    id: "repairs",
-    title: "Home repairs",
-    description: "Find help for plumbing, electrical and appliance issues.",
-    category: "Repairs",
-    icon: Wrench,
-    tone: "yellow",
-    detail: "Describe the issue and the kind of technician you need. Any real service should include identity checks, an agreed call-out fee and clear repair terms.",
-  },
-  {
-    id: "cleaning",
-    title: "Home cleaning",
-    description: "Get help with routine or one-off home cleaning.",
-    category: "Household",
-    icon: Sparkles,
-    tone: "mint",
-    detail: "Choose the type of cleaning and tell us about your space. Availability and the final quote will be confirmed before booking.",
-  },
-  {
-    id: "moving",
-    title: "Lifting & moving",
-    description: "Get an extra pair of hands for bulky items and small moves.",
-    category: "Errands",
-    icon: Truck,
-    tone: "lilac",
-    detail: "Explain what needs moving, where it is going and whether stairs or special handling are involved.",
-  },
+  { id: "errands", title: "Errands & pickups", description: "Market runs, parcel collection and everyday pickups.", category: "Errands", icon: ShoppingBasket, tone: "peach" },
+  { id: "waste", title: "Waste collection", description: "Arrange regular or one-off household waste collection.", category: "Household", icon: Trash2, tone: "green" },
+  { id: "water", title: "Water delivery", description: "Request drinking or household water from a local supplier.", category: "Household", icon: Droplets, tone: "blue" },
+  { id: "gas", title: "Cooking gas", description: "Request a cylinder refill or a new gas supply.", category: "Household", icon: Flame, tone: "orange" },
+  { id: "laundry", title: "Laundry", description: "Arrange laundry pickup and delivery around your routine.", category: "Household", icon: Shirt, tone: "purple" },
+  { id: "repairs", title: "Home repairs", description: "Get help with plumbing, electrical and appliance issues.", category: "Repairs", icon: Wrench, tone: "yellow" },
+  { id: "cleaning", title: "Home cleaning", description: "Book routine or one-off help with cleaning.", category: "Household", icon: Sparkles, tone: "mint" },
+  { id: "moving", title: "Lifting & moving", description: "Find an extra pair of hands for bulky items and small moves.", category: "Errands", icon: Truck, tone: "lilac" },
 ];
 
 const areas = [
+  "Choose your neighbourhood",
   "Yaba, Lagos",
   "Surulere, Lagos",
   "Ikeja, Lagos",
@@ -120,49 +63,47 @@ const areas = [
   "Other area",
 ];
 
-const filters: CategoryFilter[] = ["All services", "Errands", "Household", "Repairs"];
+const filters: Filter[] = ["All services", "Errands", "Household", "Repairs"];
 
 function App() {
-  const [location, setLocation] = useState("Yaba, Lagos");
+  const [location, setLocation] = useState(areas[0]);
   const [searchTerm, setSearchTerm] = useState("");
-  const [activeFilter, setActiveFilter] = useState<CategoryFilter>("All services");
-  const [selectedService, setSelectedService] = useState<Service | null>(null);
-  const [requestOpen, setRequestOpen] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
+  const [activeFilter, setActiveFilter] = useState<Filter>("All services");
+  const [modal, setModal] = useState<ModalKind>(null);
+  const [selectedServiceId, setSelectedServiceId] = useState("");
+  const [schedule, setSchedule] = useState<Schedule>("Once");
   const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState("");
 
   const filteredServices = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
     return services.filter((service) => {
-      const matchesCategory = activeFilter === "All services" || service.category === activeFilter;
-      const matchesSearch =
+      const categoryMatch = activeFilter === "All services" || service.category === activeFilter;
+      const queryMatch =
         !query ||
         service.title.toLowerCase().includes(query) ||
         service.description.toLowerCase().includes(query) ||
         service.category.toLowerCase().includes(query);
-      return matchesCategory && matchesSearch;
+      return categoryMatch && queryMatch;
     });
   }, [activeFilter, searchTerm]);
 
   useEffect(() => {
     if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(""), 4200);
+    const timer = window.setTimeout(() => setNotice(""), 5000);
     return () => window.clearTimeout(timer);
   }, [notice]);
 
   useEffect(() => {
-    const hasOpenDialog = requestOpen || accountOpen;
-    if (!hasOpenDialog) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setRequestOpen(false);
-        setAccountOpen(false);
-      }
+    if (!modal) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setModal(null);
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [requestOpen, accountOpen]);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [modal]);
+
+  const selectedService = services.find((service) => service.id === selectedServiceId);
 
   const scrollTo = (id: string) => {
     setMenuOpen(false);
@@ -170,19 +111,22 @@ function App() {
   };
 
   const openRequest = (service?: Service) => {
-    setSelectedService(service ?? null);
-    setRequestOpen(true);
+    setSelectedServiceId(service?.id ?? "");
+    setSchedule("Once");
+    setModal("request");
     setMenuOpen(false);
   };
 
   const submitRequest = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setRequestOpen(false);
-    setNotice("Preview only: your details were not sent and no provider has been contacted.");
+    setModal(null);
+    setNotice(
+      "Preview only: your request was not sent. In the live platform, matching will look for an available, approved helper in your area.",
+    );
   };
 
-  const showProviderNotice = () => {
-    setNotice("Helper registration will be built in a later stage of the project.");
+  const notifyPreview = (message: string) => {
+    setNotice(message);
     setMenuOpen(false);
   };
 
@@ -190,26 +134,26 @@ function App() {
     <div className="site-shell">
       <div className="announcement">
         <span className="announcement-dot" />
-        Building a more dependable way to get everyday help in your neighbourhood.
-        <span className="announcement-label">Early preview</span>
+        Everyday help from people around your neighbourhood.
+        <span className="announcement-label">Product preview</span>
       </div>
 
       <header className="site-header">
-        <a className="brand" href="#top" aria-label="Neighbourhood Help home">
+        <a className="brand" href="#top" aria-label="Neighbourhood home">
           <span className="brand-mark"><HandHelping size={21} strokeWidth={2.2} /></span>
           <span>neighbourhood<span className="brand-period">.</span></span>
         </a>
 
         <nav className="desktop-nav" aria-label="Main navigation">
-          <button type="button" onClick={() => scrollTo("services")}>Explore services</button>
+          <button type="button" onClick={() => scrollTo("services")}>Services</button>
           <button type="button" onClick={() => scrollTo("how-it-works")}>How it works</button>
-          <button type="button" onClick={showProviderNotice}>Become a helper</button>
+          <button type="button" onClick={() => scrollTo("trust")}>Trust & safety</button>
         </nav>
 
         <div className="header-actions">
-          <button className="login-button" type="button" onClick={() => setAccountOpen(true)}>Log in</button>
+          <button className="login-button" type="button" onClick={() => setModal("account")}>Log in</button>
           <button className="button button-dark button-small" type="button" onClick={() => openRequest()}>
-            Get help <ArrowRight size={15} />
+            Find me a helper <ArrowRight size={15} />
           </button>
         </div>
 
@@ -226,29 +170,29 @@ function App() {
 
       {menuOpen && (
         <div className="mobile-nav">
-          <button type="button" onClick={() => scrollTo("services")}>Explore services</button>
+          <button type="button" onClick={() => scrollTo("services")}>Services</button>
           <button type="button" onClick={() => scrollTo("how-it-works")}>How it works</button>
-          <button type="button" onClick={showProviderNotice}>Become a helper</button>
-          <button type="button" onClick={() => { setMenuOpen(false); setAccountOpen(true); }}>Log in</button>
-          <button className="button button-dark" type="button" onClick={() => openRequest()}>Get help <ArrowRight size={16} /></button>
+          <button type="button" onClick={() => scrollTo("trust")}>Trust & safety</button>
+          <button type="button" onClick={() => { setMenuOpen(false); setModal("account"); }}>Log in</button>
+          <button className="button button-dark" type="button" onClick={() => openRequest()}>Find me a helper <ArrowRight size={16} /></button>
         </div>
       )}
 
       <main id="top">
         <section className="hero section-wrap">
           <div className="hero-copy">
-            <div className="eyebrow"><span className="eyebrow-icon"><MapPin size={13} /></span> A little help goes a long way</div>
+            <div className="eyebrow"><span className="eyebrow-icon"><MapPin size={13} /></span> Help, without the runaround</div>
             <h1>Everyday help.<br /><span>Closer to home.</span></h1>
             <p className="hero-description">
-              From quick errands to household essentials, find the help you need from people and businesses around your neighbourhood.
+              Need an errand handled, something delivered or a problem fixed? Tell us what you need. We'll find an available, verified helper around you.
             </p>
 
             <div className="search-panel">
               <label className="search-location">
-                <span className="field-caption">Your area</span>
+                <span className="field-caption">Your neighbourhood</span>
                 <span className="select-wrap">
                   <MapPin size={17} />
-                  <select value={location} onChange={(event) => setLocation(event.target.value)} aria-label="Choose your area">
+                  <select value={location} onChange={(event) => setLocation(event.target.value)} aria-label="Choose your neighbourhood">
                     {areas.map((area) => <option key={area} value={area}>{area}</option>)}
                   </select>
                   <ChevronDown size={15} className="select-chevron" />
@@ -256,79 +200,79 @@ function App() {
               </label>
               <span className="search-divider" />
               <label className="search-service">
-                <span className="field-caption">What do you need?</span>
+                <span className="field-caption">What do you need help with?</span>
                 <span className="search-input-wrap">
                   <Search size={17} />
                   <input
                     value={searchTerm}
                     onChange={(event) => setSearchTerm(event.target.value)}
                     onKeyDown={(event) => { if (event.key === "Enter") scrollTo("services"); }}
-                    placeholder="Try water, errands, repairs..."
+                    placeholder="Try errands, water, repairs..."
                     aria-label="Search for a service"
                   />
                 </span>
               </label>
               <button className="button button-green search-button" type="button" onClick={() => scrollTo("services")}>
-                Find help <ArrowRight size={16} />
+                Explore <ArrowRight size={16} />
               </button>
             </div>
             <div className="hero-footnote">
               <ShieldCheck size={15} />
-              <span>Clear details. Confirmed prices. People you can trust.</span>
+              <span>We find the helper. You don't have to search through listings.</span>
             </div>
           </div>
 
-          <div className="hero-art" aria-label="Illustration of household tasks being organised">
+          <div className="hero-art" aria-label="Illustration of neighbourhood help requests">
             <div className="art-orbit orbit-one" />
             <div className="art-orbit orbit-two" />
             <div className="art-sun" />
             <div className="art-heading">
               <span className="art-kicker">THE SMALL THINGS, SORTED</span>
-              <span className="art-heading-title">A little help<br />makes a big day.</span>
+              <span className="art-heading-title">More time for<br />your day.</span>
             </div>
             <div className="task-card task-card-main">
               <div className="task-card-top">
-                <span className="task-icon task-icon-green"><ShoppingBasket size={19} /></span>
+                <span className="task-icon task-icon-green"><HandHelping size={19} /></span>
                 <span className="task-status"><span /> Example request</span>
               </div>
-              <div className="task-title">Market pickup</div>
-              <div className="task-subtitle">A few things for the house</div>
+              <div className="task-title">Find a nearby helper</div>
+              <div className="task-subtitle">One request. We handle the matching.</div>
               <div className="task-separator" />
               <div className="task-progress">
-                <span className="progress-avatar">A</span>
-                <span className="progress-copy"><strong>Request details</strong><small>Ready for a provider later</small></span>
+                <span className="progress-avatar"><Check size={14} /></span>
+                <span className="progress-copy"><strong>Automatic matching</strong><small>Approved helpers only</small></span>
                 <span className="progress-check"><Check size={14} /></span>
               </div>
             </div>
             <div className="task-card task-card-small">
               <span className="small-card-icon"><Droplets size={18} /></span>
-              <span><strong>Water delivery</strong><small>One less thing to worry about</small></span>
+              <span><strong>Water delivery</strong><small>Can be scheduled to repeat</small></span>
             </div>
-            <div className="floating-note"><Sparkles size={15} /> More time for your day</div>
+            <div className="floating-note"><ShieldCheck size={15} /> Verified helper network</div>
             <span className="art-caption">Concept illustration · Preview only</span>
           </div>
         </section>
 
-        <section className="trust-strip section-wrap" aria-label="Product principles">
-          <div><ShieldCheck size={18} /><span>People-first service</span></div>
-          <div><Clock3 size={18} /><span>Convenient scheduling</span></div>
-          <div><Check size={18} /><span>Know the details upfront</span></div>
+        <section className="trust-strip section-wrap" aria-label="Platform principles">
+          <div><UserRoundCheck size={18} /><span>Approved helpers</span></div>
+          <div><HandHelping size={18} /><span>Automatic matching</span></div>
+          <div><LockKeyhole size={18} /><span>Completion-code protection</span></div>
         </section>
 
         <section className="services-section section-wrap" id="services">
           <div className="section-heading">
             <div>
-              <div className="eyebrow eyebrow-muted">HELP FOR REAL LIFE</div>
-              <h2>What can we help<br className="mobile-break" /> you take care of?</h2>
-              <p>Start with the everyday things that take up your time.</p>
+              <div className="eyebrow eyebrow-muted">EVERYDAY SERVICES</div>
+              <h2>What do you need<br className="mobile-break" /> taken care of?</h2>
+              <p>Choose a service. We'll take care of finding the right available helper.</p>
             </div>
             <div className="heading-aside">
-              <span className="area-pill"><MapPin size={14} /> {location}</span>
-              <span className="area-note">Area selected for this preview</span>
+              <span className="area-pill"><MapPin size={14} /> {location === areas[0] ? "Choose your area" : location}</span>
+              <span className="area-note">Your selected neighbourhood</span>
             </div>
           </div>
 
-          <div className="filter-row" role="group" aria-label="Filter services by category">
+          <div className="filter-row" role="group" aria-label="Filter services">
             {filters.map((filter) => (
               <button
                 type="button"
@@ -342,7 +286,7 @@ function App() {
             ))}
           </div>
 
-          {filteredServices.length > 0 ? (
+          {filteredServices.length ? (
             <div className="service-grid">
               {filteredServices.map((service) => {
                 const Icon = service.icon;
@@ -355,7 +299,7 @@ function App() {
                       <p>{service.description}</p>
                     </div>
                     <button className="service-link" type="button" onClick={() => openRequest(service)}>
-                      Explore service <ArrowRight size={15} />
+                      Request this service <ArrowRight size={15} />
                     </button>
                   </article>
                 );
@@ -369,15 +313,15 @@ function App() {
               <button type="button" className="text-button" onClick={() => { setSearchTerm(""); setActiveFilter("All services"); }}>Clear filters</button>
             </div>
           )}
-          <p className="preview-caption">Service options shown are part of the product preview. Live availability will be added after provider onboarding.</p>
+          <p className="preview-caption">This is a product preview. Live helper matching will be connected after the provider and backend systems are ready.</p>
         </section>
 
         <section className="how-section" id="how-it-works">
           <div className="section-wrap how-inner">
             <div className="how-intro">
-              <div className="eyebrow eyebrow-light">SIMPLE BY DESIGN</div>
-              <h2>Getting help<br />should feel easy.</h2>
-              <p>We are designing a simpler way to ask for help, understand what happens next and get on with your day.</p>
+              <div className="eyebrow eyebrow-light">A SIMPLE REQUEST FLOW</div>
+              <h2>You ask.<br />We find the help.</h2>
+              <p>No browsing endless profiles or contacting several people. The platform handles the matching process for you.</p>
               <button className="button button-light" type="button" onClick={() => openRequest()}>
                 Make a sample request <ArrowRight size={16} />
               </button>
@@ -386,52 +330,129 @@ function App() {
               <div className="step">
                 <span className="step-number">01</span>
                 <div className="step-icon"><Search size={20} /></div>
-                <h3>Choose what you need</h3>
-                <p>Pick a service and tell us a little about the task.</p>
+                <h3>Send your request</h3>
+                <p>Choose a service, describe the task and select your neighbourhood.</p>
               </div>
               <div className="step">
                 <span className="step-number">02</span>
-                <div className="step-icon"><HandHelping size={20} /></div>
-                <h3>Review the details</h3>
-                <p>See the provider, timing and full cost before confirming.</p>
+                <div className="step-icon"><UserRoundCheck size={20} /></div>
+                <h3>We match a helper</h3>
+                <p>The platform checks approved helpers who are available and serve your area.</p>
               </div>
               <div className="step">
                 <span className="step-number">03</span>
-                <div className="step-icon"><Check size={20} /></div>
-                <h3>Get it taken care of</h3>
-                <p>Track the request and confirm when the task is complete.</p>
+                <div className="step-icon"><LockKeyhole size={20} /></div>
+                <h3>Confirm completion</h3>
+                <p>After the work is done, you share your one-time code to confirm completion.</p>
               </div>
             </div>
           </div>
         </section>
 
-        <section className="trust-section section-wrap">
+        <section className="feature-band section-wrap">
+          <div className="feature-band-heading">
+            <div className="eyebrow eyebrow-muted">DESIGNED FOR REAL LIFE</div>
+            <h2>Not just a list of service providers.</h2>
+            <p>Neighbourhood Help is designed to coordinate the whole task, from finding help to confirming the work is complete.</p>
+          </div>
+          <div className="feature-grid">
+            <article className="feature-item">
+              <span className="feature-icon"><UserRoundCheck size={20} /></span>
+              <h3>Automatic helper matching</h3>
+              <p>Match by service, neighbourhood, approval status, availability and capacity. The customer makes one request.</p>
+            </article>
+            <article className="feature-item">
+              <span className="feature-icon"><BadgeCheck size={20} /></span>
+              <h3>Neighbourhood verification</h3>
+              <p>Helper profiles go through photo and identity checks, phone verification and service-area review before approval.</p>
+            </article>
+            <article className="feature-item">
+              <span className="feature-icon"><LockKeyhole size={20} /></span>
+              <h3>Completion-code protection</h3>
+              <p>A one-time code confirms the job is complete. The helper cannot complete the task in the system without it.</p>
+            </article>
+            <article className="feature-item">
+              <span className="feature-icon"><CalendarDays size={20} /></span>
+              <h3>Repeat a service</h3>
+              <p>Set waste collection, water, laundry or cleaning to repeat. Pause or change the schedule when life changes.</p>
+            </article>
+            <article className="feature-item">
+              <span className="feature-icon"><MessageCircle size={20} /></span>
+              <h3>One support channel</h3>
+              <p>Questions, complaints and disputes stay connected to the request instead of being scattered across contacts.</p>
+            </article>
+            <article className="feature-item">
+              <span className="feature-icon"><ShieldCheck size={20} /></span>
+              <h3>Clear accountability</h3>
+              <p>Keep the request history, helper assignment, task updates and completion confirmation together.</p>
+            </article>
+          </div>
+          <p className="preview-caption">These are the product requirements being designed. Verification, assignment, payment protection and support are not active in this frontend preview.</p>
+        </section>
+
+        <section className="trust-section section-wrap" id="trust">
           <div className="trust-illustration">
             <div className="trust-blob" />
             <div className="trust-shield"><ShieldCheck size={55} strokeWidth={1.5} /></div>
-            <div className="trust-sticker sticker-top">People first</div>
-            <div className="trust-sticker sticker-bottom">Trust is essential</div>
+            <div className="trust-sticker sticker-top">Photo checked</div>
+            <div className="trust-sticker sticker-bottom">Identity reviewed</div>
           </div>
           <div className="trust-copy">
-            <div className="eyebrow eyebrow-muted">BUILT AROUND TRUST</div>
-            <h2>Good help starts<br />with feeling safe.</h2>
-            <p>Trust cannot be an afterthought. Before real bookings begin, the platform will need clear provider checks, transparent pricing, task records and a way to report problems.</p>
+            <div className="eyebrow eyebrow-muted">TRUST BEFORE ACCESS</div>
+            <h2>Every helper earns<br />their place here.</h2>
+            <p>People should not become bookable simply by creating an account. A helper must pass the platform's checks and be approved before receiving customer requests.</p>
             <div className="trust-points">
-              <span><Check size={16} /> Provider identity checks</span>
-              <span><Check size={16} /> Clear prices before confirmation</span>
-              <span><Check size={16} /> Support when something goes wrong</span>
+              <span><Check size={16} /> Profile photo and live selfie verification</span>
+              <span><Check size={16} /> Identity and phone-number checks</span>
+              <span><Check size={16} /> Neighbourhood and service-area review</span>
+              <span><Check size={16} /> Extra skill checks for specialist work</span>
             </div>
-            <span className="coming-note">These safeguards are planned product requirements, not active services yet.</span>
+            <span className="coming-note">Verification steps are planned controls; they must be implemented and audited before helpers go live.</span>
+          </div>
+        </section>
+
+        <section className="repeat-section section-wrap">
+          <div className="repeat-copy">
+            <div className="eyebrow eyebrow-muted">YOUR ROUTINE, ON AUTOPILOT</div>
+            <h2>Need it again next week?</h2>
+            <p>Set up a recurring service once. The platform creates the next request on your schedule and checks for an available approved helper each time.</p>
+            <div className="repeat-tags">
+              <span><CalendarDays size={14} /> Weekly</span>
+              <span><CalendarDays size={14} /> Every 2 weeks</span>
+              <span><CalendarDays size={14} /> Monthly</span>
+            </div>
+          </div>
+          <div className="repeat-card">
+            <div className="repeat-card-top"><span className="repeat-mini-icon"><Trash2 size={18} /></span><span className="repeat-active">Recurring request concept</span></div>
+            <h3>Household waste collection</h3>
+            <p>Repeat this service on your chosen schedule.</p>
+            <div className="repeat-calendar">
+              <span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span>
+              <b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b className="repeat-day">6</b><b>7</b>
+            </div>
+            <span className="repeat-footnote">Example schedule · Not a live booking</span>
+          </div>
+        </section>
+
+        <section className="support-section section-wrap">
+          <div className="support-card">
+            <div className="support-icon"><MessageCircle size={24} /></div>
+            <div className="support-copy">
+              <div className="eyebrow eyebrow-muted">ONE PLACE TO GET HELP</div>
+              <h2>Need us? Talk to one support team.</h2>
+              <p>Every task should have a clear support route for questions, missed visits, safety concerns and disputes. Your request history stays attached to the conversation.</p>
+            </div>
+            <button className="button button-dark" type="button" onClick={() => setModal("support")}>How support will work <ArrowRight size={16} /></button>
           </div>
         </section>
 
         <section className="final-cta section-wrap">
           <div className="cta-content">
             <span className="cta-spark"><Sparkles size={18} /></span>
-            <h2>Make room for the<br />things that matter.</h2>
-            <p>Tell us what you need help with. This preview lets you explore the experience before live services launch.</p>
+            <h2>Leave the small tasks<br />to us.</h2>
+            <p>Tell us what you need. The platform is being built to find the right available helper for you.</p>
             <button className="button button-dark" type="button" onClick={() => openRequest()}>
-              Try a sample request <ArrowRight size={16} />
+              Find me a helper <ArrowRight size={16} />
             </button>
           </div>
           <div className="cta-decoration" aria-hidden="true">
@@ -455,8 +476,8 @@ function App() {
           </div>
           <div className="footer-links">
             <div><span className="footer-title">Explore</span><button type="button" onClick={() => scrollTo("services")}>Services</button><button type="button" onClick={() => scrollTo("how-it-works")}>How it works</button></div>
-            <div><span className="footer-title">Get involved</span><button type="button" onClick={showProviderNotice}>Become a helper</button><button type="button" onClick={() => setAccountOpen(true)}>Your account</button></div>
-            <div><span className="footer-title">The project</span><span className="footer-static">Early product preview</span><span className="footer-static">Made for local communities</span></div>
+            <div><span className="footer-title">Get involved</span><button type="button" onClick={() => setModal("helper")}>Become a helper</button><button type="button" onClick={() => setModal("account")}>Your account</button></div>
+            <div><span className="footer-title">Support</span><button type="button" onClick={() => setModal("support")}>Help centre</button><span className="footer-static">Product preview</span></div>
           </div>
         </div>
         <div className="footer-bottom section-wrap">
@@ -465,63 +486,101 @@ function App() {
         </div>
       </footer>
 
-      {requestOpen && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setRequestOpen(false); }}>
-          <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="request-title">
-            <button className="modal-close" type="button" aria-label="Close request form" onClick={() => setRequestOpen(false)}><X size={20} /></button>
-            <div className="modal-icon"><HandHelping size={22} /></div>
-            <div className="eyebrow eyebrow-muted">SAMPLE REQUEST</div>
-            <h2 id="request-title">{selectedService ? "Tell us what you need." : "What can we help with?"}</h2>
-            <p className="modal-intro">Explore the request flow. This is a frontend demo, so your details will not be sent to anyone.</p>
-            <form className="request-form" onSubmit={submitRequest}>
-              <label>
-                Service
-                <select defaultValue={selectedService?.id ?? ""} required>
-                  <option value="" disabled>Choose a service</option>
-                  {services.map((service) => <option key={service.id} value={service.id}>{service.title}</option>)}
-                </select>
-              </label>
-              <label>
-                Your area
-                <select value={location} onChange={(event) => setLocation(event.target.value)}>
-                  {areas.map((area) => <option key={area} value={area}>{area}</option>)}
-                </select>
-              </label>
-              <label>
-                Briefly describe the task
-                <textarea required rows={3} placeholder="Tell us what you need help with..." />
-              </label>
-              <div className="form-two-col">
-                <label>
-                  Your name
-                  <input required placeholder="Name" />
-                </label>
-                <label>
-                  Phone number
-                  <input required type="tel" inputMode="tel" placeholder="080..." />
-                </label>
-              </div>
-              <div className="form-notice"><ShieldCheck size={15} /> Demo only. No booking, payment or provider assignment takes place.</div>
-              <button className="button button-green modal-submit" type="submit">Preview request <ArrowRight size={16} /></button>
-            </form>
-          </section>
-        </div>
-      )}
+      {modal && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setModal(null); }}>
+          <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+            <button className="modal-close" type="button" aria-label="Close dialog" onClick={() => setModal(null)}><X size={20} /></button>
+            {modal === "request" && (
+              <>
+                <div className="modal-icon"><HandHelping size={22} /></div>
+                <div className="eyebrow eyebrow-muted">REQUEST HELP</div>
+                <h2 id="modal-title">Tell us what you need.</h2>
+                <p className="modal-intro">You'll make one request. In the live platform, we'll search for an approved helper who is available in your neighbourhood.</p>
+                <form className="request-form" onSubmit={submitRequest}>
+                  <label>
+                    What do you need?
+                    <select value={selectedServiceId} onChange={(event) => setSelectedServiceId(event.target.value)} required>
+                      <option value="" disabled>Choose a service</option>
+                      {services.map((service) => <option key={service.id} value={service.id}>{service.title}</option>)}
+                    </select>
+                  </label>
+                  <label>
+                    Your neighbourhood
+                    <select value={location} onChange={(event) => setLocation(event.target.value)} required>
+                      {areas.map((area) => <option key={area} value={area}>{area}</option>)}
+                    </select>
+                  </label>
+                  <label>
+                    Describe the task
+                    <textarea required rows={3} placeholder="Tell us what needs to be done..." />
+                  </label>
+                  <label>
+                    When should this service repeat?
+                    <select value={schedule} onChange={(event) => setSchedule(event.target.value as Schedule)}>
+                      <option value="Once">Just once</option>
+                      <option value="Weekly">Every week</option>
+                      <option value="Every 2 weeks">Every 2 weeks</option>
+                      <option value="Monthly">Every month</option>
+                    </select>
+                  </label>
+                  <div className="form-two-col">
+                    <label>Your name<input required placeholder="Your name" /></label>
+                    <label>Phone number<input required type="tel" inputMode="tel" placeholder="080..." /></label>
+                  </div>
+                  <div className="form-notice"><ShieldCheck size={15} /> Preview only. No helper is contacted and no booking or payment is created.</div>
+                  <button className="button button-green modal-submit" type="submit">Preview my request <ArrowRight size={16} /></button>
+                </form>
+              </>
+            )}
 
-      {accountOpen && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setAccountOpen(false); }}>
-          <section className="modal-card account-modal" role="dialog" aria-modal="true" aria-labelledby="account-title">
-            <button className="modal-close" type="button" aria-label="Close account dialog" onClick={() => setAccountOpen(false)}><X size={20} /></button>
-            <div className="modal-icon"><HandHelping size={22} /></div>
-            <div className="eyebrow eyebrow-muted">ACCOUNT ACCESS</div>
-            <h2 id="account-title">Your account is coming later.</h2>
-            <p className="modal-intro">We're building the customer experience first. Secure sign-in, profiles and saved addresses will be added when the backend is ready.</p>
-            <div className="account-checklist">
-              <span><Check size={16} /> Customer accounts</span>
-              <span><Check size={16} /> Saved locations</span>
-              <span><Check size={16} /> Request history</span>
-            </div>
-            <button className="button button-dark modal-submit" type="button" onClick={() => setAccountOpen(false)}>Back to preview</button>
+            {modal === "account" && (
+              <>
+                <div className="modal-icon"><HandHelping size={22} /></div>
+                <div className="eyebrow eyebrow-muted">CUSTOMER ACCOUNT</div>
+                <h2 id="modal-title">Accounts are coming later.</h2>
+                <p className="modal-intro">Secure sign-in, saved addresses, request history and recurring-service controls will be connected when the backend is ready.</p>
+                <div className="account-checklist">
+                  <span><Check size={16} /> Saved neighbourhoods</span>
+                  <span><Check size={16} /> Active and previous requests</span>
+                  <span><Check size={16} /> Recurring service schedules</span>
+                </div>
+                <button className="button button-dark modal-submit" type="button" onClick={() => setModal(null)}>Back to website</button>
+              </>
+            )}
+
+            {modal === "helper" && (
+              <>
+                <div className="modal-icon"><UserRoundCheck size={22} /></div>
+                <div className="eyebrow eyebrow-muted">HELPER ONBOARDING</div>
+                <h2 id="modal-title">Become a neighbourhood helper.</h2>
+                <p className="modal-intro">Helpers will only receive requests after the platform has reviewed their identity, profile photo, phone number, service skills and operating area.</p>
+                <div className="account-checklist">
+                  <span><Check size={16} /> Create a profile and add a clear photo</span>
+                  <span><Check size={16} /> Complete identity and selfie checks</span>
+                  <span><Check size={16} /> Select services and neighbourhoods</span>
+                  <span><Check size={16} /> Pass platform review before activation</span>
+                </div>
+                <div className="form-notice"><ShieldCheck size={15} /> Helper registration and verification are not live in this preview.</div>
+                <button className="button button-dark modal-submit" type="button" onClick={() => setModal(null)}>Close</button>
+              </>
+            )}
+
+            {modal === "support" && (
+              <>
+                <div className="modal-icon"><MessageCircle size={22} /></div>
+                <div className="eyebrow eyebrow-muted">ONE SUPPORT CHANNEL</div>
+                <h2 id="modal-title">Help stays connected to your request.</h2>
+                <p className="modal-intro">In the live platform, customers will be able to open one support conversation from a booking. The support team can see the task history and help with issues without asking customers to start over elsewhere.</p>
+                <div className="account-checklist">
+                  <span><Check size={16} /> Ask a question about an active request</span>
+                  <span><Check size={16} /> Report a safety or service issue</span>
+                  <span><Check size={16} /> Submit evidence for a dispute</span>
+                  <span><Check size={16} /> Track the support outcome</span>
+                </div>
+                <div className="form-notice"><MessageCircle size={15} /> This support centre is a design preview; messages are not transmitted yet.</div>
+                <button className="button button-dark modal-submit" type="button" onClick={() => setModal(null)}>Close</button>
+              </>
+            )}
           </section>
         </div>
       )}
