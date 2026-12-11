@@ -52,7 +52,7 @@ const services: Service[] = [
 ];
 
 const areas = [
-  "Choose your neighbourhood",
+  "",
   "Yaba, Lagos",
   "Surulere, Lagos",
   "Ikeja, Lagos",
@@ -190,7 +190,7 @@ function App() {
                 <span className="select-wrap">
                   <MapPin size={17} />
                   <select value={location} onChange={(event) => setLocation(event.target.value)} aria-label="Choose your neighbourhood">
-                    {areas.map((area) => <option key={area} value={area}>{area}</option>)}
+                    {areas.map((area) => <option key={area || "placeholder"} value={area}>{area || "Choose your neighbourhood"}</option>)}
                   </select>
                   <ChevronDown size={15} className="select-chevron" />
                 </span>
@@ -504,7 +504,7 @@ function App() {
                   <label>
                     Your neighbourhood
                     <select value={location} onChange={(event) => setLocation(event.target.value)} required>
-                      {areas.map((area) => <option key={area} value={area}>{area}</option>)}
+                      {areas.map((area) => <option key={area || "placeholder"} value={area}>{area || "Choose your neighbourhood"}</option>)}
                     </select>
                   </label>
                   <label>
