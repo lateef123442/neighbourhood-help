@@ -453,3 +453,141 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .saved-address-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 7px 9px; border: 1px solid #e5ebe1; border-radius: 8px; color: #738273; background: #fff; font-size: 7px; line-height: 1.35; text-align: left; }
 .saved-address-chip.selected { border-color: #b8cea5; color: #55714c; background: #f1f6e9; }
 .saved-address-chip svg { flex: 0 0 auto; }
+
+
+/* Neighbourhood Help — premium interaction and accessibility layer */
+:root {
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  --ease-spring: cubic-bezier(.2, .85, .25, 1.18);
+  --shadow-soft: 0 8px 26px rgba(24, 53, 35, .055);
+  --shadow-lift: 0 16px 38px rgba(24, 53, 35, .11);
+}
+html { scroll-behavior: smooth; }
+body { font-size: 14px; }
+button { touch-action: manipulation; }
+button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
+::selection { color: #173d32; background: #dff0b8; }
+
+/* Readability: keep labels calm, make useful content comfortably legible. */
+.welcome-row h1 { font-size: 25px; }
+.muted-copy { font-size: 13px; }
+.eyebrow { font-size: 9px; }
+.request-hero > p { font-size: 12px; }
+.hero-kicker { font-size: 9px; }
+.hero-action { font-size: 12px; }
+.section-title-row h2 { font-size: 19px; }
+.text-link { font-size: 11px; }
+.service-shortcut { font-size: 10px; }
+.status-pill { font-size: 9px; padding: 7px 9px; }
+.active-card-copy h3, .request-card h3 { font-size: 15px; }
+.active-card-copy p, .request-card-location { font-size: 10px; }
+.mini-helper strong { font-size: 10px; }
+.mini-helper small { font-size: 9px; }
+.routine-teaser-copy h3 { font-size: 12px; }
+.routine-teaser-copy p { font-size: 9px; }
+.trust-note strong { font-size: 10px; }
+.trust-note p { font-size: 9px; }
+.bottom-nav-item { font-size: 10px; }
+.screen-heading h1 { font-size: 32px; }
+.screen-heading > p:last-child { font-size: 12px; }
+.filter-pill { font-size: 10px; }
+.request-card-location { font-size: 10px; }
+.routine-frequency, .routine-address, .routine-next { font-size: 10px; }
+.field-label { font-size: 11px; }
+.form-control { min-height: 48px; font-size: 13px; }
+.task-textarea { min-height: 100px; }
+.composer-service { min-height: 58px; font-size: 10px; }
+.time-preference { min-height: 42px; font-size: 10px; }
+.primary-button, .secondary-button { min-height: 49px; font-size: 11px; }
+.area-option { min-height: 50px; font-size: 12px; }
+.search-field { min-height: 48px; }
+.search-field input { font-size: 13px; }
+.sheet-heading h2 { font-size: 24px; }
+.sheet-heading p:not(.eyebrow) { font-size: 11px; }
+.toast-message { font-size: 10px; }
+
+/* Tactile controls and refined state transitions. */
+.hero-action, .primary-button, .secondary-button, .outline-wide-button,
+.filter-pill, .service-shortcut, .composer-service, .time-preference,
+.area-option, .saved-address-chip, .routine-card-actions button,
+.menu-row, .notification-row, .request-card, .active-request-card,
+.bottom-nav-item, .icon-button, .notification-button {
+  transition: transform .22s var(--ease-out), box-shadow .22s ease,
+    border-color .22s ease, background-color .22s ease, color .22s ease,
+    opacity .22s ease;
+}
+.hero-action:active, .primary-button:active, .secondary-button:active,
+.outline-wide-button:active, .composer-service:active, .time-preference:active,
+.area-option:active, .saved-address-chip:active, .routine-card-actions button:active,
+.menu-row:active, .notification-row:active, .icon-button:active,
+.notification-button:active { transform: scale(.975); }
+.primary-button:hover:not(:disabled) { box-shadow: 0 9px 22px rgba(37, 80, 55, .2); transform: translateY(-1px); }
+.secondary-button:hover, .outline-wide-button:hover { border-color: #b8cda9; background: #f6f9f1; }
+.request-card:hover, .active-request-card:hover { border-color: #d6e2ce; box-shadow: var(--shadow-soft); }
+.composer-service:hover, .time-preference:hover { border-color: #c7d8b8; }
+
+/* A restrained sense of movement: the interface responds, never distracts. */
+.request-hero { box-shadow: 0 16px 34px rgba(27, 67, 48, .17); }
+.request-hero::before { animation: halo-drift 16s ease-in-out infinite alternate; }
+.hero-illustration { animation: illustration-float 7s ease-in-out infinite; }
+.hero-hand { animation: bob 5.5s ease-in-out infinite; }
+.hero-spark { animation: sparkle-pulse 3.4s ease-in-out infinite; }
+.spark-b { animation-delay: 1.1s; }
+.service-shortcut .service-icon-box { transition: transform .3s var(--ease-spring), box-shadow .25s ease; }
+.service-shortcut:hover .service-icon-box { transform: translateY(-4px) scale(1.045); box-shadow: 0 8px 18px rgba(47, 79, 48, .09); }
+.service-shortcut:active .service-icon-box { transform: scale(.92); }
+.service-shortcuts .service-shortcut { animation: item-rise .55s var(--ease-out) both; }
+.service-shortcuts .service-shortcut:nth-child(2) { animation-delay: 35ms; }
+.service-shortcuts .service-shortcut:nth-child(3) { animation-delay: 70ms; }
+.service-shortcuts .service-shortcut:nth-child(4) { animation-delay: 105ms; }
+.service-shortcuts .service-shortcut:nth-child(5) { animation-delay: 140ms; }
+.service-shortcuts .service-shortcut:nth-child(6) { animation-delay: 175ms; }
+.service-shortcuts .service-shortcut:nth-child(7) { animation-delay: 210ms; }
+.service-shortcuts .service-shortcut:nth-child(8) { animation-delay: 245ms; }
+.request-list .request-card, .routine-list .routine-card,
+.notification-list .notification-row { animation: item-rise .45s var(--ease-out) both; }
+.request-list .request-card:nth-child(2), .routine-list .routine-card:nth-child(2),
+.notification-list .notification-row:nth-child(2) { animation-delay: 55ms; }
+.request-list .request-card:nth-child(3), .routine-list .routine-card:nth-child(3),
+.notification-list .notification-row:nth-child(3) { animation-delay: 100ms; }
+.bottom-nav-item.active .nav-icon-wrap { animation: nav-pop .34s var(--ease-spring) both; }
+.status-matching i { animation: status-breathe 1.8s ease-in-out infinite; }
+.sheet-panel { transform-origin: 50% 100%; }
+.sheet-backdrop { background: rgba(15, 31, 23, .48); }
+
+/* Larger, dependable touch targets and visible keyboard focus. */
+.bottom-nav-item { min-height: 48px; }
+.notification-button, .icon-button { min-width: 42px; min-height: 42px; }
+.sheet-handle-row button { width: 36px; height: 36px; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: 3px solid rgba(123, 163, 83, .48);
+  outline-offset: 3px;
+}
+.form-control:focus-visible { border-color: #91ad78; box-shadow: 0 0 0 4px rgba(142, 174, 111, .15); }
+
+@keyframes item-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes illustration-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes halo-drift { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(-13px, -8px, 0) scale(1.04); } }
+@keyframes sparkle-pulse { 0%,100% { opacity: .75; transform: scale(.9) rotate(0); } 50% { opacity: 1; transform: scale(1.14) rotate(12deg); } }
+@keyframes nav-pop { 0% { transform: translateY(2px) scale(.92); } 65% { transform: translateY(-2px) scale(1.08); } 100% { transform: translateY(-1px) scale(1); } }
+@keyframes status-breathe { 0%,100% { box-shadow: 0 0 0 0 rgba(104, 134, 72, 0); } 50% { box-shadow: 0 0 0 4px rgba(104, 134, 72, .12); } }
+
+@media (hover: none) {
+  .service-shortcut:hover .service-icon-box { transform: none; box-shadow: none; }
+  .request-card:hover, .active-request-card:hover { box-shadow: none; }
+}
+@media (max-width: 380px) {
+  .welcome-row h1 { font-size: 23px; }
+  .screen-heading h1 { font-size: 29px; }
+  .service-shortcut { font-size: 9px; }
+  .composer-service { font-size: 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .request-hero::before, .hero-illustration, .hero-hand, .hero-spark,
+  .service-shortcuts .service-shortcut, .request-list .request-card,
+  .routine-list .routine-card, .notification-list .notification-row,
+  .bottom-nav-item.active .nav-icon-wrap, .status-matching i {
+    animation: none !important;
+  }
+}
