@@ -26,14 +26,18 @@ Current implementation:
 
 ## 2. First-time customer setup
 
-Screens to build:
-- Welcome to the neighbourhood.
-- Choose service area.
-- Add a home address.
-- Add an optional second address.
-- Confirm contact details.
+Current implementation:
+- Three-step first-run setup: choose neighbourhood, add service address, confirm profile contact details.
+- Uses the existing supported neighbourhood list, including the correct Lagos/Edo state labels.
+- Saves the setup to the local demo profile and default saved address.
+- The user can return to the welcome screen without entering the demo.
+- The flow is explicitly a local preview; no server request, account, address validation or notification permission is created.
+
+Still to build for production:
+- Address search/geocoding and service-coverage verification.
+- Optional second address management.
 - Explain notification permissions before requesting permission.
-- Setup complete.
+- A real authenticated onboarding completion endpoint.
 
 Keep setup short. Ask only for information needed to create the customer's first useful request. A customer should be able to edit addresses and preferences later.
 

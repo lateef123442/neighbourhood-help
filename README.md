@@ -22,6 +22,8 @@ The prototype deliberately does not display estimated prices or estimated arriva
 
 The app now opens with a welcome and account-entry experience: sign in, create account and password recovery screens. These are frontend previews only; no real account is created and no credentials are transmitted. Customers can continue into the existing local demo.
 
+The local demo now includes a three-step first-run setup for neighbourhood, service address and contact profile. The setup writes only to the browser demo profile; it does not create an account or contact a server.
+
 **Frontend:** React 18, TypeScript, Vite, Lucide React and responsive CSS.
 
 **Local demo data:**
@@ -86,6 +88,7 @@ Connect this repository to Vercel. The current project settings are:
 - `src/components/` — app navigation and service icon components.
 - src/App.tsx — current customer app shell and local interactions.
 - src/features/auth/ — account-entry screens, auth contracts and local demo-entry mode.
+- src/features/onboarding/ — first-run neighbourhood, address and contact setup with validation helpers and tests.
 - `docs/MOBILE_APP_BLUEPRINT.md` — product principles, matching, trust, payment and support rules.
 - docs/SCREEN_ARCHITECTURE.md — full screen inventory, target structure and staged delivery plan.
 - docs/MOBILE_SCREEN_FLOW.md — screen map and interaction acceptance checks.

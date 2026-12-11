@@ -9,6 +9,9 @@ import {
 } from "lucide-react";
 import { AuthScreen } from "./features/auth/AuthScreen";
 import { hasDemoAccess, setDemoAccess as saveDemoAccess } from "./features/auth/authMode";
+import { OnboardingScreen } from "./features/onboarding/OnboardingScreen";
+import type { CustomerOnboardingInput } from "./features/onboarding/onboarding.types";
+import { createInitials, getNeighbourhoodDetails, NEIGHBOURHOODS, stripNeighbourhoodSuffix } from "./features/onboarding/onboarding.utils";
 import type {
   DemoState, Helper, NotificationItem, RequestStatus, Routine,
   RoutineFrequency, ScreenId, ServiceRequest,
@@ -72,8 +75,27 @@ function App() {
   const [toast, setToast] = useState("");
   const [showAllServices, setShowAllServices] = useState(false);
   const [demoAccess, setDemoAccessState] = useState(() => hasDemoAccess());
+  const [showOnboarding, setShowOnboarding] = useState(false);
 
-  const enterDemo = () => {
+  const startDemoOnboarding = () => setShowOnboarding(true);
+
+  const completeDemoOnboarding = (profile: CustomerOnboardingInput) => {
+    setDemo((current) => ({
+      ...current,
+      customer: {
+        ...current.customer,
+        name: profile.fullName,
+        initials: createInitials(profile.fullName),
+        email: profile.email,
+        phone: profile.phone,
+      },
+      area: profile.neighbourhood,
+      savedAddresses: [
+        profile.address,
+        ...current.savedAddresses.filter((address) => address !== profile.address),
+      ].slice(0, 5),
+    }));
+    setShowOnboarding(false);
     saveDemoAccess(true);
     setDemoAccessState(true);
   };
@@ -633,8 +655,8 @@ function App() {
     <div className="screen">
       <ScreenHeading eyebrow="YOUR SPACE" title="You" subtitle="Your details, preferences and peace of mind." />
       <div className="profile-card">
-        <div className="profile-avatar">SA</div>
-        <div className="profile-main"><h2>{demo.customer.name} Adeyemi</h2><p>{demo.customer.email}</p><span className="member-tag"><BadgeCheck size={13} /> Customer account · Demo</span></div>
+        <div className="profile-avatar">{demo.customer.initials}</div>
+        <div className="profile-main"><h2>{demo.customer.name}</h2><p>{demo.customer.email}</p><span className="member-tag"><BadgeCheck size={13} /> Customer account · Demo</span></div>
         <button type="button" className="profile-edit" onClick={() => setToast("Profile editing will be connected to customer accounts later.")}><Settings2 size={17} /></button>
       </div>
       <div className="profile-section">
@@ -739,8 +761,24 @@ function App() {
     );
   };
 
+  if (showOnboarding) {
+    return (
+      <OnboardingScreen
+        initialValues={{
+          fullName: demo.customer.name,
+          email: demo.customer.email,
+          phone: demo.customer.phone,
+          neighbourhood: demo.area,
+          streetAddress: stripNeighbourhoodSuffix(demo.savedAddresses[0] ?? "", demo.area) || "14 Borno Way, Alagomeji",
+        }}
+        onComplete={completeDemoOnboarding}
+        onBack={() => setShowOnboarding(false)}
+      />
+    );
+  }
+
   if (!demoAccess) {
-    return <AuthScreen onContinueDemo={enterDemo} />;
+    return <AuthScreen onContinueDemo={startDemoOnboarding} />;
   }
 
   return (
@@ -755,7 +793,7 @@ function App() {
           <span className="top-demo-tag">DEMO</span>
           </div>
           <button className="location-switcher" type="button" onClick={() => setOverlay("area")}>
-            <MapPin size={14} /><span>{demo.area}, Lagos</span><ChevronDown size={13} />
+            <MapPin size={14} /><span>{demo.area}, {getNeighbourhoodDetails(demo.area).state}</span><ChevronDown size={13} />
           </button>
           <button className="notification-button" type="button" aria-label="Notifications" onClick={() => setOverlay("notifications")}>
             <Bell size={19} />{unreadCount > 0 && <i />}
@@ -880,9 +918,9 @@ function App() {
                 <SheetHandle onClose={() => setOverlay(null)} />
                 <div className="sheet-heading"><div><p className="eyebrow">YOUR NEIGHBOURHOOD</p><h2>Where do you need help?</h2><p>Choose an area to see services and helpers available in the local demo.</p></div></div>
                 <div className="area-options">
-                  {["Yaba", "Surulere", "Ikeja", "Lekki", "Gbagada", "Maryland", "Benin City"].map((area) => (
-                    <button type="button" key={area} className={demo.area === area ? "area-option selected" : "area-option"} onClick={() => { setDemo((current) => ({ ...current, area })); setOverlay(null); }}>
-                      <MapPin size={16} /><span>{area}, {area === "Benin City" ? "Edo" : "Lagos"}</span>{demo.area === area && <Check size={16} />}
+                  {NEIGHBOURHOODS.map((area) => (
+                    <button type="button" key={area.id} className={demo.area === area.name ? "area-option selected" : "area-option"} onClick={() => { setDemo((current) => ({ ...current, area: area.name })); setOverlay(null); }}>
+                      <MapPin size={16} /><span>{area.name}, {area.state}</span>{demo.area === area.name && <Check size={16} />}
                     </button>
                   ))}
                 </div>
