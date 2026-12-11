@@ -96,7 +96,8 @@ function App() {
   const selectedRequest = demo.requests.find((item) => item.id === selectedRequestId) ?? null;
 
   const openComposer = (serviceId = "", recurring: RequestDraft["recurring"] = "Once") => {
-    setDraft({ ...emptyDraft(demo.savedAddresses[0] ?? ""), serviceId, recurring });
+    const addressForArea = demo.savedAddresses.find((address) => address.includes(demo.area)) ?? "";
+    setDraft({ ...emptyDraft(addressForArea), serviceId, recurring });
     setComposerStep(1);
     setOverlay("composer");
     setShowAllServices(false);
@@ -178,7 +179,7 @@ function App() {
           address: draft.address,
           area: current.area,
           frequency: draft.recurring,
-          nextDate: draft.preferredDate === "Today" ? "Next cycle" : draft.preferredDate,
+          nextDate: draft.recurring === "Weekly" ? "Next week" : draft.recurring === "Every 2 weeks" ? "In 2 weeks" : "Next month",
           status: "active",
           icon: service.icon,
         };
@@ -730,6 +731,7 @@ function App() {
           <div className="brand-lockup">
             <span className="brand-symbol"><HeartHandshake size={19} /></span>
             <span className="brand-name">neighbourhood<span>.</span></span>
+          <span className="top-demo-tag">DEMO</span>
           </div>
           <button className="location-switcher" type="button" onClick={() => setOverlay("area")}>
             <MapPin size={14} /><span>{demo.area}, Lagos</span><ChevronDown size={13} />
@@ -799,12 +801,17 @@ function App() {
                   {composerStep === 2 && (
                     <div className="composer-fields">
                       <label className="field-label" htmlFor="request-address">Service address</label>
-                      <select id="request-address" className="form-control" value={draft.address} onChange={(event) => updateDraft("address", event.target.value)} required>
-                        <option value="">Choose an address</option>
-                        {demo.savedAddresses.map((address) => <option key={address} value={address}>{address}</option>)}
-                        <option value="Add a new address">Add a new address…</option>
-                      </select>
-                      {draft.address === "Add a new address" && <input className="form-control" placeholder="Enter full address" onChange={(event) => updateDraft("address", event.target.value)} />}
+                      <input id="request-address" className="form-control" value={draft.address} onChange={(event) => updateDraft("address", event.target.value)} placeholder="Street, house number and nearby landmark" required />
+                      {demo.savedAddresses.some((address) => address.includes(demo.area)) && (
+                        <div className="saved-address-choices">
+                          <span>Saved in {demo.area}</span>
+                          {demo.savedAddresses.filter((address) => address.includes(demo.area)).map((address) => (
+                            <button type="button" key={address} className={draft.address === address ? "saved-address-chip selected" : "saved-address-chip"} onClick={() => updateDraft("address", address)}>
+                              <MapPin size={12} /> {address}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       <label className="field-label" htmlFor="preferred-date">When do you need help?</label>
                       <select id="preferred-date" className="form-control" value={draft.preferredDate} onChange={(event) => updateDraft("preferredDate", event.target.value)}>
                         <option>Today</option><option>Tomorrow</option><option>This week</option><option>Choose a date later</option>
@@ -874,7 +881,6 @@ function App() {
         )}
 
         {toast && <div className="toast-message"><span><Check size={13} /></span>{toast}<button type="button" onClick={() => setToast("")}><X size={14} /></button></div>}
-        <div className="prototype-ribbon"><span /> INTERACTIVE LOCAL PREVIEW</div>
       </div>
     </div>
   );
