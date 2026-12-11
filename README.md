@@ -20,6 +20,8 @@ The prototype deliberately does not display estimated prices or estimated arriva
 
 ## Current build: local interactive demo
 
+The app now opens with a welcome and account-entry experience: sign in, create account and password recovery screens. These are frontend previews only; no real account is created and no credentials are transmitted. Customers can continue into the existing local demo.
+
 **Frontend:** React 18, TypeScript, Vite, Lucide React and responsive CSS.
 
 **Local demo data:**
@@ -82,9 +84,11 @@ Connect this repository to Vercel. The current project settings are:
 - `src/lib/demoStore.ts` — localStorage persistence and reset.
 - `src/lib/matching.ts` — deterministic local helper eligibility and ranking.
 - `src/components/` — app navigation and service icon components.
-- `src/App.tsx` — app state, screen composition and local interactions.
+- src/App.tsx — current customer app shell and local interactions.
+- src/features/auth/ — account-entry screens, auth contracts and local demo-entry mode.
 - `docs/MOBILE_APP_BLUEPRINT.md` — product principles, matching, trust, payment and support rules.
-- `docs/MOBILE_SCREEN_FLOW.md` — screen map and interaction acceptance checks.
+- docs/SCREEN_ARCHITECTURE.md — full screen inventory, target structure and staged delivery plan.
+- docs/MOBILE_SCREEN_FLOW.md — screen map and interaction acceptance checks.
 - `docs/PRODUCT_WORKFLOW.md` — production workflow requirements.
 
 ## Production systems still required

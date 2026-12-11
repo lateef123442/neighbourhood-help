@@ -5,8 +5,10 @@ import {
   ChevronDown, ChevronRight, CircleAlert, CircleCheck, Headphones,
   HeartHandshake, KeyRound, MapPin, MoreHorizontal,
   Plus, RefreshCw, Search, Send, ShieldCheck, Sparkles,
-  X, BadgeCheck, Phone, Settings2, RotateCcw,
+  X, BadgeCheck, Phone, Settings2, RotateCcw, LogOut,
 } from "lucide-react";
+import { AuthScreen } from "./features/auth/AuthScreen";
+import { hasDemoAccess, setDemoAccess as saveDemoAccess } from "./features/auth/authMode";
 import type {
   DemoState, Helper, NotificationItem, RequestStatus, Routine,
   RoutineFrequency, ScreenId, ServiceRequest,
@@ -69,6 +71,20 @@ function App() {
   const [supportDraft, setSupportDraft] = useState("");
   const [toast, setToast] = useState("");
   const [showAllServices, setShowAllServices] = useState(false);
+  const [demoAccess, setDemoAccessState] = useState(() => hasDemoAccess());
+
+  const enterDemo = () => {
+    saveDemoAccess(true);
+    setDemoAccessState(true);
+  };
+
+  const exitDemo = () => {
+    saveDemoAccess(false);
+    setDemoAccessState(false);
+    setActiveTab("home");
+    setSelectedRequestId(null);
+    setOverlay(null);
+  };
 
   useEffect(() => {
     saveDemoState(demo);
@@ -642,6 +658,7 @@ function App() {
         <MenuRow icon={<Headphones size={17} />} title="Get support" detail="Open your support conversation" onClick={() => setActiveTab("inbox")} />
       </div>
       <button className="reset-button" type="button" onClick={resetDemo}><RotateCcw size={16} /> Reset local demo data</button>
+      <button className="reset-button" type="button" onClick={exitDemo}><LogOut size={16} /> Exit demo preview</button>
       <p className="version-note">NEIGHBOURHOOD HELP · LOCAL PREVIEW 0.2.0</p>
     </div>
   );
@@ -721,6 +738,10 @@ function App() {
       </div>
     );
   };
+
+  if (!demoAccess) {
+    return <AuthScreen onContinueDemo={enterDemo} />;
+  }
 
   return (
     <div className="app-world">
