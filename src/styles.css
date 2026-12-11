@@ -591,3 +591,126 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
     animation: none !important;
   }
 }
+
+
+/* Neighbourhood Help — confident, readable visual scale */
+:root {
+  --type-body: 16px;
+  --type-small: 13px;
+  --type-label: 12px;
+}
+body { font-size: 16px; }
+.app-device { width: min(100%, 520px); }
+.app-topbar { height: 76px; padding-inline: 22px; gap: 13px; }
+.brand-symbol { width: 38px; height: 38px; border-radius: 13px; }
+.brand-name { font-size: 18px; }
+.location-switcher { max-width: 180px; padding: 10px 12px; gap: 7px; font-size: 12px; }
+.notification-button, .icon-button { width: 44px; height: 44px; }
+.app-main { min-height: calc(100dvh - 76px); }
+.screen { padding: 30px 23px 36px; }
+.screen-home { padding-top: 30px; }
+.welcome-row { margin-bottom: 26px; }
+.welcome-row h1 { max-width: 360px; font-size: clamp(27px, 6vw, 33px); line-height: 1.16; letter-spacing: -.055em; }
+.muted-copy { font-size: 15px; line-height: 1.55; }
+.eyebrow { font-size: 11px; letter-spacing: .14em; }
+.avatar-button { width: 50px; height: 50px; }
+.avatar-button span { font-size: 15px; }
+.request-hero { min-height: 290px; padding: 28px 25px; border-radius: 27px; }
+.hero-kicker { font-size: 11px; gap: 8px; }
+.request-hero h2 { max-width: 310px; margin-top: 20px; font-size: clamp(34px, 8vw, 41px); line-height: 1.08; }
+.request-hero > p { max-width: 260px; font-size: 14px; line-height: 1.6; }
+.hero-action { margin-top: 25px; padding: 7px 7px 7px 18px; gap: 15px; font-size: 14px; }
+.hero-action span { width: 37px; height: 37px; }
+.hero-illustration { width: 190px; height: 185px; }
+.hero-orbit { width: 175px; height: 175px; }
+.hero-hand { width: 94px; height: 94px; right: 44px; bottom: 50px; }
+.section-block { margin-top: 36px; }
+.section-title-row h2 { font-size: 23px; line-height: 1.2; }
+.text-link { gap: 6px; font-size: 13px; padding: 8px 0; }
+.service-shortcuts { gap: 22px 12px; margin-top: 23px; }
+.service-shortcut { gap: 10px; font-size: 12px; font-weight: 700; }
+.service-icon-large { width: 62px; height: 62px; border-radius: 20px; }
+.service-icon-medium { width: 50px; height: 50px; border-radius: 16px; }
+.status-pill { padding: 8px 11px; font-size: 11px; }
+.active-card-copy h3, .request-card h3 { font-size: 18px; }
+.active-card-copy p, .request-card-location { font-size: 12px; }
+.mini-helper strong { font-size: 12px; }
+.mini-helper small { font-size: 11px; }
+.trust-note strong { font-size: 12px; }
+.trust-note p { font-size: 11px; line-height: 1.6; }
+.bottom-navigation { width: min(520px, 100%); min-height: calc(82px + env(safe-area-inset-bottom)); padding: 7px 9px calc(7px + env(safe-area-inset-bottom)); }
+.bottom-nav-item { min-height: 58px; gap: 5px; font-size: 11px; font-weight: 700; }
+.nav-icon-wrap { width: 34px; height: 30px; }
+.screen-heading h1 { font-size: 37px; line-height: 1.12; }
+.screen-heading > p:last-child { font-size: 14px; line-height: 1.65; }
+.filter-pill { min-height: 43px; font-size: 12px; }
+.request-card { padding: 18px; border-radius: 18px; }
+.request-card h3, .routine-card h3 { font-size: 17px; }
+.request-card-location, .routine-frequency, .routine-address, .routine-next { font-size: 12px; }
+.empty-state h3 { font-size: 19px; }
+.empty-state p { max-width: 290px; font-size: 13px; }
+.routine-card { padding: 19px; border-radius: 18px; }
+.routine-state { font-size: 11px; padding: 7px 10px; }
+.routine-card-actions button { min-height: 40px; padding-inline: 13px; font-size: 11px; }
+.profile-avatar { width: 64px; height: 64px; font-size: 19px; }
+.profile-main h2 { font-size: 17px; }
+.profile-main p { font-size: 12px; }
+.member-tag { font-size: 10px; }
+.profile-section-heading h3 { font-size: 16px; }
+.address-row strong, .address-row small, .preference-row strong, .menu-row strong { font-size: 12px; }
+.address-row small, .preference-row small, .menu-row small { font-size: 11px; }
+.back-link { font-size: 12px; padding-bottom: 18px; }
+.detail-title-row h1 { font-size: 25px; }
+.detail-title-row p, .detail-progress-card > p { font-size: 12px; }
+.detail-progress-header h2 { font-size: 21px; }
+.timeline-content h3 { font-size: 11px; }
+.timeline-content p { font-size: 11px; }
+.info-row span, .info-row strong, .request-description p { font-size: 11px; }
+.sheet-panel { padding: 22px 22px calc(25px + env(safe-area-inset-bottom)); }
+.sheet-heading h2 { font-size: 29px; line-height: 1.12; }
+.sheet-heading p:not(.eyebrow) { font-size: 13px; line-height: 1.65; }
+.field-label { margin-top: 8px; font-size: 13px; }
+.form-control { min-height: 54px; padding: 12px 14px; border-radius: 13px; font-size: 15px; }
+.search-field { min-height: 54px; }
+.search-field input { font-size: 15px; }
+.composer-service { min-height: 66px; padding: 10px; gap: 11px; border-radius: 14px; font-size: 12px; }
+.time-preference { min-height: 48px; font-size: 12px; }
+.primary-button, .secondary-button { min-height: 54px; padding-inline: 20px; border-radius: 14px; font-size: 14px; }
+.area-option { min-height: 58px; padding-inline: 15px; border-radius: 13px; font-size: 14px; }
+.saved-address-chip { min-height: 42px; font-size: 12px; }
+.demo-small-note { font-size: 10px; }
+.toast-message { font-size: 12px; }
+.notification-row { min-height: 76px; padding: 13px; }
+.notification-copy strong, .notification-copy small { font-size: 11px; }
+.chat-bubble p { font-size: 13px; }
+.chat-compose input { font-size: 13px; min-height: 42px; }
+.support-identity strong { font-size: 12px; }
+.support-identity span { font-size: 11px; }
+.inbox-tab-active { font-size: 12px; }
+.inbox-count { font-size: 11px; }
+.version-note { font-size: 9px; }
+.prototype-ribbon { font-size: 9px; }
+
+.map-address-picker { display: grid; gap: 12px; }
+.map-address-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+.map-address-action { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid #dce6d6; border-radius: 12px; color: #49634b; background: #f6f9f2; font-size: 12px; font-weight: 800; }
+.map-address-action.primary { border-color: #244d3a; color: #fff; background: #244d3a; }
+.map-preview { position: relative; overflow: hidden; height: 205px; border: 1px solid #e1e8dc; border-radius: 17px; background: #e9eee4; }
+.map-preview iframe { width: 100%; height: 100%; border: 0; }
+.map-preview-caption { display: flex; align-items: center; gap: 7px; margin: 0; color: #778677; font-size: 11px; line-height: 1.5; }
+.map-location-error { color: #a35e4d; font-size: 11px; line-height: 1.5; }
+.map-address-picker .form-control { width: 100%; }
+
+@media (min-width: 900px) {
+  .app-device { width: min(100%, 520px); }
+}
+@media (max-width: 380px) {
+  .welcome-row h1 { font-size: 26px; }
+  .request-hero { min-height: 275px; padding: 23px 19px; }
+  .request-hero h2 { font-size: 32px; }
+  .service-shortcut { font-size: 11px; }
+  .service-icon-large { width: 56px; height: 56px; }
+  .screen-heading h1 { font-size: 33px; }
+  .sheet-heading h2 { font-size: 26px; }
+  .map-preview { height: 180px; }
+}

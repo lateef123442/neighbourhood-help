@@ -5,7 +5,7 @@ import {
   ChevronDown, ChevronRight, CircleAlert, CircleCheck, Headphones,
   HeartHandshake, KeyRound, MapPin, MoreHorizontal,
   Plus, RefreshCw, Search, Send, ShieldCheck, Sparkles,
-  X, BadgeCheck, Phone, Settings2, RotateCcw, LogOut,
+  X, BadgeCheck, Phone, Settings2, RotateCcw, LogOut, LocateFixed, ExternalLink,
 } from "lucide-react";
 import { AuthScreen } from "./features/auth/AuthScreen";
 import { hasDemoAccess, setDemoAccess as saveDemoAccess } from "./features/auth/authMode";
@@ -76,6 +76,8 @@ function App() {
   const [showAllServices, setShowAllServices] = useState(false);
   const [demoAccess, setDemoAccessState] = useState(() => hasDemoAccess());
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [mapCoordinates, setMapCoordinates] = useState<string | null>(null);
+  const [mapLocationError, setMapLocationError] = useState("");
 
   const startDemoOnboarding = () => setShowOnboarding(true);
 
@@ -139,6 +141,23 @@ function App() {
     setComposerStep(1);
     setOverlay("composer");
     setShowAllServices(false);
+  };
+
+  const locateCurrentPosition = () => {
+    setMapLocationError("");
+    if (!navigator.geolocation) {
+      setMapLocationError("Location is not available in this browser. You can still enter your address above.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const coordinates = position.coords.latitude.toFixed(6) + "," + position.coords.longitude.toFixed(6);
+        setMapCoordinates(coordinates);
+        updateDraft("address", coordinates);
+      },
+      () => setMapLocationError("We couldn't access your location. Allow location permission or enter the address manually."),
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
+    );
   };
 
   const updateDraft = <K extends keyof RequestDraft>(key: K, value: RequestDraft[K]) => {
@@ -860,7 +879,18 @@ function App() {
                   {composerStep === 2 && (
                     <div className="composer-fields">
                       <label className="field-label" htmlFor="request-address">Service address</label>
-                      <input id="request-address" className="form-control" value={draft.address} onChange={(event) => updateDraft("address", event.target.value)} placeholder="Street, house number and nearby landmark" required />
+                      <div className="map-address-picker">
+                        <input id="request-address" className="form-control" value={draft.address} onChange={(event) => { updateDraft("address", event.target.value); setMapCoordinates(null); }} placeholder="Search street, house number or landmark" required />
+                        <div className="map-address-actions">
+                          <button className="map-address-action primary" type="button" onClick={locateCurrentPosition}><LocateFixed size={17} /> Use my current location</button>
+                          <a className="map-address-action" href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(mapCoordinates ?? draft.address ?? demo.area)} target="_blank" rel="noreferrer"><MapPin size={16} /> Open in Google Maps <ExternalLink size={13} /></a>
+                        </div>
+                        <div className="map-preview">
+                          <iframe title="Google Maps address preview" loading="lazy" referrerPolicy="no-referrer-when-downgrade" src={"https://www.google.com/maps?q=" + encodeURIComponent(mapCoordinates ?? draft.address ?? demo.area) + "&output=embed"} />
+                        </div>
+                        <p className="map-preview-caption"><MapPin size={14} /> {mapCoordinates ? "Showing the coordinates found for your current device location." : "Google Maps preview for the address you entered. Confirm the pin before submitting."}</p>
+                        {mapLocationError && <p className="map-location-error" role="alert">{mapLocationError}</p>}
+                      </div>
                       {demo.savedAddresses.some((address) => address.includes(demo.area)) && (
                         <div className="saved-address-choices">
                           <span>Saved in {demo.area}</span>
