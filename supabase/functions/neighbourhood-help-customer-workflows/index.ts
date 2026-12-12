@@ -1,0 +1,220 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+const url = Deno.env.get("SUPABASE_URL");
+const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
+const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+if (!url || !anon || !service) throw new Error("Customer workflows API is not configured.");
+const auth = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info", "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers });
+const uuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
+const text = (v: unknown, min: number, max: number): string | null => {
+  if (typeof v !== "string") return null;
+  const s = v.trim();
+  return s.length >= min && s.length <= max ? s : null;
+};
+const bool = (v: unknown): v is boolean => typeof v === "boolean";
+
+async function errorResponse(error: { message?: string; code?: string }) {
+  const message = error.message ?? "";
+  const map: Array<[string, number, string]> = [
+    ["CUSTOMER_ACCESS_REQUIRED", 403, "A verified customer account is required."],
+    ["REQUEST_NOT_FOUND", 404, "The service request could not be found in your account."],
+    ["REQUEST_NOT_COMPLETED", 409, "You can review a service only after it is completed."],
+    ["REVIEW_ALREADY_EXISTS", 409, "A review has already been submitted for this request."],
+    ["COMPLETED_HELPER_NOT_FOUND", 409, "The completed helper assignment could not be verified."],
+    ["SUPPORT_CASE_NOT_FOUND", 404, "The support case could not be found."],
+    ["SUPPORT_CASE_CLOSED", 409, "This support case is closed."],
+    ["SUPPORT_CASE_ACCESS_REQUIRED", 403, "You do not have access to this support case."],
+    ["ROUTINE_NOT_FOUND", 404, "The recurring schedule could not be found."],
+    ["ROUTINE_CANCELLED", 409, "This recurring schedule has already been cancelled."],
+    ["INVALID_REVIEW_INPUT", 400, "Check the rating and review comment."],
+    ["INVALID_SUPPORT_CASE_INPUT", 400, "Check the issue category, priority and description."],
+    ["INVALID_SUPPORT_MESSAGE_INPUT", 400, "A support message must contain between 1 and 5,000 characters."],
+    ["INVALID_ROUTINE_INPUT", 400, "Check the service, area, address, frequency, date and time zone."],
+    ["INVALID_ROUTINE_STATUS", 400, "The recurring schedule status is invalid."],
+  ];
+  for (const [code, status, friendly] of map) {
+    if (message.includes(code)) return json({ error: { code, message: friendly } }, status);
+  }
+  return null;
+}
+
+Deno.serve(async (request: Request) => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers });
+  if (request.method !== "GET" && request.method !== "POST") return json({ error: { code: "METHOD_NOT_ALLOWED", message: "Use GET or POST." } }, 405);
+  const bearer = /^Bearer\s+(.+)$/i.exec(request.headers.get("Authorization") ?? "");
+  if (!bearer) return json({ error: { code: "AUTH_REQUIRED", message: "Sign in to access your customer workflows." } }, 401);
+  const { data: session, error: authError } = await auth.auth.getUser(bearer[1].trim());
+  if (authError || !session.user) return json({ error: { code: "INVALID_SESSION", message: "Your session is invalid or expired." } }, 401);
+  const userId = session.user.id;
+
+  const [{ data: account, error: accountError }, { data: role, error: roleError }] = await Promise.all([
+    db.from("users").select("id,status,email_verified_at").eq("id", userId).is("deleted_at", null).maybeSingle(),
+    db.from("user_roles").select("user_id").eq("user_id", userId).eq("role", "customer").maybeSingle(),
+  ]);
+  if (accountError || roleError) return json({ error: { code: "ACCOUNT_CHECK_FAILED", message: "Your account could not be verified." } }, 503);
+  if (!account || account.status !== "active" || !account.email_verified_at || !role) return json({ error: { code: "CUSTOMER_ACCESS_REQUIRED", message: "Verify your email and sign in with an active customer account." } }, 403);
+
+  if (request.method === "GET") {
+    const [reviews, cases, routines, prefs] = await Promise.all([
+      db.from("reviews").select("id,request_id,helper_id,rating,comment,moderation_state,created_at").eq("customer_id", userId).order("created_at", { ascending: false }).limit(100),
+      db.from("support_cases").select("id,request_id,category,priority,status,assigned_agent_id,created_at,updated_at").eq("customer_id", userId).order("created_at", { ascending: false }).limit(100),
+      db.from("routine_schedules").select("id,service_id,area_id,title,address_snapshot,frequency_rule,timezone,next_run_at,status,created_at,updated_at").eq("customer_id", userId).order("next_run_at", { ascending: true }).limit(100),
+      db.from("notification_preferences").select("request_updates,routine_reminders,community_news").eq("user_id", userId).maybeSingle(),
+    ]);
+    if (reviews.error || cases.error || routines.error || prefs.error) {
+      console.error("Customer workflow list failed", { reviews: reviews.error?.code, cases: cases.error?.code, routines: routines.error?.code, prefs: prefs.error?.code });
+      return json({ error: { code: "CUSTOMER_WORKFLOWS_UNAVAILABLE", message: "Your reviews, support cases or recurring schedules could not be loaded." } }, 503);
+    }
+    const caseIds = (cases.data ?? []).map((item: { id: string }) => item.id);
+    let messages: unknown[] = [];
+    if (caseIds.length) {
+      const result = await db.from("support_messages").select("id,case_id,author_id,body,created_at").in("case_id", caseIds).order("created_at", { ascending: true }).limit(1000);
+      if (result.error) return json({ error: { code: "SUPPORT_MESSAGES_UNAVAILABLE", message: "Your support messages could not be loaded." } }, 503);
+      messages = result.data ?? [];
+    }
+    const areaIds = [...new Set((routines.data ?? []).map((item: { area_id: string }) => item.area_id))];
+    const serviceIds = [...new Set((routines.data ?? []).map((item: { service_id: string }) => item.service_id))];
+    const [areaRows, serviceRows] = await Promise.all([
+      areaIds.length ? db.from("areas").select("id,name").in("id", areaIds) : Promise.resolve({ data: [], error: null }),
+      serviceIds.length ? db.from("services").select("id,name").in("id", serviceIds) : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (areaRows.error || serviceRows.error) return json({ error: { code: "ROUTINE_CATALOGUE_UNAVAILABLE", message: "The recurring schedule details could not be loaded." } }, 503);
+    const areaMap = new Map((areaRows.data ?? []).map((item: { id: string; name: string }) => [item.id, item.name]));
+    const serviceMap = new Map((serviceRows.data ?? []).map((item: { id: string; name: string }) => [item.id, item.name]));
+    const mappedRoutines = (routines.data ?? []).map((item: Record<string, unknown>) => ({
+      ...item,
+      area: areaMap.get(String(item.area_id)) ?? null,
+      service_name: serviceMap.get(String(item.service_id)) ?? null,
+      frequency: (item.frequency_rule as { frequency?: string } | null)?.frequency ?? null,
+      address: (item.address_snapshot as { address?: string } | null)?.address ?? null,
+    }));
+    return json({ data: {
+      reviews: reviews.data ?? [],
+      support_cases: cases.data ?? [],
+      support_messages: messages,
+      routines: mappedRoutines,
+      notification_preferences: prefs.data ?? { request_updates: true, routine_reminders: true, community_news: false },
+    } });
+  }
+
+  let input: Record<string, unknown>;
+  try {
+    const raw = await request.text();
+    if (raw.length > 16384) return json({ error: { code: "PAYLOAD_TOO_LARGE", message: "The request body is too large." } }, 413);
+    input = JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    return json({ error: { code: "INVALID_JSON", message: "The request body must be valid JSON." } }, 400);
+  }
+
+  if (input.action === "create_review") {
+    if (!uuid(input.requestId) || !Number.isInteger(input.rating) || Number(input.rating) < 1 || Number(input.rating) > 5 ||
+        (input.comment !== undefined && input.comment !== null && (typeof input.comment !== "string" || input.comment.length > 500))) {
+      return json({ error: { code: "INVALID_REVIEW_INPUT", message: "Choose a rating from 1 to 5 and keep the optional review under 500 characters." } }, 400);
+    }
+    const { data, error } = await db.rpc("create_customer_review", { p_customer_id: userId, p_request_id: input.requestId, p_rating: input.rating, p_comment: input.comment ?? null });
+    if (error) {
+      const mapped = await errorResponse(error);
+      if (mapped) return mapped;
+      console.error("Customer review save failed", { code: error.code, message: error.message });
+      return json({ error: { code: "REVIEW_SAVE_FAILED", message: "Your review could not be saved." } }, 503);
+    }
+    return json({ data }, 201);
+  }
+
+  if (input.action === "create_support_case") {
+    const category = text(input.category, 3, 80);
+    const message = text(input.message, 10, 5000);
+    const priority = input.priority === undefined ? "normal" : input.priority;
+    const requestId = input.requestId === null || input.requestId === undefined ? null : input.requestId;
+    if (!category || !message || !["low", "normal", "high", "urgent"].includes(String(priority)) || (requestId !== null && !uuid(requestId))) {
+      return json({ error: { code: "INVALID_SUPPORT_CASE_INPUT", message: "Choose an issue type and provide at least 10 characters of detail." } }, 400);
+    }
+    const { data, error } = await db.rpc("create_customer_support_case", { p_customer_id: userId, p_request_id: requestId, p_category: category, p_priority: priority, p_first_message: message });
+    if (error) {
+      const mapped = await errorResponse(error);
+      if (mapped) return mapped;
+      console.error("Support case creation failed", { code: error.code, message: error.message });
+      return json({ error: { code: "SUPPORT_CASE_CREATE_FAILED", message: "Your support case could not be submitted." } }, 503);
+    }
+    return json({ data }, 201);
+  }
+
+  if (input.action === "send_support_message") {
+    if (!uuid(input.caseId) || !text(input.message, 1, 5000)) return json({ error: { code: "INVALID_SUPPORT_MESSAGE_INPUT", message: "A message is required and must be 5,000 characters or fewer." } }, 400);
+    const { data, error } = await db.rpc("send_support_case_message", { p_actor_id: userId, p_case_id: input.caseId, p_body: String(input.message).trim() });
+    if (error) {
+      const mapped = await errorResponse(error);
+      if (mapped) return mapped;
+      console.error("Support message failed", { code: error.code, message: error.message });
+      return json({ error: { code: "SUPPORT_MESSAGE_FAILED", message: "Your support message could not be sent." } }, 503);
+    }
+    return json({ data }, 201);
+  }
+
+  if (input.action === "save_routine") {
+    const serviceId = text(input.serviceId, 1, 64);
+    const areaName = text(input.area, 1, 80);
+    const title = text(input.title, 2, 120);
+    const address = text(input.address, 5, 300);
+    const frequency = input.frequency;
+    const scheduledAt = typeof input.scheduledAt === "string" ? new Date(input.scheduledAt) : null;
+    const timezone = text(input.timezone, 3, 64);
+    if (!serviceId || !areaName || !title || !address ||
+        !["Weekly", "Every 2 weeks", "Monthly"].includes(String(frequency)) ||
+        !scheduledAt || Number.isNaN(scheduledAt.getTime()) || !timezone ||
+        (input.routineId !== undefined && input.routineId !== null && !uuid(input.routineId))) {
+      return json({ error: { code: "INVALID_ROUTINE_INPUT", message: "Check the routine name, service, neighbourhood, address, frequency, first visit date and time zone." } }, 400);
+    }
+    const { data, error } = await db.rpc("save_customer_routine", {
+      p_customer_id: userId,
+      p_routine_id: input.routineId ?? null,
+      p_service_id: serviceId,
+      p_area_name: areaName,
+      p_title: title,
+      p_address: address,
+      p_frequency: frequency,
+      p_next_run_at: scheduledAt.toISOString(),
+      p_timezone: timezone,
+    });
+    if (error) {
+      const mapped = await errorResponse(error);
+      if (mapped) return mapped;
+      console.error("Routine save failed", { code: error.code, message: error.message });
+      return json({ error: { code: "ROUTINE_SAVE_FAILED", message: "Your recurring schedule could not be saved." } }, 503);
+    }
+    return json({ data }, 201);
+  }
+
+  if (input.action === "set_routine_status") {
+    if (!uuid(input.routineId) || !["active", "paused", "cancelled"].includes(String(input.status))) return json({ error: { code: "INVALID_ROUTINE_STATUS", message: "Choose active, paused or cancelled." } }, 400);
+    const { data, error } = await db.rpc("set_customer_routine_status", { p_customer_id: userId, p_routine_id: input.routineId, p_status: input.status });
+    if (error) {
+      const mapped = await errorResponse(error);
+      if (mapped) return mapped;
+      console.error("Routine status update failed", { code: error.code, message: error.message });
+      return json({ error: { code: "ROUTINE_STATUS_FAILED", message: "The recurring schedule status could not be updated." } }, 503);
+    }
+    return json({ data });
+  }
+
+  if (input.action === "update_notification_preferences") {
+    if (!bool(input.requestUpdates) || !bool(input.routineReminders) || !bool(input.communityNews)) return json({ error: { code: "INVALID_NOTIFICATION_PREFERENCES", message: "Choose valid notification preferences." } }, 400);
+    const { data, error } = await db.from("notification_preferences").upsert({
+      user_id: userId,
+      request_updates: input.requestUpdates,
+      routine_reminders: input.routineReminders,
+      community_news: input.communityNews,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "user_id" }).select("request_updates,routine_reminders,community_news,updated_at").single();
+    if (error) {
+      console.error("Notification preference update failed", { code: error.code, message: error.message });
+      return json({ error: { code: "NOTIFICATION_PREFERENCES_FAILED", message: "Your notification preferences could not be saved." } }, 503);
+    }
+    await db.from("audit_events").insert({ actor_id: userId, action: "notification.preferences_updated", resource_type: "notification_preferences", reason_code: "customer_preference_change" });
+    return json({ data });
+  }
+
+  return json({ error: { code: "INVALID_ACTION", message: "Unsupported customer workflow action." } }, 400);
+});

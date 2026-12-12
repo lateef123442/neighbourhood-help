@@ -451,3 +451,49 @@ export async function confirmHelperPhoneVerification(phone: string, code: string
   const synced = await authenticatedFunctionFetch<{ verified: boolean; phone_e164: string }>("neighbourhood-help-helper-phone-sync", "GET");
   if (!synced?.verified || synced.phone_e164 !== normalized) throw new Error("The phone was verified but could not be matched to the helper application.");
 }
+
+
+export interface RemoteCustomerReview {
+  id: string; request_id: string; helper_id: string; rating: number; comment: string | null;
+  moderation_state: string; created_at: string;
+}
+export interface RemoteSupportCase {
+  id: string; request_id: string | null; category: string; priority: string; status: string;
+  assigned_agent_id: string | null; created_at: string; updated_at: string;
+}
+export interface RemoteSupportMessage {
+  id: string; case_id: string; author_id: string; body: string; created_at: string;
+}
+export interface RemoteCustomerRoutine {
+  id: string; service_id: string; area_id: string; area: string | null; service_name: string | null;
+  title: string; address: string | null; frequency: string; next_run_at: string; timezone: string; status: string;
+}
+export interface RemoteCustomerWorkflows {
+  reviews: RemoteCustomerReview[];
+  support_cases: RemoteSupportCase[];
+  support_messages: RemoteSupportMessage[];
+  routines: RemoteCustomerRoutine[];
+  notification_preferences: { request_updates: boolean; routine_reminders: boolean; community_news: boolean };
+}
+
+export async function getMyCustomerWorkflows(): Promise<RemoteCustomerWorkflows> {
+  return authenticatedFunctionFetch<RemoteCustomerWorkflows>("neighbourhood-help-customer-workflows", "GET");
+}
+export async function createCustomerReview(input: { requestId: string; rating: number; comment?: string }): Promise<RemoteCustomerReview> {
+  return authenticatedFunctionFetch("neighbourhood-help-customer-workflows", "POST", { action: "create_review", ...input });
+}
+export async function createCustomerSupportCase(input: { requestId?: string | null; category: string; message: string; priority?: "low" | "normal" | "high" | "urgent" }): Promise<{ id: string; request_id: string | null; category: string; priority: string; status: string; created_at: string; first_message?: { id: string; body: string; created_at: string } }> {
+  return authenticatedFunctionFetch("neighbourhood-help-customer-workflows", "POST", { action: "create_support_case", ...input });
+}
+export async function sendCustomerSupportMessage(caseId: string, message: string): Promise<RemoteSupportMessage> {
+  return authenticatedFunctionFetch("neighbourhood-help-customer-workflows", "POST", { action: "send_support_message", caseId, message });
+}
+export async function saveCustomerRoutine(input: { routineId?: string | null; serviceId: string; area: string; title: string; address: string; frequency: string; scheduledAt: string; timezone: string }): Promise<RemoteCustomerRoutine> {
+  return authenticatedFunctionFetch("neighbourhood-help-customer-workflows", "POST", { action: "save_routine", ...input });
+}
+export async function setCustomerRoutineStatus(routineId: string, status: "active" | "paused" | "cancelled"): Promise<{ id: string; status: string; next_run_at: string }> {
+  return authenticatedFunctionFetch("neighbourhood-help-customer-workflows", "POST", { action: "set_routine_status", routineId, status });
+}
+export async function updateCustomerNotificationPreferences(preferences: { requestUpdates: boolean; routineReminders: boolean; communityNews: boolean }): Promise<{ request_updates: boolean; routine_reminders: boolean; community_news: boolean; updated_at: string }> {
+  return authenticatedFunctionFetch("neighbourhood-help-customer-workflows", "POST", { action: "update_notification_preferences", ...preferences });
+}

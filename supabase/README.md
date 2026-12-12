@@ -11,6 +11,7 @@ Project: `neighbourhood-help-backend` (London, `eu-west-2`, ref `czfkfufhpigdxga
 - `neighbourhood-help-verification-review` (v2) — reviewer-only queue, short-lived (120-second) private viewing links for scan-clean pending evidence, per-file accept/reject decisions and application decisions. The database checks reviewer/admin role at every privileged step.
 - `neighbourhood-help-helper-jobs` (v2) — authenticated helper work/offer listing, accept/decline, availability, job-stage transitions and completion-code verification. It refuses live job access until the account is active, email verified, helper approved, identity/photo verified and phone verified.
 - `neighbourhood-help-notifications` — authenticated notification feed, mark-one-read and mark-all-read operations. It returns only notification metadata and safe aggregate references for the signed-in user.
+- `neighbourhood-help-customer-workflows` — authenticated customer workflow feed and actions for post-completion reviews, support case/message creation, recurring routine save/pause/cancel and notification preference updates. All writes are tied to the signed-in, active, email-verified customer and use server-side owner checks/RPCs.
 - `neighbourhood-help-helper-phone-sync` — confirms that Supabase Auth has a non-null `phone_confirmed_at`, then syncs that exact number to the helper database gate after matching it with the submitted application. It cannot mark an unverified phone as verified.
 
 Every Edge Function sets gateway JWT verification off only because it performs explicit Bearer-token verification via Supabase Auth `getUser`. Service-role operations remain inside Edge Function secrets. The database RPCs are revoked from `PUBLIC`, `anon` and `authenticated` and granted only to `service_role`.
@@ -33,6 +34,8 @@ Every Edge Function sets gateway JWT verification off only because it performs e
 14. `20261212191438` — enable pg_cron and user-scoped Realtime notifications
 15. `20261212191613` — scheduled matching retry, offer expiry and outbox notification worker
 16. `20261212192500` — sync Supabase Auth-confirmed helper phone into the marketplace gate
+17. `20261212193000` — customer reviews, support cases/messages and recurring routine scheduling
+18. `20261212193500` — support/review notifications and customer notification preference filtering
 
 The SQL sources are committed under `supabase/migrations/`; the original Express backend migrations remain under `backend/migrations/`.
 
@@ -59,8 +62,9 @@ The SQL sources are committed under `supabase/migrations/`; the original Express
 6. **Notifications:** Transactional outbox dispatch, in-app notification storage and per-user Realtime delivery are deployed. Push notification provider, SMS and email delivery channels are still not configured.
 7. **Payments:** Payment provider, currency, service prices, marketplace fees, refunds, disputes and helper payouts are not connected or production-tested.
 8. **Location and privacy:** Cross-device realtime GPS, location consent, retention and deletion jobs are not production-complete. The currently visible map/location previews must not be represented as live cross-device tracking.
-9. **Operations and support:** Reviewer backend and mobile dashboard UI exist, but reviewer role provisioning, secure scanner access, support agent console, account export/deletion, incident response and audit review procedures remain to be completed.
+9. **Operations and support:** Reviewer backend/mobile dashboard, customer support case/message APIs and in-app support notifications are deployed. No support-agent role is provisioned, so live support replies require a trusted support account/console. A proper agent operations console, account export/deletion, incident response and audit review procedures remain to be completed.
 10. **End-to-end testing:** No verified customer, reviewer or helper account has yet been used for a successful production workflow test. The mobile CI checks run on GitHub, but this is not a substitute for device/network/payment/identity E2E testing.
+11. **Recurring routines:** The per-minute routine generator is deployed. Verify a real schedule after a verified customer account is available. Routines create new matching requests, but do not pre-book or guarantee a helper.
 
 ## Explicit launch gate
 

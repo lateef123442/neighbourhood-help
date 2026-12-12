@@ -16,10 +16,10 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, startHelperPhoneVerification, confirmHelperPhoneVerification } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
-import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification } from "./src/native/api";
+import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage } from "./src/native/api";
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "you";
 type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "helper-phone-verification" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre";
@@ -297,6 +297,9 @@ function NativeApp() {
   const [reviewQueueLoading, setReviewQueueLoading] = useState(false);
   const [reviewQueueError, setReviewQueueError] = useState("");
   const [remoteNotifications, setRemoteNotifications] = useState<RemoteNotification[]>([]);
+  const [remoteSupportMessages, setRemoteSupportMessages] = useState<RemoteSupportMessage[]>([]);
+  const [activeSupportCaseId, setActiveSupportCaseId] = useState<string | null>(null);
+  const [currentAuthUserId, setCurrentAuthUserId] = useState<string | null>(null);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
 
   const currentHelper = state.helperProfile ?? HELPERS.find((item) => item.id === CURRENT_HELPER_ID) ?? HELPERS[0];
@@ -331,6 +334,7 @@ function NativeApp() {
             savedAddresses: authProfile.address && !restoredState.savedAddresses.includes(authProfile.address)
               ? [authProfile.address, ...restoredState.savedAddresses] : restoredState.savedAddresses,
           };
+          setCurrentAuthUserId(authProfile.id);
           try {
             const remoteRequests = await getCustomerRequests();
             restoredState = { ...restoredState, requests: remoteRequests.map(mapRemoteCustomerRequest) };
@@ -345,6 +349,28 @@ function NativeApp() {
             }
           } catch (error) {
             console.warn("Could not refresh helper application", error);
+          }
+          try {
+            const workflows = await getMyCustomerWorkflows();
+            const remoteRoutines: Routine[] = workflows.routines.map((item) => ({
+              id: item.id, serviceId: item.service_id, title: item.title, address: item.address ?? "",
+              frequency: item.frequency as Routine["frequency"], nextDate: new Date(item.next_run_at).toLocaleDateString("en-NG"),
+              scheduledAt: item.next_run_at, active: item.status === "active",
+            }));
+            const remoteReviews: ServiceReview[] = workflows.reviews.map((item) => ({
+              id: item.id, requestId: item.request_id, helperId: item.helper_id, rating: item.rating,
+              comment: item.comment ?? "", submittedAt: item.created_at,
+            }));
+            const remoteCases: SupportCase[] = workflows.support_cases.map((item) => ({
+              id: item.id, requestId: item.request_id ?? "", category: item.category,
+              description: workflows.support_messages.filter((message) => message.case_id === item.id && message.author_id === authProfile.id).map((message) => message.body).join("\n"),
+              status: item.status, createdAt: item.created_at,
+            }));
+            restoredState = { ...restoredState, routines: remoteRoutines, reviews: remoteReviews, supportCases: remoteCases,
+              notificationPreferences: { requestUpdates: workflows.notification_preferences.request_updates, routineReminders: workflows.notification_preferences.routine_reminders, communityNews: workflows.notification_preferences.community_news } };
+            setRemoteSupportMessages(workflows.support_messages);
+          } catch (error) {
+            console.warn("Could not refresh customer workflows", error);
           }
         }
       } catch {
@@ -545,6 +571,43 @@ function NativeApp() {
     setReturnTab("you");
     setView("application-status");
   };
+  const sendSupportInboxMessage = async (message: string) => {
+    const profile = await getCurrentAuthProfile();
+    if (!profile) {
+      const previewCase: SupportCase = { id: "CASE-" + Date.now().toString(36), requestId: "", category: "general_support", description: message, status: "open", createdAt: new Date().toISOString() };
+      setState((previous) => ({ ...previous, supportCases: [previewCase, ...previous.supportCases] }));
+      Alert.alert("Demo support message", "This message is saved only in the local preview. Sign in to open a live support case.");
+      return;
+    }
+    try {
+      let caseId = activeSupportCaseId;
+      if (!caseId) {
+        const created = await createCustomerSupportCase({ category: "general_support", message, priority: "normal" });
+        caseId = created.id; setActiveSupportCaseId(caseId);
+        const supportCase: SupportCase = { id: created.id, requestId: created.request_id ?? "", category: created.category, description: created.first_message?.body ?? message, status: created.status, createdAt: created.created_at };
+        setState((previous) => ({ ...previous, supportCases: [supportCase, ...previous.supportCases] }));
+        if (created.first_message) setRemoteSupportMessages((previous) => [...previous, { id: created.first_message!.id, case_id: created.id, author_id: profile.id, body: created.first_message!.body, created_at: created.first_message!.created_at }]);
+        Alert.alert("Support case created", "Your message is now in the support queue.");
+        return;
+      }
+      const saved = await sendCustomerSupportMessage(caseId, message);
+      setRemoteSupportMessages((previous) => [...previous, saved]);
+    } catch (error) { Alert.alert("Message not sent", error instanceof Error ? error.message : "Please try again."); }
+  };
+
+  const saveNotificationPreferences = async (preferences: NotificationPreferences) => {
+    const profile = await getCurrentAuthProfile();
+    if (profile) {
+      try {
+        await updateCustomerNotificationPreferences({ requestUpdates: preferences.requestUpdates, routineReminders: preferences.routineReminders, communityNews: preferences.communityNews });
+      } catch (error) {
+        Alert.alert("Preferences not saved", error instanceof Error ? error.message : "Could not save notification preferences.");
+        return;
+      }
+    }
+    setState((previous) => ({ ...previous, notificationPreferences: preferences }));
+  };
+
   const loadReviewQueue = async () => {
     setReviewQueueLoading(true); setReviewQueueError("");
     try { setReviewQueue(await getVerificationReviewQueue()); }
@@ -692,32 +755,54 @@ function NativeApp() {
     setState((previous) => ({ ...previous, requests: [request, ...previous.requests] }));
     setSelectedRequestId(request.id); setReturnTab("requests"); setView("request-detail");
   };
-  const saveRoutine = (input: { serviceId: string; title: string; address: string; frequency: string; nextDate: string; scheduledAt: string }) => {
-    if (editingRoutine) {
-      setState((previous) => ({ ...previous, routines: previous.routines.map((item) => item.id === editingRoutine.id ? { ...item, ...input, title: input.title.trim(), address: input.address.trim() } : item) }));
-      setEditingRoutine(null);
-      setView("routines");
-      Alert.alert("Routine updated", "Your recurring schedule has been updated.");
-      return;
+  const saveRoutine = async (input: { serviceId: string; title: string; address: string; frequency: string; nextDate: string; scheduledAt: string }) => {
+    const profile = await getCurrentAuthProfile();
+    if (profile) {
+      try {
+        const saved = await saveCustomerRoutine({
+          routineId: editingRoutine && /^[0-9a-f-]{36}$/i.test(editingRoutine.id) ? editingRoutine.id : null,
+          serviceId: input.serviceId, area: state.area, title: input.title.trim(), address: input.address.trim(),
+          frequency: input.frequency, scheduledAt: input.scheduledAt,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Lagos",
+        });
+        const routine: Routine = { id: saved.id, serviceId: saved.service_id, title: saved.title, address: saved.address ?? input.address,
+          frequency: saved.frequency as Routine["frequency"], nextDate: new Date(saved.next_run_at).toLocaleDateString("en-NG"), scheduledAt: saved.next_run_at, active: saved.status === "active" };
+        setState((previous) => ({ ...previous, routines: [routine, ...previous.routines.filter((item) => item.id !== routine.id && item.id !== editingRoutine?.id)] }));
+        setEditingRoutine(null); setView("routines");
+        Alert.alert("Routine saved", "Your recurring schedule is saved in Supabase. Each scheduled visit becomes a separate request and goes through normal helper matching.");
+        return;
+      } catch (error) {
+        Alert.alert("Routine not saved", error instanceof Error ? error.message : "Check the date, address and network connection.");
+        return;
+      }
     }
-    const routine: Routine = {
-      id: "RT-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6), serviceId: input.serviceId,
-      title: input.title.trim(), address: input.address.trim(), frequency: input.frequency,
-      nextDate: input.nextDate, scheduledAt: input.scheduledAt, active: true,
-    };
+    const routine: Routine = { id: "RT-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6), serviceId: input.serviceId,
+      title: input.title.trim(), address: input.address.trim(), frequency: input.frequency, nextDate: input.nextDate, scheduledAt: input.scheduledAt, active: true };
     setState((previous) => ({ ...previous, routines: [routine, ...previous.routines] }));
-    setView("routines");
-    Alert.alert("Routine created", "Your recurring schedule has been added. Each visit will still go through normal helper matching.");
+    setEditingRoutine(null); setView("routines");
+    Alert.alert("Demo routine", "This schedule is saved only in the local preview. Sign in with a verified customer account to create a live recurring schedule.");
   };
+
   const openRoutineEditor = (routine: Routine) => {
     setEditingRoutine(routine);
     setReturnTab("routines");
     setView("routine-compose");
   };
   const deleteRoutine = (routine: Routine) => {
-    Alert.alert("Delete this routine?", "This removes the saved schedule from this device. It does not cancel any separate request already created.", [
-      { text: "Keep routine", style: "cancel" },
-      { text: "Delete routine", style: "destructive", onPress: () => setState((previous) => ({ ...previous, routines: previous.routines.filter((item) => item.id !== routine.id) })) }
+    Alert.alert("Cancel this recurring schedule?", "This stops future visits from being generated. Any requests already created remain separate.", [
+      { text: "Keep schedule", style: "cancel" },
+      { text: "Cancel schedule", style: "destructive", onPress: () => {
+        void (async () => {
+          const profile = await getCurrentAuthProfile();
+          const isRemote = Boolean(profile && /^[0-9a-f-]{36}$/i.test(routine.id));
+          if (isRemote) {
+            try { await setCustomerRoutineStatus(routine.id, "cancelled"); }
+            catch (error) { Alert.alert("Schedule not cancelled", error instanceof Error ? error.message : "Please retry."); return; }
+          }
+          setState((previous) => ({ ...previous, routines: previous.routines.filter((item) => item.id !== routine.id) }));
+          Alert.alert("Schedule cancelled", isRemote ? "Future recurring visits have been stopped on the server." : "This demo schedule was removed from this device.");
+        })();
+      } }
     ]);
   };
 
@@ -840,39 +925,57 @@ function NativeApp() {
     setReturnTab("requests");
     setView("review-compose");
   };
-  const saveReview = (rating: number, comment: string) => {
+  const saveReview = async (rating: number, comment: string) => {
     if (!reviewingRequest?.helperId || reviewingRequest.status !== "completed") return;
-    const review: ServiceReview = {
-      id: "RV-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6), requestId: reviewingRequest.id,
-      helperId: reviewingRequest.helperId, rating, comment: comment.trim(), submittedAt: new Date().toISOString(),
-    };
+    const profile = await getCurrentAuthProfile();
+    if (profile && /^[0-9a-f-]{36}$/i.test(reviewingRequest.id)) {
+      try {
+        const saved = await createCustomerReview({ requestId: reviewingRequest.id, rating, comment: comment.trim() });
+        const review: ServiceReview = { id: saved.id, requestId: saved.request_id, helperId: saved.helper_id, rating: saved.rating, comment: saved.comment ?? "", submittedAt: saved.created_at };
+        setState((previous) => ({ ...previous, reviews: [...previous.reviews.filter((item) => item.requestId !== reviewingRequest.id), review] }));
+        setReviewingRequest(null); setView("request-detail");
+        Alert.alert("Thanks for your feedback", "Your review has been submitted to Supabase and is awaiting moderation.");
+        return;
+      } catch (error) { Alert.alert("Review not submitted", error instanceof Error ? error.message : "This service may not be eligible for a review yet."); return; }
+    }
+    const review: ServiceReview = { id: "RV-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6), requestId: reviewingRequest.id, helperId: reviewingRequest.helperId, rating, comment: comment.trim(), submittedAt: new Date().toISOString() };
     setState((previous) => ({ ...previous, reviews: [...previous.reviews.filter((item) => item.requestId !== reviewingRequest.id), review] }));
-    setReviewingRequest(null);
-    setView("request-detail");
-    Alert.alert("Thanks for your feedback", "Your review is saved in this device preview. It has not been published or sent to the helper.");
+    setReviewingRequest(null); setView("request-detail");
+    Alert.alert("Demo feedback saved", "This review is saved only in the local preview. Sign in to submit a live review.");
   };
+
   const openIssueReport = (request: ServiceRequest) => {
     setReportingRequest(request);
     setReturnTab("requests");
     setView("issue-report");
   };
-  const saveIssueReport = (category: string, description: string) => {
+  const saveIssueReport = async (category: string, description: string) => {
     if (!reportingRequest) return;
-    const existingCase = state.supportCases.find((item) => item.requestId === reportingRequest.id);
-    if (existingCase) {
-      setState((previous) => ({ ...previous, supportCases: previous.supportCases.map((item) => item.id === existingCase.id ? { ...item, category, description: description.trim() } : item) }));
-      Alert.alert("Report updated", "Your report has been updated on this device. It has not been sent to a live support team.");
-    } else {
-      const supportCase: SupportCase = {
-        id: "CASE-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6), requestId: reportingRequest.id,
-        category, description: description.trim(), status: "open", createdAt: new Date().toISOString(),
-      };
-      setState((previous) => ({ ...previous, supportCases: [supportCase, ...previous.supportCases] }));
-      Alert.alert("Report saved", "Your report is recorded on this device. It has not been sent to a live support team.");
+    const profile = await getCurrentAuthProfile();
+    if (profile && /^[0-9a-f-]{36}$/i.test(reportingRequest.id)) {
+      try {
+        const existingCase = state.supportCases.find((item) => item.requestId === reportingRequest.id && /^[0-9a-f-]{36}$/i.test(item.id));
+        if (existingCase) {
+          const sent = await sendCustomerSupportMessage(existingCase.id, description.trim());
+          setRemoteSupportMessages((previous) => [...previous, sent]);
+          Alert.alert("Message sent", "Your message has been added to the existing support case.");
+        } else {
+          const saved = await createCustomerSupportCase({ requestId: reportingRequest.id, category, message: description.trim(), priority: "normal" });
+          const newCase: SupportCase = { id: saved.id, requestId: saved.request_id ?? reportingRequest.id, category: saved.category, description: saved.first_message?.body ?? description.trim(), status: saved.status, createdAt: saved.created_at };
+          setState((previous) => ({ ...previous, supportCases: [newCase, ...previous.supportCases] }));
+          if (saved.first_message) setRemoteSupportMessages((previous) => [...previous, { id: saved.first_message!.id, case_id: saved.id, author_id: profile.id, body: saved.first_message!.body, created_at: saved.first_message!.created_at }]);
+          Alert.alert("Support case submitted", "Your report is now in the secure support queue.");
+        }
+        setReportingRequest(null); setView("request-detail");
+        return;
+      } catch (error) { Alert.alert("Support request not sent", error instanceof Error ? error.message : "Please try again."); return; }
     }
-    setReportingRequest(null);
-    setView("request-detail");
+    const supportCase: SupportCase = { id: "CASE-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6), requestId: reportingRequest.id, category, description: description.trim(), status: "open", createdAt: new Date().toISOString() };
+    setState((previous) => ({ ...previous, supportCases: [supportCase, ...previous.supportCases] }));
+    setReportingRequest(null); setView("request-detail");
+    Alert.alert("Demo report saved", "This report is stored only in the local preview. Sign in to contact the live support team.");
   };
+
   const locateAndShare = async (request: ServiceRequest) => {
     try {
       const permission = await Location.requestForegroundPermissionsAsync();
@@ -1071,65 +1174,39 @@ function NativeApp() {
     </ScrollView>
   );
 
-  const customerInbox = () => (
-    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-      <ScreenHeading title="Inbox" subtitle="Messages and reports connected to your service requests." />
-      {state.supportCases.length ? <View style={styles.supportCasesSection}>
-        <SectionHeading title="Your issue reports" />
-        {state.supportCases.map((item) => {
-          const request = state.requests.find((candidate) => candidate.id === item.requestId);
-          return <Pressable accessibilityRole="button" key={item.id} onPress={() => { if (request) openIssueReport(request); }} style={({ pressed }) => [styles.supportCaseCard, pressed && styles.pressed]}>
-            <View style={styles.supportCaseIcon}><Ionicons name="flag-outline" size={17} color={C.primary} /></View>
-            <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{item.category}</Text><Text style={styles.rowSub}>{request?.taskTitle ?? item.requestId} · {item.requestId}</Text><Text style={styles.smallMuted}>Saved {formatTime(item.createdAt)} · {item.status.toUpperCase()}</Text></View>
-            <Ionicons name="chevron-forward" size={16} color={C.subtle} />
-          </Pressable>;
-        })}
-      </View> : null}
-      <SectionHeading title="Support conversation" />
-      <View style={styles.supportHeader}>
-        <View style={styles.supportAvatar}><Ionicons name="chatbubbles-outline" size={22} color="#FFFFFF" /></View>
-        <View style={{ flex: 1 }}><Text style={styles.cardTitle}>Neighbourhood Help support</Text><Text style={styles.rowSub}>Usually replies within a few hours</Text></View><View style={styles.onlineDot} />
-      </View>
-      {state.messages.map((message) => (
-        <View key={message.id} style={[styles.messageBubble, message.author === "customer" ? styles.messageCustomer : styles.messageSupport]}>
-          <Text style={[styles.messageText, message.author === "customer" && styles.messageTextCustomer]}>{message.text}</Text>
-          <Text style={[styles.messageTime, message.author === "customer" && styles.messageTimeCustomer]}>{message.time}</Text>
-        </View>
-      ))}
-      <SupportComposer onSend={(message) => setState((previous) => ({ ...previous, messages: [...previous.messages, { id: "msg-" + Date.now(), author: "customer", text: message, time: "Just now" }, { id: "reply-" + Date.now(), author: "support", text: "Thanks for reaching out. Your message has been added to this demo conversation.", time: "Just now" }] }))} />
-    </ScrollView>
-  );
+  const customerInbox = () => {
+    const remoteCases = state.supportCases.filter((item) => /^[0-9a-f-]{36}$/i.test(item.id));
+    const selectedCaseId = activeSupportCaseId && remoteCases.some((item) => item.id === activeSupportCaseId) ? activeSupportCaseId : remoteCases[0]?.id ?? null;
+    const liveMessages = selectedCaseId ? remoteSupportMessages.filter((message) => message.case_id === selectedCaseId) : [];
+    return (
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <ScreenHeading title="Inbox" subtitle="Messages and reports connected to your service requests." />
+        {remoteCases.length ? <>
+          <SectionHeading title="Your support cases" />
+          {remoteCases.map((item) => {
+            const request = state.requests.find((candidate) => candidate.id === item.requestId);
+            const selected = item.id === selectedCaseId;
+            return <Pressable accessibilityRole="button" key={item.id} onPress={() => setActiveSupportCaseId(item.id)} style={({ pressed }) => [styles.simpleCard, pressed && styles.pressed, selected && { borderColor: C.primary, borderWidth: 1.5 }]}>
+              <Text style={styles.cardTitle}>{item.category}</Text>
+              <Text style={styles.cardSub}>{request?.taskTitle ?? (item.requestId || "General support")}</Text>
+              <Text style={styles.smallMuted}>Created {formatTime(item.createdAt)} · {item.status.replaceAll("_", " ")}</Text>
+            </Pressable>;
+          })}
+        </> : null}
+        <SectionHeading title={selectedCaseId ? "Support conversation" : "Start a support conversation"} />
+        <View style={styles.infoStrip}><Ionicons name="chatbubbles-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>{selectedCaseId ? "Messages in this case are stored in Supabase and visible to the support team." : "Send a message to open a support case. Your conversation will be saved to your account."}</Text></View>
+        {liveMessages.map((message) => (
+          <View key={message.id} style={styles.simpleCard}>
+            <Text style={styles.smallMuted}>{message.author_id === currentAuthUserId ? "You" : "Support"} · {new Date(message.created_at).toLocaleString()}</Text>
+            <Text style={styles.cardSub}>{message.body}</Text>
+          </View>
+        ))}
+        {!liveMessages.length && selectedCaseId ? <Text style={styles.smallMuted}>No messages loaded for this case. Refresh the app to sync the conversation.</Text> : null}
+        <SupportComposer onSend={(message) => { void sendSupportInboxMessage(message); }} />
+      </ScrollView>
+    );
+  };
 
-  const customerYou = () => (
-    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-      <ScreenHeading title="You" subtitle="Your account and app preferences." />
-      <View style={styles.profileCard}>
-        <Avatar initials={state.customerName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} />
-        <View style={{ flex: 1 }}><Text style={styles.profileName}>{state.customerName}</Text><Text style={styles.rowSub}>{state.email}</Text><Text style={styles.memberLabel}>CUSTOMER ACCOUNT</Text></View>
-        <IconButton icon="create-outline" label="Edit customer profile" onPress={() => { setReturnTab("you"); setView("profile-edit"); }} />
-      </View>
-      <MenuRow icon="location-outline" title="Saved addresses" detail={state.savedAddresses.length + " saved locations"} onPress={() => { setReturnTab("you"); setView("addresses"); }} />
-      {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Helper application" detail={state.helperApplication.remoteStatus === "more_information_required" ? "More information is required" : state.helperApplication.remoteStatus === "approved" ? "Application approved" : state.helperApplication.remoteStatus === "rejected" ? "Application not approved" : "Application submitted for review"} onPress={openApplicationStatus} /> : <MenuRow icon="briefcase-outline" title="Become a helper" detail="Apply to provide services in your neighbourhood" onPress={() => { setReturnTab("you"); setView("helper-application-edit"); }} />}
-      <MenuRow icon="notifications-outline" title="Notifications" detail="Request updates and reminders" onPress={() => { setReturnTab("you"); setView("notifications"); }} />
-      <MenuRow icon="options-outline" title="Notification preferences" detail="Choose which alerts you want" onPress={() => { setReturnTab("you"); setView("notification-settings"); }} />
-      <MenuRow icon="help-circle-outline" title="Help Centre" detail="Answers to common questions" onPress={() => { setReturnTab("you"); setView("help-centre"); }} />
-      <MenuRow icon="chatbubble-ellipses-outline" title="Contact support" detail="Open your support conversation" onPress={() => { setReturnTab("you"); setView("inbox"); }} />
-      <MenuRow icon="receipt-outline" title="Payments & receipts" detail="Payment features are not connected yet" onPress={() => { setReturnTab("you"); setView("payments"); }} />
-      <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Safety guidance, location and completion codes" onPress={() => { setReturnTab("you"); setView("trust-safety"); }} />
-      <MenuRow icon="lock-closed-outline" title="Data & privacy" detail="What stays on this device and how to clear it" onPress={() => { setReturnTab("you"); setView("privacy-data"); }} />
-      <View style={styles.modeCard}>
-        <View style={styles.modeIcon}><Ionicons name="briefcase-outline" size={21} color={C.primary} /></View>
-        <View style={{ flex: 1 }}><Text style={styles.cardTitle}>Helper workspace</Text><Text style={styles.rowSub}>Switch to the helper side of the app.</Text></View>
-        <AppButton label="Switch" onPress={() => switchMode("helper")} compact variant="secondary" />
-      </View>
-      <MenuRow icon="log-out-outline" title="Sign out" detail="Return to the welcome screen" onPress={signOut} />
-      <Pressable accessibilityRole="button" onPress={() => Alert.alert("Reset demo?", "This restores the sample customer and helper data on this device.", [{ text: "Cancel", style: "cancel" }, { text: "Reset", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setTrackingRequestId(null); } }])} style={styles.resetButton}>
-        <Ionicons name="refresh-outline" size={17} color={C.danger} /><Text style={styles.resetText}>Reset demo data</Text>
-      </Pressable>
-      <Text style={styles.versionText}>Neighbourhood Help · Mobile preview 1.0</Text>
-      <Text style={[styles.versionText, { marginTop: 5 }]}>{backendConnection.status === "connected" ? `Supabase connected · ${backendConnection.serviceCount} services · ${backendConnection.areaCount} areas` : backendConnection.status === "checking" ? "Checking Supabase connection…" : "Supabase unavailable · preview data remains on this device"}</Text>
-    </ScrollView>
-  );
 
   const helperHome = () => {
     if (helperSessionStatus === "loading" || helperSessionStatus === "unknown") return <View style={styles.flex}><BackHeader title="Helper workspace" onBack={goBack} /><View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Checking your helper approval and live job access…</Text></View></View>;
@@ -1217,7 +1294,7 @@ function NativeApp() {
   else if (view === "you") body = state.mode === "customer" ? customerYou() : helperYou();
   else if (view === "compose") body = <ComposeScreen initialServiceId={selectedServiceId} addresses={state.savedAddresses} area={state.area} onBack={goBack} onCreate={createRequest} />;
   else if (view === "routine-compose") body = <RoutineComposeScreen routine={editingRoutine} addresses={state.savedAddresses} onBack={() => { setEditingRoutine(null); goBack(); }} onSave={saveRoutine} />;
-  else if (view === "notification-settings") body = <NotificationPreferencesScreen preferences={state.notificationPreferences} onBack={goBack} onChange={(preferences) => setState((previous) => ({ ...previous, notificationPreferences: preferences }))} />;
+  else if (view === "notification-settings") body = <NotificationPreferencesScreen preferences={state.notificationPreferences} onBack={goBack} onChange={(preferences) => { void saveNotificationPreferences(preferences); }} />;
   else if (view === "trust-safety") body = <TrustSafetyScreen onBack={goBack} onContactSupport={openSupport} />;
   else if (view === "helper-phone-verification") body = <HelperPhoneVerificationScreen phone={state.helperApplication?.phone ?? state.phone} onBack={goBack} onVerified={() => { void refreshLiveHelperWork(); setView("you"); }} />;
   else if (view === "operations-dashboard") body = <OperationsReviewDashboardScreen queue={reviewQueue} loading={reviewQueueLoading} error={reviewQueueError} onBack={goBack} onRefresh={() => { void loadReviewQueue(); }} onOpenEvidence={openReviewerEvidence} onReviewEvidence={(id, decision) => { void decideEvidence(id, decision); }} onDecideApplication={(id, decision) => { void decideApplication(id, decision); }} />;
