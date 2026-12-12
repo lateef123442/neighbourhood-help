@@ -20,9 +20,10 @@ import "./auth.css";
 
 interface AuthScreenProps {
   onContinueDemo: () => void;
+  onOpenHelper: () => void;
 }
 
-export function AuthScreen({ onContinueDemo }: AuthScreenProps) {
+export function AuthScreen({ onContinueDemo, onOpenHelper }: AuthScreenProps) {
   const [view, setView] = useState<AuthScreenView>("welcome");
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [notice, setNotice] = useState("");
@@ -259,6 +260,7 @@ export function AuthScreen({ onContinueDemo }: AuthScreenProps) {
             <p>Explore the app with sample neighbourhood data. No account needed.</p>
           </div>
           <button type="button" onClick={onContinueDemo}>Continue with demo <ArrowRight size={16} /></button>
+          <button className="auth-helper-entry" type="button" onClick={onOpenHelper}>I provide local services <ArrowRight size={15} /></button>
           <small>Local preview only. Account access, verification and password recovery are not connected yet.</small>
         </footer>
       </main>

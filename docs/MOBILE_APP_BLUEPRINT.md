@@ -10,7 +10,7 @@ It is not designed as a public directory where customers browse profiles, compar
 
 The product is differentiated by its operating model, not by claiming that no Nigerian app offers household services:
 
-- Customer-first automatic matching: one request is routed to eligible, available helpers; the customer does not solicit bids.
+- Neighbourhood-routed helper responses: one customer request is delivered to eligible, available helpers; helpers can accept or decline, and the customer does not solicit bids or negotiate.
 - Controlled helper network: registration does not automatically grant access to customer jobs. Approval, identity/photo checks, service capability and service-area coverage gate eligibility.
 - Job lifecycle accountability: assignment, job updates, one-time customer completion code, completion record and payment-release event belong to the same request.
 - Recurring household routines: recurring schedules create a fresh request each cycle and run the normal availability/matching process.
@@ -65,9 +65,9 @@ Do not display estimated helper prices or an estimated arrival time during reque
 
 For a real payment, the amount that will actually be charged must still be disclosed and accepted before payment is authorised. Hiding an estimate must never become hiding the final charge.
 
-### C. Automatic helper matching
+### C. Helper request routing and acceptance
 
-Eligibility is evaluated server-side in the eventual backend. A helper must be:
+Eligibility must be evaluated server-side in the eventual backend. A helper must be:
 - Approved and not suspended.
 - Identity and photo checks passed, with required evidence current.
 - Enabled for the requested service.
@@ -102,6 +102,20 @@ A routine is a schedule template, not a permanently booked worker. When due, it 
 ### F. Support
 
 Each request can open a support conversation with category, messages, attachments, case status and staff updates. Inbox is the one customer-facing support entrance. The same support thread stays linked to the request.
+
+## Helper workspace
+
+The helper interface is a separate role-protected app area, not an extra customer tab. The local demo includes:
+- Helper welcome, sign-in preview and a three-step application journey.
+- Contact details, service selection, neighbourhood coverage and local-only document selection.
+- Review-pending screen; pending or unchecked profiles cannot receive jobs.
+- Helper home with online/offline status, new request count and active job count.
+- Incoming request detail with task description, address, service area and preferred time.
+- Accept or decline actions; accepting changes the same customer request from matching to assigned.
+- Assigned jobs, on-the-way, arrived/in-progress and work-complete updates.
+- Earnings placeholder, performance summary, service areas and profile selection.
+
+The request feed is shared only in the browser demo. Real-time push delivery, authentication, provider records, concurrency-safe assignment, secure document verification, payment settlement and payouts require backend services. The helper never sees the customer's completion code.
 
 ## Local prototype scope
 

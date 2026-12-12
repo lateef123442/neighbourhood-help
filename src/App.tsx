@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import {
-  ArrowLeft, ArrowRight, Bell, CalendarDays, Camera, Check, CheckCheck,
+  ArrowLeft, ArrowRight, Bell, CalendarDays, Camera, Check, CheckCheck, BriefcaseBusiness,
   ChevronDown, ChevronRight, CircleAlert, CircleCheck, Headphones,
   HeartHandshake, KeyRound, MapPin, MoreHorizontal,
   Plus, RefreshCw, Search, Send, ShieldCheck, Sparkles,
@@ -19,9 +19,10 @@ import type {
 import { REQUEST_STATUS_LABELS } from "./app/types";
 import { SERVICES, HELPERS } from "./data/demoData";
 import { loadDemoState, makeId, resetDemoState, saveDemoState } from "./lib/demoStore";
-import { findBestDemoHelper } from "./lib/matching";
+
 import { ServiceIcon } from "./components/ServiceIcon";
 import { BottomNavigation } from "./components/BottomNavigation";
+import { HelperWorkspace } from "./features/helper/HelperWorkspace";
 
 type Overlay = "composer" | "area" | "notifications" | null;
 type RequestFilter = "Active" | "Completed" | "All";
@@ -76,6 +77,7 @@ function App() {
   const [showAllServices, setShowAllServices] = useState(false);
   const [demoAccess, setDemoAccessState] = useState(() => hasDemoAccess());
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [helperMode, setHelperMode] = useState(false);
   const [mapCoordinates, setMapCoordinates] = useState<string | null>(null);
   const [mapLocationError, setMapLocationError] = useState("");
 
@@ -189,26 +191,7 @@ function App() {
       ],
       attachmentName: draft.attachmentName || undefined,
     };
-    const matched = findBestDemoHelper(requestBase);
-    const newRequest: ServiceRequest = matched
-      ? {
-          ...requestBase,
-          status: "assigned",
-          helperId: matched.id,
-          updates: [
-            requestBase.updates[0],
-            { id: makeId("UP"), title: "Helper assigned", detail: `${matched.name} accepted your request.`, dateLabel: "Just now", done: true },
-            { id: makeId("UP"), title: "Task update", detail: "You'll receive an update when your helper is on the way.", dateLabel: "Up next", done: false },
-          ],
-        }
-      : {
-          ...requestBase,
-          status: "no_helper",
-          updates: [
-            requestBase.updates[0],
-            { id: makeId("UP"), title: "No helper available yet", detail: "No approved helper is currently available for this service in your selected area.", dateLabel: "Just now", done: false },
-          ],
-        };
+    const newRequest: ServiceRequest = requestBase;
 
     setDemo((current) => {
       const next: DemoState = {
@@ -217,10 +200,8 @@ function App() {
         notifications: [
           {
             id: makeId("NT"),
-            title: matched ? "A helper has been assigned" : "We're still looking for a helper",
-            body: matched
-              ? `${matched.name} has accepted your ${service.shortName.toLowerCase()} request.`
-              : "We couldn't find an available approved helper for this request yet.",
+            title: "Your request was sent to nearby helpers",
+            body: `Approved helpers serving ${current.area} can respond to your ${service.shortName.toLowerCase()} request.`,
             time: "Just now",
             unread: true,
             kind: "request",
@@ -247,7 +228,7 @@ function App() {
     setOverlay(null);
     setSelectedRequestId(id);
     setActiveTab("requests");
-    setToast(matched ? "Your request is in. A helper has been assigned." : "Request saved. We'll need another availability check.");
+    setToast("Request sent to the local helper feed. Waiting for an eligible helper to accept.");
   };
 
   const updateRequest = (requestId: string, updater: (request: ServiceRequest) => ServiceRequest) => {
@@ -259,9 +240,37 @@ function App() {
     }));
   };
 
+  const acceptHelperRequest = (requestId: string, helperId: string) => {
+    const helper = helperFor(helperId);
+    if (!helper) return;
+    updateRequest(requestId, (current) => current.status !== "matching" ? current : ({
+      ...current,
+      status: "assigned",
+      helperId,
+      updates: [
+        ...current.updates.map((item) => ({ ...item, done: true })),
+        { id: makeId("UP"), title: "A helper accepted your request", detail: `${helper.name} has accepted and is now assigned to your request.`, dateLabel: "Just now", done: true },
+        { id: makeId("UP"), title: "Helper update", detail: "You'll be notified when your helper starts heading to your address.", dateLabel: "Up next", done: false },
+      ],
+    }));
+    setDemo((current) => ({ ...current, notifications: [{ id: makeId("NT"), title: "A helper accepted your request", body: `${helper.name} accepted a local demo request.`, time: "Just now", unread: true, kind: "request" }, ...current.notifications] }));
+  };
+
+  const updateHelperRequest = (requestId: string, status: RequestStatus) => {
+    const stage: Partial<Record<RequestStatus, { title: string; detail: string }>> = {
+      on_the_way: { title: "Helper is on the way", detail: "Your helper has started travelling to the service address." },
+      in_progress: { title: "Helper has arrived", detail: "Your helper checked in and started the task." },
+      awaiting_confirmation: { title: "Work marked complete", detail: "Your helper says the task is finished. Review the work and use your private completion code to confirm." },
+    };
+    const update = stage[status];
+    if (!update) return;
+    updateRequest(requestId, (current) => current.helperId ? ({ ...current, status, updates: [...current.updates.map((item) => ({ ...item, done: true })), { id: makeId("UP"), title: update.title, detail: update.detail, dateLabel: "Just now", done: true }] }) : current);
+    setDemo((current) => ({ ...current, notifications: [{ id: makeId("NT"), title: update.title, body: update.detail, time: "Just now", unread: true, kind: "request" }, ...current.notifications] }));
+  };
+
   const advanceDemoRequest = (request: ServiceRequest) => {
     const next: Record<RequestStatus, RequestStatus> = {
-      matching: "assigned",
+      matching: "matching",
       no_helper: "no_helper",
       assigned: "on_the_way",
       on_the_way: "in_progress",
@@ -330,27 +339,16 @@ function App() {
   };
 
   const retryMatching = (request: ServiceRequest) => {
-    const matched = findBestDemoHelper(request);
-    if (!matched) {
-      setToast("No eligible demo helper is available for this service and area.");
-      return;
-    }
     updateRequest(request.id, (current) => ({
       ...current,
-      status: "assigned",
-      helperId: matched.id,
+      status: "matching",
+      helperId: null,
       updates: [
         ...current.updates.map((item) => ({ ...item, done: true })),
-        {
-          id: makeId("UP"),
-          title: "Helper assigned",
-          detail: `${matched.name} accepted your request.`,
-          dateLabel: "Just now",
-          done: true,
-        },
+        { id: makeId("UP"), title: "Request shared again", detail: "Your request is visible to eligible helpers in your selected area.", dateLabel: "Just now", done: true },
       ],
     }));
-    setToast(`${matched.name} has been assigned in the local demo.`);
+    setToast("Request shared again in the local helper feed.");
   };
 
   const cancelRequest = (request: ServiceRequest) => {
@@ -694,6 +692,7 @@ function App() {
         <PreferenceRow title="Routine reminders" detail="Know when a scheduled service is due." checked={demo.preferences.routineReminders} onChange={() => updatePreference("routineReminders")} />
       </div>
       <div className="profile-section menu-section">
+        <MenuRow icon={<BriefcaseBusiness size={17} />} title="Helper workspace" detail="Receive requests and manage accepted jobs" onClick={() => setHelperMode(true)} />
         <MenuRow icon={<ShieldCheck size={17} />} title="Trust & safety" detail="How helper checks are designed" onClick={() => setToast("Identity, selfie and service-area checks are planned before launch.")} />
         <MenuRow icon={<CircleAlert size={17} />} title="About this demo" detail="Fictional data saved on this device" onClick={() => setToast("No real provider, payment or support service is connected yet.")} />
         <MenuRow icon={<Headphones size={17} />} title="Get support" detail="Open your support conversation" onClick={() => setActiveTab("inbox")} />
@@ -714,8 +713,8 @@ function App() {
         <div className="detail-topline"><span className="eyebrow">REQUEST {request.id}</span><span className={`status-pill ${statusTone[request.status]}`}><i /> {REQUEST_STATUS_LABELS[request.status]}</span></div>
         <div className="detail-title-row"><ServiceIcon service={service} size="large" /><div><h1>{request.taskTitle}</h1><p>Created {request.requestedOn}</p></div></div>
         <div className="detail-progress-card">
-          <div className="detail-progress-header"><div><span className="eyebrow">REQUEST STATUS</span><h2>{request.status === "awaiting_confirmation" ? "Is everything done?" : request.status === "completed" ? "All taken care of." : request.status === "no_helper" ? "Still looking for help." : "We've got it moving."}</h2></div><span className="progress-orb"><Sparkles size={20} /></span></div>
-          <p>{request.status === "awaiting_confirmation" ? "Your helper says the work is finished. Review the task, then share your code to confirm." : request.status === "completed" ? "Your request has been marked complete in this local demo." : request.status === "no_helper" ? "We couldn't find an eligible helper in this demo area. You can check again." : "Follow the updates below. We'll keep the request details together here."}</p>
+          <div className="detail-progress-header"><div><span className="eyebrow">REQUEST STATUS</span><h2>{request.status === "awaiting_confirmation" ? "Is everything done?" : request.status === "completed" ? "All taken care of." : request.status === "no_helper" ? "Still looking for help." : request.status === "matching" ? "Waiting for a local helper." : "We've got it moving."}</h2></div><span className="progress-orb"><Sparkles size={20} /></span></div>
+          <p>{request.status === "awaiting_confirmation" ? "Your helper says the work is finished. Review the task, then share your code to confirm." : request.status === "completed" ? "Your request has been marked complete in this local demo." : request.status === "no_helper" ? "We couldn't find an eligible helper in this demo area. You can check again." : request.status === "matching" ? "Your request has been shared with eligible helpers in your neighbourhood. You'll see who accepts it here." : "Follow the updates below. We'll keep the request details together here."}</p>
           {request.status === "no_helper" && <button className="primary-button compact" type="button" onClick={() => retryMatching(request)}><RefreshCw size={16} /> Try matching again</button>}
           {request.status === "awaiting_confirmation" && (
             <div className="completion-code-card">
@@ -724,7 +723,7 @@ function App() {
               <span className="code-warning"><KeyRound size={13} /> Keep this code private until you're ready.</span>
             </div>
           )}
-          {request.status !== "completed" && request.status !== "cancelled" && request.status !== "no_helper" && (
+          {["assigned", "on_the_way", "in_progress"].includes(request.status) && (
             <button className="demo-advance-button" type="button" onClick={() => advanceDemoRequest(request)}>
               <Sparkles size={15} /> Preview next job update <ArrowRight size={15} />
             </button>
@@ -780,6 +779,19 @@ function App() {
     );
   };
 
+  if (helperMode) {
+    return (
+      <HelperWorkspace
+        requests={demo.requests}
+        helpers={HELPERS}
+        customerName={demo.customer.name}
+        onExit={() => setHelperMode(false)}
+        onAcceptRequest={acceptHelperRequest}
+        onUpdateRequest={updateHelperRequest}
+      />
+    );
+  }
+
   if (showOnboarding) {
     return (
       <OnboardingScreen
@@ -797,7 +809,7 @@ function App() {
   }
 
   if (!demoAccess) {
-    return <AuthScreen onContinueDemo={startDemoOnboarding} />;
+    return <AuthScreen onContinueDemo={startDemoOnboarding} onOpenHelper={() => setHelperMode(true)} />;
   }
 
   return (

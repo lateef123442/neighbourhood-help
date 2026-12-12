@@ -144,24 +144,23 @@ Screens:
 - Terms and privacy policy.
 - Sign out.
 
-## 10. Future helper and operations workspaces
+## 10. Helper workspace (implemented local demo)
 
-These are separate role-protected areas, not additional customer tabs.
+This is a separate role-protected app area, not an extra customer tab. The prototype currently includes:
+- Helper welcome and sign-in preview.
+- Three-step helper application preview: contact details, services/areas, and document-selection placeholders.
+- Application review-pending state.
+- Helper home with online/offline availability and local request count.
+- Area- and service-matched incoming requests with detail, accept and decline.
+- My Jobs with assigned tasks and progress updates.
+- Earnings/performance placeholder and helper profile.
+- Return to the customer app or switch between approved sample helper profiles.
 
-Helper:
-- Join as a helper.
-- Contact and identity details.
-- Selfie and profile-photo submission.
-- Service and neighbourhood selection.
-- Qualification submission where required.
-- Review status.
-- Availability and workload.
-- Incoming request offer.
-- Accept or decline.
-- Assigned jobs.
-- Job progress.
-- Secure completion-code submission.
-- Earnings and payout history.
+Accepting a request updates the shared local customer request. Pending or unchecked sample helpers do not receive offers. The helper never sees the customer's completion code.
+
+Still required for production: true helper authentication, secured document upload/storage, manual verification operations, server-side service-area controls, real-time request delivery, atomic concurrent acceptance, payout ledger and payment provider integration.
+
+## 11. Operations workspace (future)
 
 Operations:
 - Staff sign-in and role permissions.

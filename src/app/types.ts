@@ -123,7 +123,7 @@ export interface DemoState {
 }
 
 export const REQUEST_STATUS_LABELS: Record<RequestStatus, string> = {
-  matching: "Finding a helper",
+  matching: "Waiting for a helper",
   no_helper: "No helper available",
   assigned: "Helper assigned",
   on_the_way: "On the way",

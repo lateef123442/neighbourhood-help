@@ -422,3 +422,21 @@
   .auth-content { animation: none; }
   .auth-primary, .auth-secondary, .auth-input-wrap input { transition: none; }
 }
+
+
+/* The hosted app opens like a mobile app, not a two-column marketing website. */
+.auth-world { display:flex; align-items:stretch; justify-content:center; min-height:100svh; background:#e9eee7; }
+.auth-story { display:none !important; }
+.auth-main { width:min(100%,460px); min-height:100svh; padding:18px 23px calc(22px + env(safe-area-inset-bottom)); background:#f7f8f3; box-shadow:0 0 55px rgba(23,49,35,.08); }
+.auth-main-top { display:flex; min-height:49px; }
+.auth-content { width:100%; max-width:420px; padding:22px 0 28px; }
+.auth-demo-footer { width:100%; max-width:420px; padding-top:15px; }
+.auth-demo-footer > button { min-height:34px; }
+.auth-demo-footer > .auth-helper-entry { display:flex; align-items:center; gap:7px; margin-top:9px; padding:0; color:#829078; font-size:10px; font-weight:750; }
+.auth-demo-footer > .auth-helper-entry:hover { color:#31593d; }
+@media(max-width:520px){
+ .auth-main { box-shadow:none; padding-left:20px; padding-right:20px; }
+ .auth-content { padding-top:18px; }
+ .auth-welcome h2,.auth-title { font-size:35px; }
+}
+@media(prefers-reduced-motion:reduce){.auth-content{animation:none!important}}

@@ -69,3 +69,21 @@
 - Support messages append to the local thread.
 - Demo changes survive refresh and can be reset.
 - Production build passes TypeScript and Vite.
+
+
+## Helper app role
+- Helper welcome screen with separate sign-in and apply actions.
+- Helper sign-in preview with sample approved helper profiles.
+- Helper application step 1: name, phone and email.
+- Helper application step 2: services provided and neighbourhood coverage.
+- Helper application step 3: profile-photo, identity and qualification file-selection placeholders.
+- Application review-pending screen.
+- Helper Home: online/offline control, new request count, active jobs and neighbourhood request feed.
+- Incoming request detail: task, customer's area/address, preferred window and accept/decline.
+- My Jobs: accepted work and job detail.
+- Job progress: start heading out, mark arrived/start work, mark work complete; customer confirmation remains customer-only.
+- Earnings: completed-work count, rating and payout-not-connected state.
+- Profile: approval state, services, areas, performance and sample-helper switching.
+- Switch back to the customer app.
+
+A helper acceptance updates the request visible in the customer role in the same local browser demo. This is a simulated state transition, not a real-time service.

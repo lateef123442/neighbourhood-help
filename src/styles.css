@@ -714,3 +714,10 @@ body { font-size: 16px; }
   .sheet-heading h2 { font-size: 26px; }
   .map-preview { height: 180px; }
 }
+
+
+/* Native-feeling hosted app canvas: full-height screens, no desktop landing-page decorations. */
+.desktop-backdrop { display:none !important; }
+.app-world { min-height:100svh; background:#e9eee7; }
+.app-device { min-height:100svh; }
+@media(min-width:900px){.app-device{border-left:1px solid #e2e8df;border-right:1px solid #e2e8df;box-shadow:0 12px 60px rgba(27,53,34,.08)}}

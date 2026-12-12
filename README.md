@@ -6,7 +6,7 @@ A mobile-first React web app prototype for coordinating reliable everyday help i
 
 ## What makes the product different
 
-Customers make one request. The platform selects an approved, available helper who serves the customer's area and offers that service. Customers do not browse a public provider directory, compare bids or contact several workers.
+Customers make one request. The platform routes it to approved helpers who serve the customer's area and offer that service. Eligible helpers receive the request on their own side and can accept or decline it; the first valid acceptance is assigned to the customer. Customers do not browse a public provider directory, compare bids or negotiate with several workers.
 
 The product is designed around the full job lifecycle:
 - Automatic helper eligibility and assignment.
@@ -20,11 +20,11 @@ The prototype deliberately does not display estimated prices or estimated arriva
 
 ## Current build: local interactive demo
 
-The app now opens with a welcome and account-entry experience: sign in, create account and password recovery screens. These are frontend previews only; no real account is created and no credentials are transmitted. Customers can continue into the existing local demo.
+The app now opens with a welcome and account-entry experience: sign in, create account and password recovery screens. These are frontend previews only; no real account is created and no credentials are transmitted. Customers can continue into the customer demo or open the separate helper entry flow.
 
-The local demo now includes a three-step first-run setup for neighbourhood, service address and contact profile. The setup writes only to the browser demo profile; it does not create an account or contact a server.
+The local demo now includes a three-step first-run customer setup for neighbourhood, service address and contact profile. The helper side includes a separate three-step application preview for contact details, service/area coverage and document-selection placeholders, followed by a review-pending state. Both flows are local only and do not create accounts or contact a server.
 
-**Frontend:** React 18, TypeScript, Vite, Lucide React and responsive CSS.
+**Frontend:** React 18, TypeScript, Vite, Lucide React and responsive CSS. The hosted prototype uses a full-height, app-style mobile shell and persistent mobile navigation; it is not yet an Expo / React Native build.
 
 **Local demo data:**
 - Fictional Lagos customer profile and saved addresses.
@@ -38,7 +38,10 @@ The local demo now includes a three-step first-run setup for neighbourhood, serv
 - Five-tab mobile app navigation: Home, Requests, Routines, Inbox and You.
 - Service discovery and search.
 - Three-step request composer.
-- Deterministic local helper matching by service, neighbourhood, approval, photo-check status, availability and capacity.
+- Customer request broadcast to the local helper feed, filtered by service, neighbourhood, approval, photo-check status, availability and capacity.
+- Separate helper welcome, sign-in preview and three-step application/review journey.
+- Helper workspace with online/offline status, incoming requests, accept/decline, assigned jobs, job progress, earnings placeholder and profile.
+- Helper acceptance and job progress update the same local request shown in the customer app.
 - Helper assignment and task progress simulator.
 - Customer-only completion code reveal at the confirmation step.
 - Local completion confirmation.
@@ -47,7 +50,7 @@ The local demo now includes a three-step first-run setup for neighbourhood, serv
 - User preferences and demo reset.
 - State saved in browser localStorage and restored after refresh.
 
-All names, photos/initials, ratings, task updates, verification labels and helper assignments shown in this build are fictional demo data. No worker is contacted, no identity document is verified, no support message is transmitted and no money is charged, held or released.
+All names, photos/initials, ratings, task updates, verification labels and helper assignments shown in this build are fictional demo data. Customer requests and helper acceptances are shared only inside this browser demo. No worker is contacted, no identity document is verified, no support message is transmitted and no money is charged, held or released. Helper document selections are local filenames only; file content is not uploaded.
 
 ## Run locally
 
