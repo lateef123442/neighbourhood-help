@@ -403,7 +403,7 @@ function NativeApp() {
         <IconButton icon="create-outline" onPress={() => setView("profile-edit")} />
       </View>
       <MenuRow icon="location-outline" title="Saved addresses" detail={state.savedAddresses.length + " saved locations"} onPress={() => setView("addresses")} />
-      {state.helperApplication ? <MenuRow icon="clipboard-check-outline" title="Helper application" detail="Application under review" onPress={openApplicationStatus} /> : null}
+      {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Helper application" detail="Application under review" onPress={openApplicationStatus} /> : null}
       <MenuRow icon="notifications-outline" title="Notifications" detail="Request updates and reminders" onPress={() => setView("notifications")} />
       <MenuRow icon="help-circle-outline" title="Help and support" detail="Talk to our support team" onPress={() => setView("inbox")} />
       <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="How we keep the community safer" onPress={() => Alert.alert("Trust and safety", "Helpers must pass identity, photo and service-area checks before receiving requests.")} />
@@ -465,7 +465,7 @@ function NativeApp() {
       <View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Your demo profile is approved and photo-checked.</Text></View>
       <MenuRow icon="briefcase-outline" title="Services" detail={currentHelper.services.map((id) => serviceFor(id).shortName).join(", ")} onPress={() => Alert.alert("Your services", currentHelper.services.map((id) => serviceFor(id).name).join("\n"))} />
       <MenuRow icon="location-outline" title="Service areas" detail={currentHelper.areas.join(", ")} onPress={() => Alert.alert("Your areas", currentHelper.areas.join("\n"))} />
-      {state.helperApplication ? <MenuRow icon="clipboard-check-outline" title="Application status" detail="Your application is awaiting review" onPress={openApplicationStatus} /> : null}
+      {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Application status" detail="Your application is awaiting review" onPress={openApplicationStatus} /> : null}
       <MenuRow icon="settings-outline" title="Availability" detail={state.helperOnline ? "Online and receiving requests" : "Offline"} onPress={() => setState((previous) => ({ ...previous, helperOnline: !previous.helperOnline }))} />
       <View style={styles.modeCard}><View style={styles.modeIcon}><Ionicons name="person-outline" size={21} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.cardTitle}>Customer view</Text><Text style={styles.rowSub}>Return to the customer app.</Text></View><AppButton label="Switch" onPress={() => switchMode("customer")} compact variant="secondary" /></View>
       <Text style={styles.versionText}>Neighbourhood Help · Mobile preview 1.0</Text>
