@@ -56,11 +56,10 @@ function AppButton(props: { label: string; onPress: () => void; variant?: "prima
   );
 }
 
-function IconButton(props: { icon: keyof typeof Ionicons.glyphMap; onPress: () => void; badge?: boolean; label?: string }) {
+function IconButton(props: { icon: keyof typeof Ionicons.glyphMap; onPress: () => void; label: string }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={props.label ?? (props.icon.includes("notifications") ? "Open notifications" : props.icon.includes("create") ? "Edit profile" : "Open action")} onPress={() => { haptic(); props.onPress(); }} style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={props.label} onPress={() => { haptic(); props.onPress(); }} style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
       <Ionicons name={props.icon} size={21} color={C.ink} />
-      {props.badge ? <View style={styles.unreadDot} /> : null}
     </Pressable>
   );
 }
@@ -543,7 +542,7 @@ function NativeApp() {
     const items = state.requests.filter((item) => requestFilter === "all" || (requestFilter === "completed" ? item.status === "completed" : requestFilter === "cancelled" ? item.status === "cancelled" : !["completed", "cancelled"].includes(item.status)));
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <ScreenHeading title="Your requests" subtitle="Keep track of the help you've arranged." right={<IconButton icon="add" onPress={() => startCompose(null)} />} />
+        <ScreenHeading title="Your requests" subtitle="Keep track of the help you've arranged." right={<IconButton icon="add" label="Create a new request" onPress={() => startCompose(null)} />} />
         <View style={styles.filterRow}>
           {(["all", "active", "completed", "cancelled"] as const).map((filter) => (
             <Pressable accessibilityRole="button" key={filter} onPress={() => setRequestFilter(filter)} style={[styles.filterChip, requestFilter === filter && styles.filterChipActive]}>
@@ -1618,7 +1617,6 @@ const styles = StyleSheet.create({
   locationText: { color: C.secondary, fontSize: 12, fontWeight: "600" },
   homeActions: { flexDirection: "row", alignItems: "center", gap: 9 },
   iconButton: { width: 42, height: 42, borderRadius: 15, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: C.line },
-  unreadDot: { position: "absolute", width: 7, height: 7, borderRadius: 4, top: 8, right: 9, backgroundColor: "#D56D58" },
   avatar: { width: 43, height: 43, borderRadius: 16, backgroundColor: "#DDEBE2", justifyContent: "center", alignItems: "center" },
   avatarText: { color: C.primaryDark, fontSize: 14, fontWeight: "800" },
   heroCard: { backgroundColor: C.primaryDark, borderRadius: 23, padding: 19, overflow: "hidden", marginBottom: 25, position: "relative" },
