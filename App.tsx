@@ -1548,9 +1548,11 @@ function PaymentsScreen({ request, onBack, onHelp, onPaid }: { request: ServiceR
     try {
       const result = await getPaystackQuote(request.id);
       setQuote(result);
-      if (result.intent_id && result.amount_minor != null && result.currency) {
+      if (["refund_pending", "no_payment_required", "not_configured"].includes(result.status)) {
+        setCheckout(null);
+      } else if (result.intent_id && result.amount_minor != null && result.currency) {
         const resumed: PaystackCheckout = {
-          status: result.status === "paid" ? "captured" : result.status === "payment_pending" ? "payment_pending" : "initializing",
+          status: result.status === "paid" ? "captured" : result.status === "payment_pending" ? "payment_pending" : result.status === "initializing" ? "initializing" : "ready",
           intent_id: result.intent_id, request_id: result.request_id,
           authorization_url: result.authorization_url ?? undefined,
           amount_minor: result.amount_minor, currency: result.currency, reference: result.reference ?? "",
@@ -1594,10 +1596,12 @@ function PaymentsScreen({ request, onBack, onHelp, onPaid }: { request: ServiceR
       setNotice(error instanceof Error ? error.message : "We could not verify the payment yet. Do not pay again; try checking the same payment status.");
     } finally { setBusy(null); }
   };
+  const verifyPaymentRef = useRef(verifyPayment);
+  verifyPaymentRef.current = verifyPayment;
   useEffect(() => {
     if (!checkout?.intent_id) return;
     const subscription = NativeAppState.addEventListener("change", (nextState) => {
-      if (nextState === "active") void verifyPayment();
+      if (nextState === "active") void verifyPaymentRef.current();
     });
     return () => subscription.remove();
   }, [checkout?.intent_id]);
@@ -1710,7 +1714,7 @@ This is the amount Neighbourhood Help will send to Paystack. Check it before con
           <DetailRow label="Service total" value={formatAmount(quote!.amount_minor!, quote!.currency!)} />
           <View style={{ height: 1, backgroundColor: "#EEF0ED", marginVertical: 10 }} />
           <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Total due now</Text><Text style={styles.priceTotal}>{formatAmount(quote!.amount_minor!, quote!.currency!)}</Text></View>
-          <Text style={styles.formFootnote}>This is the approved catalogue price locked to this checkout. Any change to the catalogue later will not change an existing checkout.</Text>
+          <Text style={styles.formFootnote}>This is the approved total locked to this request. Any later change to the catalogue or estimate will not change this checkout.</Text>
         </View> : null}
         {isPaid ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.noticeText}>Payment confirmed. No further payment is due for this request.</Text>{quote?.reference ? <Text style={styles.smallMuted}>Receipt reference: {quote.reference}</Text> : null}{quote?.paid_at ? <Text style={styles.smallMuted}>Paid {new Date(quote.paid_at).toLocaleString()}</Text> : null}</View></View> : null}
         {quote?.status === "refund_pending" ? <View style={styles.noticeBox}><Ionicons name="alert-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>A refund is awaiting review. Do not make another payment for this request.</Text></View> : null}
@@ -2627,8 +2631,8 @@ function ProfileEditScreen(props: { name: string; email: string; phone: string; 
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}><BackHeader title="Edit profile" onBack={props.onBack} /><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.subPageContent}>
     <Text style={styles.inputLabel}>Full name</Text><TextInput accessibilityLabel="Full name" value={name} onChangeText={setName} autoCapitalize="words" style={styles.textInput} placeholder="Your name" placeholderTextColor={C.subtle} />
     <Text style={styles.inputLabel}>Email address</Text><TextInput accessibilityLabel="Email address" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={styles.textInput} placeholder="you@example.com" placeholderTextColor={C.subtle} />
-    <Text style={styles.inputLabel}>Phone number</Text><TextInput accessibilityLabel="Phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.textInput} placeholder="+234..." placeholderTextColor={C.subtle} />
-    <AppButton label="Save changes" onPress={() => { if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim())) { Alert.alert("Check your details", "Enter your full name and a valid email address."); return; } props.onSave(name.trim(), email.trim().toLowerCase(), phone.trim()); }} />
+    <Text style={styles.inputLabel}>Phone number (optional)</Text><TextInput accessibilityLabel="Phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.textInput} placeholder="+234 801 234 5678" placeholderTextColor={C.subtle} />
+    <AppButton label="Save changes" onPress={() => { const emailValue = email.trim(); const validEmail = /^[A-Z0-9._%+-]+@(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?[.])+[A-Z]{2,}$/i.test(emailValue); const phoneValue = phone.trim(); const phoneDigits = phoneValue.split("").filter((character) => character >= "0" && character <= "9").length; const validPhone = !phoneValue || (/^[+]?[0-9][0-9 ()-]*$/.test(phoneValue) && phoneDigits >= 7 && phoneDigits <= 15); if (!name.trim() || !validEmail) { Alert.alert("Check your details", "Enter your full name and a valid email address."); return; } if (!validPhone) { Alert.alert("Check your phone number", "Enter a phone number with 7–15 digits, such as +234 801 234 5678, or leave it blank."); return; } props.onSave(name.trim(), emailValue.toLowerCase(), phoneValue); }} />
     <Text style={styles.formFootnote}>Profile changes are saved on this device in the demo.</Text>
   </ScrollView></KeyboardAvoidingView>;
 }
@@ -3002,6 +3006,9 @@ function AdminServicesScreen({ onBack }: { onBack: () => void }) {
     if (!selectedService && !newServiceMode) return;
     const id = newServiceMode ? newServiceId.trim().toLowerCase() : selectedService!.id;
     if (!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(id)) { setNotice("Use a service ID with 2–40 lowercase letters, numbers, hyphens or underscores."); return; }
+    if (!serviceName.trim()) { setNotice("Enter a customer-facing service name."); return; }
+    if (!serviceDescription.trim()) { setNotice("Add a short description customers can understand."); return; }
+    if (!serviceIcon.trim()) { setNotice("Enter an icon name for this service."); return; }
     setBusy(true); setNotice("");
     try { await saveAdminService({ id, name: serviceName.trim(), description: serviceDescription.trim(), icon: serviceIcon.trim(), active: serviceActive }); setNewServiceMode(false); setSelectedServiceId(id); await refresh(id); setNotice("Service catalogue entry saved."); }
     catch (e) { setNotice(e instanceof Error ? e.message : "Service could not be saved."); }
@@ -3113,7 +3120,7 @@ function AdminServicesScreen({ onBack }: { onBack: () => void }) {
           <View style={sectionCard}><Text style={styles.sectionTitle}>Fixed catalogue prices</Text><Text style={styles.cardSub}>Set a fixed amount only for predictable services. Enter the final amount in major currency units; the app stores it in minor units.</Text>
             <Text style={labelStyle}>Service</Text><Text style={styles.cardTitle}>{selectedService?.name ?? "Choose a service in the Services tab"}</Text>
             <Text style={labelStyle}>Price</Text><TextInput value={fixedPrice} onChangeText={setFixedPrice} keyboardType="decimal-pad" placeholder="e.g. 2500.00" placeholderTextColor={C.subtle} style={inputStyle} />
-            <Text style={labelStyle}>Currency code</Text><TextInput value={priceCurrency} onChangeText={setPriceCurrency} autoCapitalize="characters" placeholder="Enter approved code (e.g. NGN)" placeholderTextColor={C.subtle} style={inputStyle} maxLength={3} />
+            <Text style={labelStyle}>Currency code</Text><TextInput value={priceCurrency} onChangeText={setPriceCurrency} autoCapitalize="characters" placeholder="Three-letter ISO code (e.g. NGN)" placeholderTextColor={C.subtle} style={inputStyle} maxLength={3} />
             {currentPrice ? <Text style={styles.smallMuted}>Current price: {currentPrice.currency} {(currentPrice.amount_minor / 100).toFixed(2)}</Text> : <Text style={styles.smallMuted}>No active fixed price for this service.</Text>}
             <AppButton label="Save fixed price" icon="pricetag-outline" loading={busy} disabled={busy || !selectedService} onPress={() => { void savePrice(); }} />
             {currentPrice ? <AppButton label="Remove fixed price" variant="secondary" disabled={busy} onPress={() => { void clearPrice(); }} /> : null}
@@ -3126,7 +3133,7 @@ function AdminServicesScreen({ onBack }: { onBack: () => void }) {
             <Text style={labelStyle}>Materials amount</Text><TextInput value={quoteMaterials} onChangeText={setQuoteMaterials} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor={C.subtle} style={inputStyle} />
             <Text style={labelStyle}>Transport amount</Text><TextInput value={quoteTransport} onChangeText={setQuoteTransport} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor={C.subtle} style={inputStyle} />
             <Text style={labelStyle}>Platform fee</Text><TextInput value={quoteFee} onChangeText={setQuoteFee} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor={C.subtle} style={inputStyle} />
-            <Text style={labelStyle}>Currency code</Text><TextInput value={quoteCurrency} onChangeText={setQuoteCurrency} autoCapitalize="characters" maxLength={3} placeholder="Enter approved currency" placeholderTextColor={C.subtle} style={inputStyle} />
+            <Text style={labelStyle}>Currency code</Text><TextInput value={quoteCurrency} onChangeText={setQuoteCurrency} autoCapitalize="characters" maxLength={3} placeholder="Three-letter ISO code (e.g. NGN)" placeholderTextColor={C.subtle} style={inputStyle} />
             <Text style={styles.smallMuted}>The estimate expires after 24 hours. The exact same total is locked to the request when the customer approves it.</Text>
             <AppButton label="Send estimate for customer approval" icon="send-outline" loading={busy} disabled={busy || !selectedRequest} onPress={() => { void createQuote(); }} />
           </View>
