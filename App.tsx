@@ -226,6 +226,20 @@ function NativeApp() {
     setReturnTab("requests");
     setView("request-detail");
   };
+  const cancelRequest = (request: ServiceRequest) => {
+    if (!["matching", "assigned"].includes(request.status)) {
+      Alert.alert("Contact support", "This request has progressed too far to cancel here. Please contact support for help.");
+      return;
+    }
+    Alert.alert("Cancel this request?", "The helper match or assignment will be stopped for this local preview.", [
+      { text: "Keep request", style: "cancel" },
+      { text: "Cancel request", style: "destructive", onPress: () => {
+        patchRequest(request.id, { status: "cancelled", helperId: null, completionCode: null });
+        Alert.alert("Request cancelled", "This request has been cancelled.");
+      } }
+    ]);
+  };
+
   const declineRequest = (id: string) => {
     setState((previous) => ({ ...previous, declinedRequestIds: [...previous.declinedRequestIds, id] }));
     setView("requests");
@@ -503,7 +517,7 @@ function NativeApp() {
   else if (view === "compose") body = <ComposeScreen initialServiceId={selectedServiceId} addresses={state.savedAddresses} area={state.area} onBack={goBack} onCreate={createRequest} />;
   else if (view === "routine-compose") body = <RoutineComposeScreen addresses={state.savedAddresses} onBack={goBack} onCreate={createRoutine} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
-    ? <CustomerRequestDetail request={selectedRequest} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />
+    ? <CustomerRequestDetail request={selectedRequest} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} />;
   else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onOpenRequest={(request) => openDetail(request, returnTab)} requests={state.requests} />;
   else if (view === "addresses") body = <AddressesScreen addresses={state.savedAddresses} onBack={goBack} onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))} onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))} />;
@@ -703,7 +717,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   return <View style={styles.detailRow}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>;
 }
 
-function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; onBack: () => void; onDirections: () => void; onConfirm: () => void; onSupport: () => void }) {
+function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onSupport: () => void }) {
   const request = props.request;
   return (
     <View style={styles.flex}>
@@ -739,6 +753,7 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
             <AppButton label="Confirm completion" icon="checkmark-circle-outline" onPress={props.onConfirm} />
           </View>
         ) : null}
+        {["matching", "assigned"].includes(request.status) ? <AppButton label="Cancel request" variant="danger" icon="close-circle-outline" onPress={props.onCancel} /> : null}
         {request.status !== "completed" && request.status !== "cancelled" ? <AppButton label="Contact support" variant="secondary" icon="chatbubble-ellipses-outline" onPress={props.onSupport} /> : null}
       </ScrollView>
     </View>

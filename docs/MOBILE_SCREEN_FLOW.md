@@ -24,7 +24,7 @@ A submitted application is saved locally as pending. The application flow can se
 
 ## Customer request flow
 
-Home or Requests → New request → choose service → task details → address or current device location → preferred time → send request → request detail.
+Home or Requests → New request → choose service → task details → address or current device location → preferred time → send request → request detail. Customers can cancel while a request is matching or assigned, before helper travel begins; later cancellation requires support.
 
 A request begins in matching state. Customers do not compare bids or browse provider profiles. Only helpers who pass the approval, photo-check, service-area, service and availability/capacity gates can receive an offer. The first valid acceptance gets the assignment.
 
