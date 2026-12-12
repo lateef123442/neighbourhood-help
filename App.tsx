@@ -1308,6 +1308,7 @@ function NativeApp() {
       </View>
       <SectionHeading title="Account settings" />
       <MenuRow icon="person-outline" title="Personal details" detail={state.phone || "Add or update your contact details"} onPress={() => { setReturnTab("you"); setView("profile-edit"); }} />
+      {state.helperApplication ? <MenuRow icon="briefcase-outline" title="Helper application" detail={state.helperApplication.remoteStatus?.replaceAll("_", " ") || "View your application status"} onPress={() => { setReturnTab("you"); setView(state.helperApplication?.remoteStatus === "more_information_required" ? "helper-application-edit" : "application-status"); }} /> : <MenuRow icon="briefcase-outline" title="Become a helper" detail="Apply to offer services in your neighbourhood" onPress={() => { setReturnTab("you"); setView("helper-application-edit"); }} />}
       <MenuRow icon="location-outline" title="Saved addresses" detail={`${state.savedAddresses.length} saved address${state.savedAddresses.length === 1 ? "" : "es"}`} onPress={() => { setReturnTab("you"); setView("addresses"); }} />
       <MenuRow icon="repeat-outline" title="Service routines" detail={`${state.routines.filter((item) => item.active).length} active routine${state.routines.filter((item) => item.active).length === 1 ? "" : "s"}`} onPress={() => setView("routines")} />
       <MenuRow icon="notifications-outline" title="Notification preferences" detail="Choose the updates you receive" onPress={() => { setReturnTab("you"); setView("notification-settings"); }} />
@@ -1865,6 +1866,7 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
   const [identityDocumentBackUri, setIdentityDocumentBackUri] = useState(application.identityDocumentBackUri);
   const [pendingEvidence, setPendingEvidence] = useState<Record<string, boolean>>({});
   const evidenceStatus = application.evidenceStatus ?? [];
+  const applicationDetailsLocked = ["submitted", "under_review"].includes(application.remoteStatus ?? "");
   const pickEvidenceImage = async (kind: "profile_photo" | "identity_front" | "identity_back", setter: (uri: string) => void) => {
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -1899,16 +1901,17 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
     <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
       <Text style={styles.formTitle}>Your helper application.</Text>
       <Text style={styles.formSubtitle}>Choose the services you can provide and the neighbourhoods you can cover. Your application is submitted to the secure review queue after server validation.</Text>
+      {applicationDetailsLocked ? <View style={styles.noticeBox}><Ionicons name="lock-closed-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Your details are locked while the review team checks your application. You can still upload an item that is missing or was rejected.</Text></View> : null}
       <Text style={styles.inputLabel}>Full name</Text>
-      <TextInput accessibilityLabel="Full name" value={fullName} onChangeText={setFullName} autoCapitalize="words" style={styles.textInput} placeholder="Your full name" placeholderTextColor={C.subtle} />
+      <TextInput accessibilityLabel="Full name" value={fullName} editable={!applicationDetailsLocked} onChangeText={setFullName} autoCapitalize="words" style={styles.textInput} placeholder="Your full name" placeholderTextColor={C.subtle} />
       <Text style={styles.inputLabel}>Email address</Text>
-      <TextInput accessibilityLabel="Email address" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={styles.textInput} placeholder="you@example.com" placeholderTextColor={C.subtle} />
+      <TextInput accessibilityLabel="Email address" value={email} editable={!applicationDetailsLocked} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={styles.textInput} placeholder="you@example.com" placeholderTextColor={C.subtle} />
       <Text style={styles.inputLabel}>Phone number</Text>
-      <TextInput accessibilityLabel="Phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.textInput} placeholder="+234..." placeholderTextColor={C.subtle} />
+      <TextInput accessibilityLabel="Phone number" value={phone} editable={!applicationDetailsLocked} onChangeText={setPhone} keyboardType="phone-pad" style={styles.textInput} placeholder="+234..." placeholderTextColor={C.subtle} />
       <Text style={styles.inputLabel}>Services you can provide</Text>
       <View style={styles.helperChoiceList}>{SERVICES.map((service) => {
         const selected = services.includes(service.id);
-        return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected }} accessibilityLabel={service.name} key={service.id} onPress={() => toggle(services, service.id, setServices)} style={[styles.helperChoice, selected && styles.helperChoiceActive]}>
+        return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected, disabled: applicationDetailsLocked }} accessibilityLabel={service.name} key={service.id} disabled={applicationDetailsLocked} onPress={() => toggle(services, service.id, setServices)} style={[styles.helperChoice, selected && styles.helperChoiceActive]}>
           <ServiceIcon service={service} size={18} /><Text style={[styles.helperChoiceText, selected && styles.helperChoiceTextActive]}>{service.name}</Text>
           <Ionicons name={selected ? "checkbox" : "square-outline"} size={19} color={selected ? C.primary : C.subtle} />
         </Pressable>;
@@ -1916,7 +1919,7 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
       <Text style={styles.inputLabel}>Neighbourhoods you can cover</Text>
       <View style={styles.helperAreaGrid}>{SERVICE_AREAS.map((area) => {
         const selected = areas.includes(area);
-        return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected }} accessibilityLabel={area} key={area} onPress={() => toggle(areas, area, setAreas)} style={[styles.helperAreaChip, selected && styles.helperAreaChipActive]}>
+        return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected, disabled: applicationDetailsLocked }} accessibilityLabel={area} key={area} disabled={applicationDetailsLocked} onPress={() => toggle(areas, area, setAreas)} style={[styles.helperAreaChip, selected && styles.helperAreaChipActive]}>
           <Text style={[styles.helperAreaText, selected && styles.helperAreaTextActive]}>{area}</Text>
           {selected ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}
         </Pressable>;
@@ -1938,10 +1941,10 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
           </View>
         ))}
       </View>
-      <View style={styles.helperApplicationAvailabilityCard}><View style={{ flex: 1 }}><Text style={styles.helperApplicationValueTitle}>Available for work</Text><Text style={styles.helperApplicationValueDetail}>This is your stated preference, not an approval status.</Text></View><Switch accessibilityLabel="Available for work" value={available} onValueChange={setAvailable} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={available ? C.primary : "#FFFFFF"} /></View>
-      <Pressable accessibilityRole="button" onPress={() => setConsent(!consent)} style={styles.helperApplicationConsentRow}><Ionicons name={consent ? "checkbox" : "square-outline"} size={22} color={consent ? C.primary : C.subtle} /><Text style={styles.helperApplicationConsentText}>I understand that identity, profile-photo and service checks are required before receiving real customer requests.</Text></Pressable>
+      <View style={styles.helperApplicationAvailabilityCard}><View style={{ flex: 1 }}><Text style={styles.helperApplicationValueTitle}>Available for work</Text><Text style={styles.helperApplicationValueDetail}>This is your stated preference, not an approval status.</Text></View><Switch accessibilityLabel="Available for work" value={available} disabled={applicationDetailsLocked} onValueChange={setAvailable} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={available ? C.primary : "#FFFFFF"} /></View>
+      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent, disabled: applicationDetailsLocked }} disabled={applicationDetailsLocked} onPress={() => setConsent(!consent)} style={styles.helperApplicationConsentRow}><Ionicons name={consent ? "checkbox" : "square-outline"} size={22} color={consent ? C.primary : C.subtle} /><Text style={styles.helperApplicationConsentText}>I understand that identity, profile-photo and service checks are required before receiving real customer requests.</Text></Pressable>
       <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Identity images are sent directly to private Supabase storage using a short-lived upload permission. File type and checksum are verified by the server. All new files remain quarantined until a malware scanner clears them; reviewers cannot approve an application before the required evidence is clean and accepted.</Text></View>
-      <AppButton label="Submit helper application" icon="checkmark" onPress={() => {
+      <AppButton label={applicationDetailsLocked ? "Upload missing evidence" : application.remoteStatus === "more_information_required" ? "Resubmit application" : "Submit helper application"} icon="checkmark" onPress={() => {
         if (!fullName.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || phone.trim().length < 7) { Alert.alert("Check your contact details", "Add your name, a valid email address and a phone number."); return; }
         if (!services.length || !areas.length) { Alert.alert("Choose your coverage", "Select at least one service and one neighbourhood."); return; }
         if (!consent) { Alert.alert("Verification consent needed", "Confirm that you understand the required checks."); return; }
