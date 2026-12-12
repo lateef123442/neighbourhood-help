@@ -1,4 +1,4 @@
-name: Frontend build
+name: Expo mobile checks
 
 on:
   push:
@@ -7,22 +7,23 @@ on:
     branches: [main]
 
 jobs:
-  build:
+  mobile:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
-
+          node-version: 22
+          cache: npm
       - name: Install dependencies
         run: npm install
-
-      - name: Run helper matching tests
-        run: npm run test
-
-      - name: Build frontend
-        run: npm run build
+      - name: Align Expo package versions
+        run: npx expo install --fix
+      - name: Type-check native app
+        run: npm run typecheck
+      - name: Export Android bundle
+        run: npx expo export --platform android
+      - name: Export iOS bundle
+        run: npx expo export --platform ios

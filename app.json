@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "Neighbourhood Help",
+    "slug": "neighbourhood-help",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "scheme": "neighbourhoodhelp",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.neighbourhoodhelp.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Neighbourhood Help uses your location to add a service address and share a helper's trip while a job is active."
+      }
+    },
+    "android": {
+      "package": "com.neighbourhoodhelp.app",
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Neighbourhood Help to use your location for service requests and active job tracking."
+        }
+      ]
+    ],
+    "newArchEnabled": true
+  }
+}

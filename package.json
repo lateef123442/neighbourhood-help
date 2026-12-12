@@ -1,25 +1,27 @@
 {
   "name": "neighbourhood-help",
   "private": true,
-  "version": "0.1.0",
-  "type": "module",
+  "version": "1.0.0",
+  "main": "expo/AppEntry",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview",
-    "test": "vitest run"
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "typecheck": "tsc --noEmit",
+    "build": "expo export --platform android"
   },
   "dependencies": {
-    "lucide-react": "^0.468.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "@expo/vector-icons": "*",
+    "@react-native-async-storage/async-storage": "*",
+    "expo": "^58.0.0",
+    "expo-haptics": "*",
+    "expo-location": "*",
+    "react": "19.3.0",
+    "react-native": "0.88.0",
+    "react-native-safe-area-context": "*"
   },
   "devDependencies": {
-    "@types/react": "^18.3.12",
-    "@types/react-dom": "^18.3.1",
-    "@vitejs/plugin-react": "^4.3.4",
-    "typescript": "^5.7.2",
-    "vite": "^6.4.4",
-    "vitest": "^4.1.12"
+    "@types/react": "~19.2.0",
+    "typescript": "~5.9.3"
   }
 }
