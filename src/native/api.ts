@@ -302,3 +302,92 @@ export async function uploadHelperEvidence(
   }
   return finalized as RemoteHelperEvidence;
 }
+
+
+export type HelperJobStage = "on_the_way" | "in_progress" | "awaiting_confirmation";
+export interface RemoteHelperOffer {
+  offer_id: string; request_id: string; service_id: string; service_name: string;
+  area: string; task_title: string; description: string; preferred_window: string;
+  scheduled_at: string | null; offered_at: string; expires_at: string;
+  address_snapshot?: { address?: string; area?: string };
+}
+export interface RemoteHelperJob {
+  assignment_id: string; request_id: string;
+  status: "assigned" | "on_the_way" | "in_progress" | "awaiting_confirmation";
+  service_id: string; service_name: string; area: string; task_title: string;
+  description: string; address_snapshot: { address?: string; area?: string };
+  preferred_window: string; scheduled_at: string | null; assigned_at: string;
+}
+export interface RemoteHelperWork {
+  availability_state: "online" | "offline" | "busy";
+  offers: RemoteHelperOffer[];
+  jobs: RemoteHelperJob[];
+  generated_at: string;
+}
+
+async function authenticatedFunctionFetch<T>(slug: string, method: "GET" | "POST", body?: unknown): Promise<T> {
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Sign in to use this feature.");
+  const response = await fetch(`${SUPABASE_URL}/functions/v1/${slug}`, {
+    method,
+    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}`, Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  let payload: { data?: T; error?: { code?: string; message?: string } };
+  try { payload = await response.json() as typeof payload; }
+  catch { throw new Error("The service returned an unreadable response."); }
+  if (!response.ok || payload.error) throw new Error(payload.error?.message ?? "The service is unavailable.");
+  return payload.data as T;
+}
+
+export async function getHelperWork(): Promise<RemoteHelperWork> {
+  return authenticatedFunctionFetch<RemoteHelperWork>("neighbourhood-help-helper-jobs", "GET");
+}
+
+export async function setHelperAvailability(available: boolean): Promise<{ availability_state: "online" | "offline" }> {
+  return authenticatedFunctionFetch("neighbourhood-help-helper-jobs", "POST", { action: "set_availability", available });
+}
+
+export async function respondToHelperOffer(offerId: string, accept: boolean): Promise<{ success: boolean; status?: string; assignmentId?: string; requestId?: string }> {
+  return authenticatedFunctionFetch("neighbourhood-help-helper-jobs", "POST", { action: "respond_offer", offerId, accept });
+}
+
+export async function updateHelperJobStatus(requestId: string, nextStatus: HelperJobStage): Promise<{ success: boolean; requestId: string; status: string }> {
+  return authenticatedFunctionFetch("neighbourhood-help-helper-jobs", "POST", { action: "update_job_status", requestId, nextStatus });
+}
+
+export async function confirmHelperJobCompletion(requestId: string, code: string): Promise<{ success: boolean; requestId: string; status: string }> {
+  return authenticatedFunctionFetch("neighbourhood-help-helper-jobs", "POST", { action: "confirm_completion", requestId, code });
+}
+
+export async function issueCustomerCompletionCode(requestId: string): Promise<{ requestId: string; code: string; expiresAt: string }> {
+  return authenticatedRequestFetch("POST", { action: "issue_completion_code", requestId }) as Promise<{ requestId: string; code: string; expiresAt: string }>;
+}
+
+export interface RemoteReviewEvidence extends RemoteHelperEvidence { application_id: string; }
+export interface RemoteReviewApplication {
+  id: string; status: string; full_name: string; email: string; phone_e164: string | null;
+  availability_preference: boolean; submitted_at: string | null; created_at: string;
+  services: Array<{ id: string; name: string }>;
+  areas: string[];
+  evidence: RemoteReviewEvidence[];
+}
+export interface RemoteReviewQueue { applications: RemoteReviewApplication[]; generated_at: string; }
+
+export async function getVerificationReviewQueue(): Promise<RemoteReviewQueue> {
+  return authenticatedFunctionFetch<RemoteReviewQueue>("neighbourhood-help-verification-review", "GET");
+}
+
+export async function getReviewerEvidenceLink(evidenceId: string): Promise<{ evidenceId: string; signedUrl: string; expiresInSeconds: number }> {
+  return authenticatedFunctionFetch("neighbourhood-help-verification-review", "POST", { action: "evidence-link", evidenceId });
+}
+
+export async function reviewHelperEvidence(evidenceId: string, decision: "accepted" | "rejected", reasonCode: string): Promise<{ evidenceId: string; reviewState: string }> {
+  return authenticatedFunctionFetch("neighbourhood-help-verification-review", "POST", { action: "evidence-review", evidenceId, decision, reasonCode });
+}
+
+export async function decideHelperApplication(applicationId: string, decision: "approved" | "rejected" | "more_information_required", reasonCode: string, notesReference?: string): Promise<{ id: string; status: string; reviewed_at: string }> {
+  return authenticatedFunctionFetch("neighbourhood-help-verification-review", "POST", { applicationId, decision, reasonCode, notesReference });
+}
