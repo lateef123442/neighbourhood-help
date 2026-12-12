@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo, ActivityIndicator, Alert, Animated, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView,
-  StatusBar, StyleSheet, Switch, Text, TextInput, View
+  Share, StatusBar, StyleSheet, Switch, Text, TextInput, View
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
@@ -16,10 +16,10 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
-import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage } from "./src/native/api";
+import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemotePrivacyRequest } from "./src/native/api";
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "you";
 type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "helper-phone-verification" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre";
@@ -1330,7 +1330,7 @@ function NativeApp() {
   else if (view === "helper-phone-verification") body = <HelperPhoneVerificationScreen phone={state.helperApplication?.phone ?? state.phone} onBack={goBack} onVerified={() => { void refreshLiveHelperWork(); setView("you"); }} />;
   else if (view === "operations-dashboard") body = <OperationsReviewDashboardScreen queue={reviewQueue} loading={reviewQueueLoading} error={reviewQueueError} onBack={goBack} onRefresh={() => { void loadReviewQueue(); }} onOpenEvidence={openReviewerEvidence} onReviewEvidence={(id, decision) => { void decideEvidence(id, decision); }} onDecideApplication={(id, decision) => { void decideApplication(id, decision); }} />;
   else if (view === "operations-preview") body = <OperationsPreviewScreen section={operationsSection} onSectionChange={setOperationsSection} requests={state.requests} application={state.helperApplication} supportCases={state.supportCases} onBack={() => { setState((previous) => ({ ...previous, entryCompleted: false })); setView("home"); }} />;
-  else if (view === "privacy-data") body = <PrivacyDataScreen onBack={goBack} onClear={() => Alert.alert("Reset to sample data?", "This restores the original sample profile, requests and routines on this device and discards your local demo edits. No online account is affected because this preview has no backend account.", [{ text: "Keep my changes", style: "cancel" }, { text: "Reset preview", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setTrackingRequestId(null); setSelectedRequestId(null); } }])} />;
+  else if (view === "privacy-data") body = <PrivacyDataScreen authenticated={Boolean(currentAuthUserId)} onBack={goBack} onClear={() => Alert.alert("Reset to sample data?", "This resets only the local demo profile and its sample activity. It does not delete a signed-in online account.", [{ text: "Keep my changes", style: "cancel" }, { text: "Reset preview", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setTrackingRequestId(null); setSelectedRequestId(null); } }])} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
     ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={() => { void refreshCustomerRequestStatus(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onStopLocation={() => stopLocationSharing(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} onSupport={openSupport} />;
@@ -1514,20 +1514,68 @@ function EarningsScreen({ onBack, onHelp }: { onBack: () => void; onHelp: () => 
   </View>;
 }
 
-function PrivacyDataScreen({ onBack, onClear }: { onBack: () => void; onClear: () => void }) {
+function PrivacyDataScreen({ onBack, onClear, authenticated }: { onBack: () => void; onClear: () => void; authenticated: boolean }) {
+  const [requests, setRequests] = useState<RemotePrivacyRequest[]>([]);
+  const [loading, setLoading] = useState(authenticated);
+  const [busy, setBusy] = useState<string | null>(null);
+  const refresh = async () => {
+    if (!authenticated) return;
+    setLoading(true);
+    try { setRequests(await getMyPrivacyRequests()); }
+    catch (error) { Alert.alert("Privacy requests unavailable", error instanceof Error ? error.message : "Please try again."); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { void refresh(); }, [authenticated]);
+  const exportData = async () => {
+    setBusy("export");
+    try {
+      const result = await requestMyDataExport("Customer requested an account data export.");
+      setRequests((previous) => [result.request, ...previous.filter((item) => item.id !== result.request.id)]);
+      await Share.share({ title: "Neighbourhood Help data export", message: JSON.stringify(result.export, null, 2) });
+    } catch (error) { Alert.alert("Export not ready", error instanceof Error ? error.message : "Please verify your email and try again."); }
+    finally { setBusy(null); }
+  };
+  const requestDeletion = () => Alert.alert("Request account deletion", "This sends a formal deletion request for review. Your account is not deleted immediately; records needed for payments, safety and support may have to be retained by law.", [
+    { text: "Cancel", style: "cancel" },
+    { text: "Submit request", style: "destructive", onPress: () => { void (async () => {
+      setBusy("deletion");
+      try {
+        const result = await requestMyAccountDeletion("Customer requested account deletion.");
+        await refresh();
+        Alert.alert("Request recorded", result.message ?? "Your account-deletion request has been recorded for review.");
+      } catch (error) { Alert.alert("Request not submitted", error instanceof Error ? error.message : "Please try again."); }
+      finally { setBusy(null); }
+    })(); } },
+  ]);
+  const cancelRequest = (request: RemotePrivacyRequest) => Alert.alert("Cancel privacy request?", "This cancels only the pending request. A completed export cannot be recalled.", [
+    { text: "Keep request", style: "cancel" },
+    { text: "Cancel request", style: "destructive", onPress: () => { void (async () => {
+      setBusy(request.id);
+      try { await cancelMyPrivacyRequest(request.id); await refresh(); }
+      catch (error) { Alert.alert("Could not cancel", error instanceof Error ? error.message : "Please try again."); }
+      finally { setBusy(null); }
+    })(); } },
+  ]);
   return <View style={styles.flex}>
     <BackHeader title="Data & privacy" onBack={onBack} />
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
-      <View style={styles.privacyIntro}><View style={styles.privacyIcon}><Ionicons name="lock-closed" size={24} color={C.primary} /></View><Text style={styles.privacyTitle}>Your preview data stays on this device.</Text><Text style={styles.privacyDetail}>This build stores demo account and app state locally with AsyncStorage. It does not sync to a Neighbourhood Help server.</Text></View>
-      <Text style={styles.opsSectionTitle}>What this preview stores</Text>
-      {[{ title: "Profile and addresses", detail: "Name, email, phone number, service area and saved addresses." }, { title: "Requests and routines", detail: "Service details, addresses, request progress and recurring schedules." }, { title: "Reviews and issue reports", detail: "Your local ratings, written feedback and reports linked to a request." }, { title: "Helper application", detail: "Contact details, service/area choices, consent and local image URI references. Images are not securely uploaded or verified." }, { title: "Preferences and messages", detail: "Notification category switches and the demo inbox conversation." }].map((item) => <View key={item.title} style={styles.privacyDataRow}><Text style={styles.privacyRowTitle}>{item.title}</Text><Text style={styles.privacyRowDetail}>{item.detail}</Text></View>)}
-      <Text style={styles.opsSectionTitle}>Location use</Text>
-      <View style={styles.privacyDataRow}><Text style={styles.privacyRowTitle}>Foreground only in this preview</Text><Text style={styles.privacyRowDetail}>Location is requested when you use a location feature. The helper tracking preview runs while the app is open and the relevant job screen is active. Background tracking and server-side sharing are not implemented.</Text></View>
-      <Text style={styles.opsSectionTitle}>What is not connected</Text>
-      <View style={styles.privacyDataRow}><Text style={styles.privacyRowDetail}>There is no live account, server upload, remote notification delivery, payment processing, identity verification or production customer-support service in this build.</Text></View>
-      <View style={styles.opsDisclaimer}><Ionicons name="alert-circle-outline" size={17} color={C.amber} /><Text style={styles.opsDisclaimerText}>Do not use real identity documents or sensitive personal information in this frontend preview. Local image references may stop working if the device clears app cache or the app is reinstalled.</Text></View>
-      <AppButton label="Reset to sample data" variant="danger" icon="refresh-outline" onPress={onClear} />
-      <Text style={styles.formFootnote}>This restores the original sample profile, requests and routines on this phone and discards your local demo edits. It is not a production account-deletion or privacy-request workflow.</Text>
+      {authenticated ? <>
+        <View style={styles.privacyIntro}><View style={styles.privacyIcon}><Ionicons name="lock-closed" size={24} color={C.primary} /></View><Text style={styles.privacyTitle}>Your account data is protected.</Text><Text style={styles.privacyDetail}>Your signed-in account is stored securely in Neighbourhood Help services. Access is restricted to your account and authorised service operations.</Text></View>
+        <Text style={styles.opsSectionTitle}>Account data</Text>
+        {[{ title: "Profile and addresses", detail: "Account contact details and service addresses associated with your requests." }, { title: "Requests and routines", detail: "Service descriptions, scheduling, request status and recurring service preferences." }, { title: "Reviews and support", detail: "Ratings, support cases and messages connected to your account." }, { title: "Helper verification", detail: "If you apply as a helper, verification records are stored privately. Data exports include safe evidence metadata, not identity document images or private storage paths." }, { title: "Preferences and notifications", detail: "Your notification settings and account notifications." }].map((item) => <View key={item.title} style={styles.privacyDataRow}><Text style={styles.privacyRowTitle}>{item.title}</Text><Text style={styles.privacyRowDetail}>{item.detail}</Text></View>)}
+        <Text style={styles.opsSectionTitle}>Your privacy controls</Text>
+        <AppButton label={busy === "export" ? "Preparing export…" : "Export my account data"} icon="download-outline" onPress={() => { void exportData(); }} disabled={busy !== null} />
+        <AppButton label={busy === "deletion" ? "Submitting request…" : "Request account deletion"} variant="danger" icon="trash-outline" onPress={requestDeletion} disabled={busy !== null} />
+        <Text style={styles.formFootnote}>Exports are returned only to your signed-in account. Passwords, authentication secrets, payment tokens and actual identity document files are never included. Account deletion is reviewed and is not immediate.</Text>
+        <Text style={styles.opsSectionTitle}>Your privacy request history</Text>
+        {loading ? <View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading your privacy requests…</Text></View> : requests.length ? requests.map((item) => <View key={item.id} style={styles.privacyDataRow}><Text style={styles.privacyRowTitle}>{item.request_type === "data_export" ? "Data export" : "Account deletion"}</Text><Text style={styles.privacyRowDetail}>{item.status.replaceAll("_", " ")} · {new Date(item.requested_at).toLocaleString()}</Text>{item.status === "requested" ? <AppButton label={busy === item.id ? "Cancelling…" : "Cancel pending request"} variant="quiet" onPress={() => cancelRequest(item)} disabled={busy !== null} /> : null}</View>) : <Text style={styles.privacyRowDetail}>You have not submitted any privacy requests yet.</Text>}
+      </> : <>
+        <View style={styles.privacyIntro}><View style={styles.privacyIcon}><Ionicons name="lock-closed" size={24} color={C.primary} /></View><Text style={styles.privacyTitle}>Local demo data stays on this device.</Text><Text style={styles.privacyDetail}>You are viewing the demo profile. It is stored locally and has no signed-in online account. When you sign in, account data is handled by the secure backend and these server privacy controls become available.</Text></View>
+        <Text style={styles.opsSectionTitle}>What the local preview stores</Text>
+        {[{ title: "Profile and addresses", detail: "Demo name, email, phone number, service area and saved addresses." }, { title: "Requests and routines", detail: "Sample service requests and recurring schedules." }, { title: "Reviews and reports", detail: "Local preview ratings, feedback and issue reports." }, { title: "Preferences and messages", detail: "Notification switches and demo inbox conversations." }].map((item) => <View key={item.title} style={styles.privacyDataRow}><Text style={styles.privacyRowTitle}>{item.title}</Text><Text style={styles.privacyRowDetail}>{item.detail}</Text></View>)}
+        <AppButton label="Reset to sample data" variant="danger" icon="refresh-outline" onPress={onClear} />
+        <Text style={styles.formFootnote}>This resets only the local demo on this phone. It is not a production account-deletion action.</Text>
+      </>}
     </ScrollView>
   </View>;
 }

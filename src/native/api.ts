@@ -497,3 +497,22 @@ export async function setCustomerRoutineStatus(routineId: string, status: "activ
 export async function updateCustomerNotificationPreferences(preferences: { requestUpdates: boolean; routineReminders: boolean; communityNews: boolean }): Promise<{ request_updates: boolean; routine_reminders: boolean; community_news: boolean; updated_at: string }> {
   return authenticatedFunctionFetch("neighbourhood-help-customer-workflows", "POST", { action: "update_notification_preferences", ...preferences });
 }
+
+
+export interface RemotePrivacyRequest {
+  id: string; request_type: "data_export" | "account_deletion"; status: string;
+  reason?: string | null; requested_at: string; updated_at: string;
+  completed_at?: string | null; result_reference?: string | null;
+}
+export async function getMyPrivacyRequests(): Promise<RemotePrivacyRequest[]> {
+  return authenticatedFunctionFetch<RemotePrivacyRequest[]>("neighbourhood-help-privacy", "GET");
+}
+export async function requestMyDataExport(reason?: string): Promise<{ request: RemotePrivacyRequest; export: Record<string, unknown> }> {
+  return authenticatedFunctionFetch("neighbourhood-help-privacy", "POST", { action: "request_export", reason });
+}
+export async function requestMyAccountDeletion(reason?: string): Promise<RemotePrivacyRequest & { message?: string; already_pending?: boolean }> {
+  return authenticatedFunctionFetch("neighbourhood-help-privacy", "POST", { action: "request_deletion", reason });
+}
+export async function cancelMyPrivacyRequest(requestId: string): Promise<{ id: string; status: string; updated_at: string }> {
+  return authenticatedFunctionFetch("neighbourhood-help-privacy", "POST", { action: "cancel_request", requestId });
+}
