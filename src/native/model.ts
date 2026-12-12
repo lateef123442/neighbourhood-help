@@ -1,0 +1,94 @@
+export type AppMode = "customer" | "helper";
+export type RequestStatus = "matching" | "assigned" | "on_the_way" | "in_progress" | "awaiting_confirmation" | "completed" | "cancelled";
+export type TrackingSource = "device" | "simulation";
+
+export interface GeoPoint { latitude: number; longitude: number; accuracy?: number; updatedAt: string; }
+export interface Service { id: string; name: string; shortName: string; description: string; icon: string; color: string; background: string; }
+export interface Helper {
+  id: string; name: string; initials: string; specialty: string; services: string[]; areas: string[];
+  approved: boolean; photoChecked: boolean; available: boolean; rating: number; completedJobs: number; maxActiveJobs: number;
+}
+export interface ServiceRequest {
+  id: string; serviceId: string; taskTitle: string; description: string; area: string; address: string;
+  preferredWindow: string; requestedOn: string; status: RequestStatus; helperId: string | null; completionCode: string | null;
+  customerLocation?: GeoPoint; helperLocation?: GeoPoint; trackingSource?: TrackingSource; trackingProgress: number;
+}
+export interface Routine { id: string; serviceId: string; title: string; address: string; frequency: string; nextDate: string; active: boolean; }
+export interface SupportMessage { id: string; author: "customer" | "support"; text: string; time: string; }
+export interface AppState {
+  mode: AppMode; customerName: string; email: string; phone: string; area: string; savedAddresses: string[];
+  helperOnline: boolean; requests: ServiceRequest[]; routines: Routine[]; messages: SupportMessage[]; declinedRequestIds: string[];
+}
+
+export const SERVICES: Service[] = [
+  { id: "waste", name: "Waste collection", shortName: "Waste", description: "Household waste pickup, regular or one-off.", icon: "trash-outline", color: "#26765E", background: "#E5F2EC" },
+  { id: "water", name: "Water delivery", shortName: "Water", description: "Drinking and household water delivered.", icon: "water-outline", color: "#337AA8", background: "#E6F1F8" },
+  { id: "market", name: "Market shopping", shortName: "Market", description: "A trusted shopper handles your list.", icon: "basket-outline", color: "#A86B35", background: "#F8EEE2" },
+  { id: "gas", name: "Cooking gas", shortName: "Gas", description: "Arrange a refill or cylinder delivery.", icon: "flame-outline", color: "#B36D32", background: "#FAEFE2" },
+  { id: "laundry", name: "Laundry", shortName: "Laundry", description: "Pickup, wash, fold and return.", icon: "shirt-outline", color: "#7862A8", background: "#F0ECF8" },
+  { id: "cleaning", name: "Home cleaning", shortName: "Cleaning", description: "Routine or one-off home cleaning.", icon: "sparkles-outline", color: "#A35F7C", background: "#F7EAF0" },
+  { id: "plumbing", name: "Plumbing", shortName: "Plumbing", description: "Leaks, blocked sinks and everyday fixes.", icon: "water", color: "#347E91", background: "#E7F2F3" },
+  { id: "electrical", name: "Electrical repairs", shortName: "Electrical", description: "Help with household electrical faults.", icon: "flash-outline", color: "#A77B2F", background: "#F7F0E2" },
+  { id: "parcel", name: "Parcel pickup", shortName: "Parcel", description: "Collect and deliver a parcel locally.", icon: "cube-outline", color: "#26765E", background: "#E5F2EC" },
+  { id: "moving", name: "Lifting & moving", shortName: "Moving", description: "A helping hand with bulky items.", icon: "car-outline", color: "#A86B35", background: "#F8EEE2" }
+];
+
+export const HELPERS: Helper[] = [
+  { id: "helper-kemi", name: "Kemi Adebayo", initials: "KA", specialty: "Home and errands helper", services: ["waste", "water", "market", "parcel"], areas: ["Yaba", "Surulere", "Gbagada"], approved: true, photoChecked: true, available: true, rating: 4.9, completedJobs: 184, maxActiveJobs: 4 },
+  { id: "helper-samuel", name: "Samuel Okeke", initials: "SO", specialty: "Home repair technician", services: ["plumbing", "electrical"], areas: ["Yaba", "Ikeja", "Surulere"], approved: true, photoChecked: true, available: true, rating: 4.8, completedJobs: 126, maxActiveJobs: 3 },
+  { id: "helper-ify", name: "Ifeoma Nwosu", initials: "IN", specialty: "Household essentials", services: ["water", "gas", "market"], areas: ["Yaba", "Gbagada", "Maryland"], approved: true, photoChecked: true, available: true, rating: 4.9, completedJobs: 207, maxActiveJobs: 4 },
+  { id: "helper-zainab", name: "Zainab Bello", initials: "ZB", specialty: "Cleaning and laundry", services: ["cleaning", "laundry"], areas: ["Yaba", "Surulere", "Ikeja"], approved: true, photoChecked: true, available: true, rating: 5.0, completedJobs: 93, maxActiveJobs: 3 },
+  { id: "helper-pending", name: "Chuka Eze", initials: "CE", specialty: "General errands", services: ["market", "parcel", "moving"], areas: ["Yaba", "Ikeja"], approved: false, photoChecked: false, available: true, rating: 0, completedJobs: 0, maxActiveJobs: 2 }
+];
+
+export const INITIAL_STATE: AppState = {
+  mode: "customer", customerName: "Sarah Adeyemi", email: "sarah.adeyemi@example.com", phone: "+234 803 555 0192",
+  area: "Yaba", savedAddresses: ["14 Borno Way, Alagomeji, Yaba", "8 Herbert Macaulay Way, Yaba"],
+  helperOnline: true, declinedRequestIds: [],
+  requests: [
+    {
+      id: "NH-2048", serviceId: "waste", taskTitle: "Household waste pickup",
+      description: "Three tied bags at the back entrance. Please call when you arrive.",
+      area: "Yaba", address: "14 Borno Way, Alagomeji, Yaba", preferredWindow: "Today · As soon as available",
+      requestedOn: "Today, 8:42 AM", status: "in_progress", helperId: "helper-kemi", completionCode: "482916",
+      customerLocation: { latitude: 6.5244, longitude: 3.3792, updatedAt: "2026-12-12T08:42:00.000Z" },
+      helperLocation: { latitude: 6.5212, longitude: 3.3759, updatedAt: "2026-12-12T09:24:00.000Z" },
+      trackingSource: "simulation", trackingProgress: 58
+    },
+    {
+      id: "NH-2051", serviceId: "water", taskTitle: "Two large water dispensers",
+      description: "Please deliver two sealed dispensers to the flat.", area: "Yaba",
+      address: "8 Herbert Macaulay Way, Yaba", preferredWindow: "Tomorrow · Morning",
+      requestedOn: "Yesterday, 4:16 PM", status: "matching", helperId: null, completionCode: null, trackingProgress: 0
+    },
+    {
+      id: "NH-1984", serviceId: "market", taskTitle: "Market shopping",
+      description: "A small list of fresh vegetables and pantry items.", area: "Yaba",
+      address: "14 Borno Way, Alagomeji, Yaba", preferredWindow: "Yesterday · Afternoon",
+      requestedOn: "Monday, 2:10 PM", status: "completed", helperId: "helper-kemi", completionCode: null, trackingProgress: 100
+    }
+  ],
+  routines: [
+    { id: "RT-101", serviceId: "waste", title: "Weekly waste collection", address: "14 Borno Way, Alagomeji, Yaba", frequency: "Weekly", nextDate: "13 Dec", active: true },
+    { id: "RT-102", serviceId: "water", title: "Water refill", address: "8 Herbert Macaulay Way, Yaba", frequency: "Every 2 weeks", nextDate: "16 Dec", active: true },
+    { id: "RT-103", serviceId: "laundry", title: "Laundry pickup", address: "14 Borno Way, Alagomeji, Yaba", frequency: "Weekly", nextDate: "Paused", active: false }
+  ],
+  messages: [
+    { id: "msg-1", author: "support", text: "Hi Sarah 👋 Welcome to Neighbourhood Help. Need a hand with a request? We're right here.", time: "Yesterday, 4:10 PM" },
+    { id: "msg-2", author: "customer", text: "I'd like to know how the completion code works.", time: "Yesterday, 4:12 PM" },
+    { id: "msg-3", author: "support", text: "You share the code only after the helper has finished and you're happy with the work. It helps confirm completion.", time: "Yesterday, 4:13 PM" }
+  ]
+};
+
+export function helperCanReceiveRequest(helper: Helper, request: ServiceRequest, activeJobs: number): boolean {
+  return helper.approved && helper.photoChecked && helper.available && activeJobs < helper.maxActiveJobs
+    && helper.services.includes(request.serviceId) && helper.areas.includes(request.area);
+}
+export function serviceFor(id: string): Service { return SERVICES.find((service) => service.id === id) ?? SERVICES[0]; }
+export function statusLabel(status: RequestStatus): string {
+  const labels: Record<RequestStatus, string> = {
+    matching: "Finding a helper", assigned: "Helper assigned", on_the_way: "On the way",
+    in_progress: "In progress", awaiting_confirmation: "Ready to confirm", completed: "Completed", cancelled: "Cancelled"
+  };
+  return labels[status];
+}
