@@ -1,0 +1,112 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const supabaseUrl = Deno.env.get("SUPABASE_URL");
+const publishableKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
+const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+if (!supabaseUrl || !publishableKey || !serviceRoleKey) throw new Error("Helper application API environment is not configured.");
+
+const authClient = createClient(supabaseUrl, publishableKey, { auth: { persistSession: false, autoRefreshToken: false } });
+const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Content-Type": "application/json; charset=utf-8",
+  "Cache-Control": "no-store",
+};
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: corsHeaders });
+}
+function cleanText(value: unknown, max: number): string | null {
+  if (typeof value !== "string") return null;
+  const result = value.trim();
+  return result.length > 0 && result.length <= max ? result : null;
+}
+function isStringArray(value: unknown, min: number, max: number, itemMax: number): value is string[] {
+  return Array.isArray(value) && value.length >= min && value.length <= max &&
+    value.every((item) => typeof item === "string" && item.trim().length > 0 && item.trim().length <= itemMax) &&
+    new Set(value.map((item) => item.trim().toLowerCase())).size === value.length;
+}
+
+Deno.serve(async (request: Request) => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (!["GET", "POST"].includes(request.method)) return json({ error: { code: "METHOD_NOT_ALLOWED", message: "Use GET or POST." } }, 405);
+
+  const authorization = request.headers.get("Authorization") ?? "";
+  const match = /^Bearer\s+(.+)$/i.exec(authorization);
+  if (!match) return json({ error: { code: "AUTH_REQUIRED", message: "Sign in to access your helper application." } }, 401);
+  const { data: authData, error: authError } = await authClient.auth.getUser(match[1].trim());
+  if (authError || !authData.user) return json({ error: { code: "INVALID_SESSION", message: "Your session is invalid or expired. Please sign in again." } }, 401);
+  const userId = authData.user.id;
+
+  if (request.method === "GET") {
+    const { data: application, error } = await admin.from("helper_applications")
+      .select("id,status,full_name,phone_e164,availability_preference,consent_version,submitted_at,reviewed_at,decision_reason_code,created_at")
+      .eq("user_id", userId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (error) {
+      console.error("Helper application lookup failed", { code: error.code, message: error.message });
+      return json({ error: { code: "APPLICATION_LOOKUP_FAILED", message: "We could not load your helper application." } }, 503);
+    }
+    if (!application) return json({ data: null });
+    const [serviceResult, areaResult, evidenceResult] = await Promise.all([
+      admin.from("helper_application_services").select("service_id").eq("application_id", application.id),
+      admin.from("helper_application_areas").select("area_id,areas(name)").eq("application_id", application.id),
+      admin.from("verification_evidence").select("id", { count: "exact", head: true }).eq("application_id", application.id).is("deleted_at", null),
+    ]);
+    if (serviceResult.error || areaResult.error || evidenceResult.error) {
+      console.error("Helper application detail lookup failed", {
+        services: serviceResult.error?.code, areas: areaResult.error?.code, evidence: evidenceResult.error?.code,
+      });
+      return json({ error: { code: "APPLICATION_LOOKUP_FAILED", message: "We could not load all application details." } }, 503);
+    }
+    return json({ data: {
+      ...application,
+      services: (serviceResult.data ?? []).map((row: { service_id: string }) => row.service_id),
+      areas: (areaResult.data ?? []).map((row: { area_id: string; areas: { name: string } | null }) => row.areas?.name).filter(Boolean),
+      evidence_count: evidenceResult.count ?? 0,
+      evidence_upload_enabled: false,
+    } });
+  }
+
+  let input: Record<string, unknown>;
+  try {
+    const raw = await request.text();
+    if (raw.length > 16384) return json({ error: { code: "PAYLOAD_TOO_LARGE", message: "The application details are too large." } }, 413);
+    input = JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    return json({ error: { code: "INVALID_JSON", message: "The application body must be valid JSON." } }, 400);
+  }
+  const fullName = cleanText(input.fullName, 100);
+  const phone = cleanText(input.phone, 20);
+  const consentVersion = cleanText(input.consentVersion, 40);
+  if (!fullName || fullName.length < 2 || !phone || !/^\+[1-9]\d{7,14}$/.test(phone) ||
+      !consentVersion || input.verificationConsent !== true ||
+      typeof input.available !== "boolean" ||
+      !isStringArray(input.services, 1, 20, 64) ||
+      !isStringArray(input.areas, 1, 30, 80)) {
+    return json({ error: { code: "INVALID_APPLICATION_INPUT", message: "Check your name, international phone number, selected services and areas, and verification consent." } }, 400);
+  }
+
+  const { data, error } = await admin.rpc("submit_helper_application", {
+    p_user_id: userId,
+    p_full_name: fullName,
+    p_phone_e164: phone,
+    p_service_ids: input.services.map((value: string) => value.trim()),
+    p_area_names: input.areas.map((value: string) => value.trim()),
+    p_available: input.available,
+    p_consent_version: consentVersion,
+  });
+  if (error) {
+    const message = error.message ?? "";
+    if (message.includes("ACTIVE_VERIFIED_ACCOUNT_REQUIRED")) return json({ error: { code: "VERIFIED_ACCOUNT_REQUIRED", message: "Verify your email and sign in before submitting a helper application." } }, 403);
+    if (message.includes("CUSTOMER_ROLE_REQUIRED")) return json({ error: { code: "CUSTOMER_ROLE_REQUIRED", message: "A customer account is required before applying to become a helper." } }, 403);
+    if (message.includes("HELPER_ALREADY_APPROVED")) return json({ error: { code: "HELPER_ALREADY_APPROVED", message: "This account is already approved as a helper." } }, 409);
+    if (message.includes("APPLICATION_ALREADY_UNDER_REVIEW")) return json({ error: { code: "APPLICATION_ALREADY_UNDER_REVIEW", message: "Your helper application is already awaiting review." } }, 409);
+    if (message.includes("INVALID_SERVICES")) return json({ error: { code: "INVALID_SERVICES", message: "One or more selected services are unavailable." } }, 400);
+    if (message.includes("INVALID_AREAS")) return json({ error: { code: "INVALID_AREAS", message: "One or more selected areas are unavailable." } }, 400);
+    if (message.includes("INVALID_HELPER_APPLICATION_INPUT")) return json({ error: { code: "INVALID_APPLICATION_INPUT", message: "Check your application details and try again." } }, 400);
+    console.error("Helper application submission failed", { code: error.code, message });
+    return json({ error: { code: "APPLICATION_SUBMISSION_FAILED", message: "We could not submit your application. Please try again." } }, 503);
+  }
+  return json({ data }, 201);
+});
