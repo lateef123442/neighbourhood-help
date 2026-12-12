@@ -13,6 +13,12 @@
         "buildType": "apk"
       }
     },
-    "production": {}
+    "production": {},
+    "Preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      }
+    }
   }
 }
