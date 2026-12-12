@@ -647,8 +647,8 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
           {selected ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}
         </Pressable>;
       })}</View>
-      <View style={styles.availabilityCard}><View style={{ flex: 1 }}><Text style={styles.valueTitle}>Available for work</Text><Text style={styles.valueDetail}>This is your stated preference, not an approval status.</Text></View><Switch value={available} onValueChange={setAvailable} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={available ? C.primary : "#FFFFFF"} /></View>
-      <Pressable onPress={() => setConsent(!consent)} style={styles.consentRow}><Ionicons name={consent ? "checkbox" : "square-outline"} size={22} color={consent ? C.primary : C.subtle} /><Text style={styles.consentText}>I understand that identity, profile-photo and service checks are required before receiving real customer requests.</Text></Pressable>
+      <View style={styles.helperApplicationAvailabilityCard}><View style={{ flex: 1 }}><Text style={styles.helperApplicationValueTitle}>Available for work</Text><Text style={styles.helperApplicationValueDetail}>This is your stated preference, not an approval status.</Text></View><Switch value={available} onValueChange={setAvailable} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={available ? C.primary : "#FFFFFF"} /></View>
+      <Pressable onPress={() => setConsent(!consent)} style={styles.helperApplicationConsentRow}><Ionicons name={consent ? "checkbox" : "square-outline"} size={22} color={consent ? C.primary : C.subtle} /><Text style={styles.helperApplicationConsentText}>I understand that identity, profile-photo and service checks are required before receiving real customer requests.</Text></Pressable>
       <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Your selected photo and ID image references are kept as they were. Editing this form does not upload documents or notify a real reviewer.</Text></View>
       <AppButton label="Save application changes" icon="checkmark" onPress={() => {
         if (!fullName.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || phone.trim().length < 7) { Alert.alert("Check your contact details", "Add your name, a valid email address and a phone number."); return; }
@@ -1233,6 +1233,11 @@ const styles = StyleSheet.create({
   preferenceRow: { minHeight: 82, flexDirection: "row", alignItems: "center", gap: 16, borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 12 },
   preferenceTitle: { color: C.ink, fontSize: 13, fontWeight: "800" },
   preferenceDetail: { color: C.secondary, fontSize: 10, lineHeight: 15, marginTop: 4 },
+  helperApplicationAvailabilityCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 15, padding: 14, marginTop: 10, marginBottom: 12 },
+  helperApplicationValueTitle: { color: C.ink, fontSize: 12, fontWeight: "800" },
+  helperApplicationValueDetail: { color: C.secondary, fontSize: 10, lineHeight: 15, marginTop: 3 },
+  helperApplicationConsentRow: { flexDirection: "row", alignItems: "flex-start", gap: 9, paddingVertical: 13, marginBottom: 9 },
+  helperApplicationConsentText: { color: C.secondary, fontSize: 11, lineHeight: 17, flex: 1 },
   helperAreaGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 2, marginBottom: 10 },
   helperAreaChip: { flexDirection: "row", alignItems: "center", gap: 5, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, paddingHorizontal: 11, paddingVertical: 9 },
   helperAreaChipActive: { borderColor: C.primary, backgroundColor: C.primarySoft },
