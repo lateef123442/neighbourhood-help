@@ -197,11 +197,51 @@ Deno.serve(async (request: Request) => {
     }
     const init = await initResponse.json().catch(() => null) as { status?: boolean; message?: string; data?: { authorization_url?: string; reference?: string } } | null;
     if (!initResponse.ok || !init?.status || !init.data?.authorization_url || init.data.reference !== intent.provider_reference) {
-      // Paystack returned a definitive rejection, so no authorization session was
-      // given to the customer. Mark the attempt failed and allow one clean retry.
+      const providerMessage = String(init?.message ?? "").toLowerCase();
+      const providerBody = JSON.stringify(init ?? {}).toLowerCase();
+      const duplicateReference =
+        (providerMessage.includes("duplicate") && (providerMessage.includes("reference") || providerMessage.includes("charge"))) ||
+        (providerBody.includes("duplicate") && (providerBody.includes("reference") || providerBody.includes("charge")));
+
+      // A duplicate-reference response can mean Paystack already accepted the
+      // original initialization. Never mark that intent failed or create a new
+      // reference until the existing reference has been checked with Paystack.
+      if (duplicateReference || initResponse.status >= 500) {
+        try {
+          const existing = await verifyProviderTransaction(intent.provider_reference);
+          if (existing.status === "success") {
+            const settled = await settleVerifiedPayment(intent, existing, JSON.stringify(existing));
+            return json({ data: { ...settled, intent_id: intent.intent_id, request_id: intent.request_id,
+              amount_minor: intent.amount_minor, currency: intent.currency, reference: intent.provider_reference } });
+          }
+          if (existing.status === "failed" || existing.status === "abandoned") {
+            const finalStatus = existing.status === "failed" ? "failed" : "cancelled";
+            await admin.from("payment_intents").update({ status: finalStatus, checkout_initializing_at: null, updated_at: new Date().toISOString() })
+              .eq("id", intent.intent_id).eq("status", "created");
+            return json({ data: { status: existing.status, intent_id: intent.intent_id, request_id: intent.request_id,
+              amount_minor: intent.amount_minor, currency: intent.currency, reference: intent.provider_reference } });
+          }
+          // pending/ongoing/processing/queued or any unknown non-terminal state
+          // stays on the same intent and reference. Customer must not pay again.
+          return json({ data: { status: "payment_pending", intent_id: intent.intent_id, request_id: intent.request_id,
+            amount_minor: intent.amount_minor, currency: intent.currency, reference: intent.provider_reference,
+            message: "Paystack has a record for this reference. We are checking its final status; do not pay again." } }, 202);
+        } catch (verifyError) {
+          // Even a failed verify call is not proof the provider did not create a
+          // transaction. Keep the lease and require a later status check.
+          console.error("Ambiguous Paystack initialization needs reconciliation", {
+            intentId: intent.intent_id,
+            duplicateReference,
+            verifyCode: verifyError instanceof Error ? verifyError.message : "unknown",
+          });
+          return json({ error: { code: "PAYMENT_STATUS_UNCERTAIN", message: "Paystack may already have this checkout. We are checking the same reference before doing anything else. Do not pay again; refresh the payment status shortly." } }, 503);
+        }
+      }
+
+      // Only a clear, non-duplicate provider rejection reaches this branch.
       await admin.from("payment_intents").update({ status: "failed", checkout_initializing_at: null, updated_at: new Date().toISOString() })
         .eq("id", intent.intent_id).eq("status", "created");
-      return json({ error: { code: "PAYSTACK_INITIALIZATION_FAILED", message: "Paystack could not start this checkout. No successful payment was confirmed. Please refresh the amount and try again." } }, 502);
+      return json({ error: { code: "PAYSTACK_INITIALIZATION_FAILED", message: "Paystack rejected this checkout. No successful payment was confirmed. Refresh the price and try again." } }, 502);
     }
     const { data: saved, error: updateError } = await admin.from("payment_intents")
       .update({ status: "requires_action", checkout_url: init.data.authorization_url, checkout_initializing_at: null, updated_at: new Date().toISOString() })
