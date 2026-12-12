@@ -232,7 +232,7 @@ function NativeApp() {
     const service = serviceFor(input.serviceId);
     const now = new Date();
     const request: ServiceRequest = {
-      id: "NH-" + String(now.getTime()).slice(-5),
+      id: "NH-" + now.getTime().toString(36) + "-" + Math.random().toString(36).slice(2, 6),
       serviceId: service.id,
       taskTitle: input.description.trim() ? input.description.trim().slice(0, 54) : service.name,
       description: input.description.trim() || service.description,
@@ -261,7 +261,7 @@ function NativeApp() {
       return;
     }
     const routine: Routine = {
-      id: "RT-" + String(Date.now()).slice(-6), serviceId: input.serviceId,
+      id: "RT-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6), serviceId: input.serviceId,
       title: input.title.trim(), address: input.address.trim(), frequency: input.frequency,
       nextDate: input.nextDate, scheduledAt: input.scheduledAt, active: true,
     };
@@ -344,7 +344,7 @@ function NativeApp() {
   const saveReview = (rating: number, comment: string) => {
     if (!reviewingRequest?.helperId || reviewingRequest.status !== "completed") return;
     const review: ServiceReview = {
-      id: "RV-" + String(Date.now()).slice(-7), requestId: reviewingRequest.id,
+      id: "RV-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6), requestId: reviewingRequest.id,
       helperId: reviewingRequest.helperId, rating, comment: comment.trim(), submittedAt: new Date().toISOString(),
     };
     setState((previous) => ({ ...previous, reviews: [...previous.reviews.filter((item) => item.requestId !== reviewingRequest.id), review] }));
@@ -365,7 +365,7 @@ function NativeApp() {
       Alert.alert("Report updated", "Your report has been updated on this device. It has not been sent to a live support team.");
     } else {
       const supportCase: SupportCase = {
-        id: "CASE-" + String(Date.now()).slice(-7), requestId: reportingRequest.id,
+        id: "CASE-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6), requestId: reportingRequest.id,
         category, description: description.trim(), status: "open", createdAt: new Date().toISOString(),
       };
       setState((previous) => ({ ...previous, supportCases: [supportCase, ...previous.supportCases] }));
@@ -1104,7 +1104,9 @@ function HelperRequestCard({ request, onPress }: { request: ServiceRequest; onPr
 }
 function SupportComposer({ onSend }: { onSend: (text: string) => void }) {
   const [message, setMessage] = useState("");
-  return <View style={styles.composerRow}><TextInput accessibilityLabel="Write a support message" value={message} onChangeText={setMessage} placeholder="Write a message..." placeholderTextColor={C.subtle} style={styles.composerInput} multiline /><Pressable accessibilityRole="button" disabled={!message.trim()} onPress={() => { onSend(message.trim()); setMessage(""); }} style={[styles.sendButton, !message.trim() && styles.buttonDisabled]}><Ionicons name="arrow-up" size={19} color="#FFFFFF" /></Pressable></View>;
+  const [sending, setSending] = useState(false);
+  const sendLock = useRef(false);
+  return <View style={styles.composerRow}><TextInput accessibilityLabel="Write a support message" value={message} onChangeText={setMessage} placeholder="Write a message..." placeholderTextColor={C.subtle} style={styles.composerInput} multiline /><Pressable accessibilityRole="button" accessibilityLabel="Send support message" accessibilityState={{ disabled: !message.trim() || sending }} disabled={!message.trim() || sending} onPress={() => { if (sendLock.current) return; sendLock.current = true; setSending(true); onSend(message.trim()); setMessage(""); setSending(false); sendLock.current = false; }} style={[styles.sendButton, (!message.trim() || sending) && styles.buttonDisabled]}><Ionicons name="arrow-up" size={19} color="#FFFFFF" /></Pressable></View>;
 }
 
 function ComposeScreen(props: { initialServiceId: string | null; addresses: string[]; area: string; onBack: () => void; onCreate: (input: { serviceId: string; description: string; address: string; preferredWindow: string; scheduledAt?: string; location?: GeoPoint }) => void }) {
@@ -1116,10 +1118,17 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const submitLock = useRef(false);
   const [location, setLocation] = useState<GeoPoint | undefined>();
   const [locating, setLocating] = useState(false);
   const preferredWindow = scheduleMode === "asap" ? "As soon as available" : scheduledDate.toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
-  const submitRequest = () => props.onCreate({ serviceId, description, address, preferredWindow, scheduledAt: scheduleMode === "scheduled" ? scheduledDate.toISOString() : undefined, location });
+  const submitRequest = () => {
+    if (submitLock.current) return;
+    submitLock.current = true;
+    setSubmitting(true);
+    props.onCreate({ serviceId, description, address, preferredWindow, scheduledAt: scheduleMode === "scheduled" ? scheduledDate.toISOString() : undefined, location });
+  };
 
   const useLocation = async () => {
     setLocating(true);
@@ -1153,7 +1162,7 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
       <View style={styles.detailCard}><Text style={styles.sectionTitle}>Location and time</Text><DetailRow label="Service address" value={address} /><DetailRow label="Neighbourhood" value={props.area + ", Lagos"} /><DetailRow label="Preferred time" value={preferredWindow} /></View>
       <View style={styles.noticeBox}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>You are not choosing a provider or bidding on a price. The platform matches this request to an eligible helper.</Text></View>
       <AppButton label="Edit request details" variant="secondary" icon="create-outline" onPress={() => setReviewing(false)} />
-      <AppButton label="Confirm and send request" icon="send-outline" onPress={submitRequest} />
+      <AppButton label={submitting ? "Sending request…" : "Confirm and send request"} icon="send-outline" disabled={submitting} loading={submitting} onPress={submitRequest} />
       <Text style={styles.formFootnote}>Local preview only. No helper will receive this request on another device.</Text>
     </ScrollView>
   </View>;
@@ -1176,7 +1185,7 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
         <Text style={styles.inputLabel}>Tell us a little more</Text>
         <TextInput accessibilityLabel="Describe the service you need" value={description} onChangeText={setDescription} placeholder="Describe what you need done..." placeholderTextColor={C.subtle} multiline style={[styles.textInput, styles.multilineInput]} textAlignVertical="top" />
         <View style={styles.inputHeading}><Text style={styles.inputLabel}>Where should the helper go?</Text><Text style={styles.smallMuted}>{props.area}, Lagos</Text></View>
-        <Pressable accessibilityRole="button" onPress={useLocation} style={styles.locationAction}><Ionicons name="locate-outline" size={18} color={C.primary} /><Text style={styles.locationActionText}>{locating ? "Finding your location..." : "Use my current location"}</Text><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityState={{ disabled: locating }} disabled={locating} onPress={useLocation} style={styles.locationAction}><Ionicons name="locate-outline" size={18} color={C.primary} /><Text style={styles.locationActionText}>{locating ? "Finding your location..." : "Use my current location"}</Text><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
         <TextInput accessibilityLabel="Service address" value={address} onChangeText={(value) => { setAddress(value); setLocation(undefined); }} placeholder="Enter street address and area" placeholderTextColor={C.subtle} style={styles.textInput} />
         {props.addresses.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedAddressChips}>{props.addresses.map((saved) => <Pressable accessibilityRole="button" key={saved} onPress={() => { setAddress(saved); setLocation(undefined); }} style={styles.savedAddressChip}><Ionicons name="bookmark-outline" size={13} color={C.primary} /><Text numberOfLines={1} style={styles.savedAddressText}>{saved}</Text></Pressable>)}</ScrollView> : null}
         <Text style={styles.inputLabel}>When do you need it?</Text>
@@ -1212,6 +1221,8 @@ function RoutineComposeScreen(props: {
   const [firstRun, setFirstRun] = useState(() => { const current = props.routine?.scheduledAt ? new Date(props.routine.scheduledAt) : new Date(); if (!props.routine?.scheduledAt || Number.isNaN(current.getTime())) current.setDate(current.getDate() + 1); if (!props.routine?.scheduledAt) current.setHours(9, 0, 0, 0); return current; });
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
   const nextDate = firstRun.toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
 
   return (
@@ -1245,10 +1256,13 @@ function RoutineComposeScreen(props: {
           {showTimePicker ? <DateTimePicker value={firstRun} mode="time" display="default" onChange={(event, value) => { setShowTimePicker(false); if (event.type !== "dismissed" && value) { const next = new Date(firstRun); next.setHours(value.getHours(), value.getMinutes(), 0, 0); setFirstRun(next); } }} /> : null}
         </View>
         <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>A routine is a schedule, not a standing booking. We'll still confirm each visit through the usual request and helper-matching process.</Text></View>
-        <AppButton label={props.routine ? "Save changes" : "Save routine"} icon="checkmark" onPress={() => {
+        <AppButton label={saving ? "Saving…" : props.routine ? "Save changes" : "Save routine"} icon="checkmark" disabled={saving} loading={saving} onPress={() => {
+          if (saveLock.current) return;
           if (!title.trim()) { Alert.alert("Add a routine name", "Give this schedule a short name so you can recognise it later."); return; }
           if (!address.trim()) { Alert.alert("Add an address", "Enter or choose where the service should happen."); return; }
           if (firstRun.getTime() <= Date.now()) { Alert.alert("Choose a future visit", "The first visit must be scheduled in the future."); return; }
+          saveLock.current = true;
+          setSaving(true);
           props.onSave({ serviceId, title, address, frequency, nextDate, scheduledAt: firstRun.toISOString() });
         }} />
         <Text style={styles.formFootnote}>Saved on this device in the current frontend preview.</Text>
