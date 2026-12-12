@@ -15,7 +15,7 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getMyHelperApplication, submitHelperApplication } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 
@@ -23,6 +23,15 @@ type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "you";
 type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre";
 const STORAGE_KEY = "neighbourhood-help-native-demo-v1";
 const CURRENT_HELPER_ID = "helper-kemi";
+
+
+function mapRemoteHelperApplication(remote: { full_name: string; phone_e164: string; services: string[]; areas: string[]; availability_preference: boolean; submitted_at?: string | null; status: string }, email: string): HelperApplicationDraft {
+  return {
+    fullName: remote.full_name, email, phone: remote.phone_e164, services: remote.services ?? [],
+    areas: remote.areas ?? [], available: remote.availability_preference, verificationConsent: true,
+    status: "pending", submittedAt: remote.submitted_at ?? new Date().toISOString(), remoteStatus: remote.status,
+  };
+}
 
 function haptic() { Haptics.selectionAsync().catch(() => undefined); }
 function formatTime(value?: string) {
@@ -156,6 +165,12 @@ function NativeApp() {
             restoredState = { ...restoredState, requests: remoteRequests.map(mapRemoteCustomerRequest) };
           } catch (error) {
             console.warn("Could not refresh saved customer requests", error);
+          }
+          try {
+            const remoteApplication = await getMyHelperApplication();
+            if (remoteApplication) restoredState = { ...restoredState, helperApplication: mapRemoteHelperApplication(remoteApplication, authProfile.email) };
+          } catch (error) {
+            console.warn("Could not refresh helper application", error);
           }
         }
       } catch {
@@ -299,6 +314,20 @@ function NativeApp() {
   const openApplicationStatus = () => {
     setReturnTab("you");
     setView("application-status");
+  };
+  const saveHelperApplication = async (application: HelperApplicationDraft) => {
+    const profile = await getCurrentAuthProfile();
+    if (!profile) throw new Error("Sign in or create a customer account and verify your email before applying. Your application has not been saved.");
+    if (profile.email.trim().toLowerCase() !== application.email.trim().toLowerCase()) {
+      throw new Error("The application email must match the signed-in account email.");
+    }
+    const saved = await submitHelperApplication({
+      fullName: application.fullName, phone: application.phone, services: application.services,
+      areas: application.areas, available: application.available, verificationConsent: true,
+      consentVersion: "helper-verification-v1",
+    });
+    const next = mapRemoteHelperApplication(saved, profile.email);
+    setState((previous) => ({ ...previous, helperApplication: next }));
   };
   const signOut = () => Alert.alert("Sign out?", "You'll return to the welcome screen. Your local preview data will stay saved on this device.", [
     { text: "Cancel", style: "cancel" },
@@ -707,7 +736,7 @@ function NativeApp() {
         <IconButton icon="create-outline" label="Edit customer profile" onPress={() => { setReturnTab("you"); setView("profile-edit"); }} />
       </View>
       <MenuRow icon="location-outline" title="Saved addresses" detail={state.savedAddresses.length + " saved locations"} onPress={() => { setReturnTab("you"); setView("addresses"); }} />
-      {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Helper application" detail="Application under review" onPress={openApplicationStatus} /> : null}
+      {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Helper application" detail={state.helperApplication.remoteStatus === "more_information_required" ? "More information is required" : state.helperApplication.remoteStatus === "approved" ? "Application approved" : state.helperApplication.remoteStatus === "rejected" ? "Application not approved" : "Application submitted for review"} onPress={openApplicationStatus} /> : <MenuRow icon="briefcase-outline" title="Become a helper" detail="Apply to provide services in your neighbourhood" onPress={() => { setReturnTab("you"); setView("helper-application-edit"); }} />}
       <MenuRow icon="notifications-outline" title="Notifications" detail="Request updates and reminders" onPress={() => { setReturnTab("you"); setView("notifications"); }} />
       <MenuRow icon="options-outline" title="Notification preferences" detail="Choose which alerts you want" onPress={() => { setReturnTab("you"); setView("notification-settings"); }} />
       <MenuRow icon="help-circle-outline" title="Help Centre" detail="Answers to common questions" onPress={() => { setReturnTab("you"); setView("help-centre"); }} />
@@ -814,7 +843,7 @@ function NativeApp() {
   else if (view === "profile-edit") body = <ProfileEditScreen name={state.customerName} email={state.email} phone={state.phone} onBack={goBack} onSave={(name, email, phone) => { setState((previous) => ({ ...previous, customerName: name, email, phone })); setView("you"); }} />;
   else if (view === "helper-profile-edit") body = <HelperProfileEditScreen helper={currentHelper} onBack={goBack} onSave={(profile) => { setState((previous) => ({ ...previous, helperProfile: { ...currentHelper, ...profile } })); setView("you"); Alert.alert("Work profile updated", "Your local helper preview profile has been saved."); }} />;
   else if (view === "application-status" && state.helperApplication) body = <HelperApplicationStatusScreen application={state.helperApplication} onBack={goBack} onEdit={() => setView("helper-application-edit")} onPreviewHelper={previewApprovedHelperDemo} />;
-  else if (view === "helper-application-edit" && state.helperApplication) body = <HelperApplicationEditScreen application={state.helperApplication} onBack={() => setView("application-status")} onSave={(application) => { setState((previous) => ({ ...previous, helperApplication: application })); setView("application-status"); Alert.alert("Application updated", "Your changes are saved in this device preview. No reviewer has received them."); }} />;
+  else if (view === "helper-application-edit") body = <HelperApplicationEditScreen application={state.helperApplication ?? { fullName: state.customerName, email: state.email, phone: state.phone, services: [], areas: [], available: true, verificationConsent: false, status: "pending", submittedAt: new Date().toISOString() }} onBack={goBack} onSave={(application) => { void (async () => { try { await saveHelperApplication(application); setView("application-status"); Alert.alert("Application submitted", "Your application has been saved to Supabase. It is awaiting a real verification review. Identity documents have not been uploaded."); } catch (error) { Alert.alert("Application not submitted", error instanceof Error ? error.message : "Please check your connection and try again."); } })(); }} />;
   else if (view === "review-compose" && reviewingRequest) body = <CustomerReviewScreen request={reviewingRequest} helper={HELPERS.find((item) => item.id === reviewingRequest.helperId)} existingReview={state.reviews.find((item) => item.requestId === reviewingRequest.id)} onBack={() => setView("request-detail")} onSave={saveReview} />;
   else if (view === "issue-report" && reportingRequest) body = <IssueReportScreen request={reportingRequest} existingCase={state.supportCases.find((item) => item.requestId === reportingRequest.id)} onBack={() => setView("request-detail")} onSave={saveIssueReport} />;
   else if (view === "helper-schedule") body = <HelperScheduleScreen schedule={state.helperAvailabilitySchedule} onBack={goBack} onSave={(schedule) => { setState((previous) => ({ ...previous, helperAvailabilitySchedule: schedule })); setView("you"); Alert.alert("Working hours saved", "Your preferred hours are saved in this device preview. They are not shared with a live matching service."); }} />;
@@ -848,7 +877,7 @@ function NativeApp() {
       onExploreDemo={exploreCustomerDemo}
       onOperationsPreview={openOperationsPreview}
       onHelperDemo={previewApprovedHelperDemo}
-      onHelperApplication={(application: HelperApplicationDraft) => setState((previous) => ({ ...previous, helperApplication: application }))}
+      onHelperApplication={saveHelperApplication}
     /></View>;
   }
 
@@ -1063,8 +1092,8 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
     <BackHeader title="Edit helper application" onBack={onBack} />
     <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
-      <Text style={styles.formTitle}>Update your application.</Text>
-      <Text style={styles.formSubtitle}>Correct your details or update the work you can provide. Your application remains pending in this local preview.</Text>
+      <Text style={styles.formTitle}>Your helper application.</Text>
+      <Text style={styles.formSubtitle}>Choose the services you can provide and the neighbourhoods you can cover. Your application is submitted to the secure review queue after server validation.</Text>
       <Text style={styles.inputLabel}>Full name</Text>
       <TextInput accessibilityLabel="Full name" value={fullName} onChangeText={setFullName} autoCapitalize="words" style={styles.textInput} placeholder="Your full name" placeholderTextColor={C.subtle} />
       <Text style={styles.inputLabel}>Email address</Text>
@@ -1089,14 +1118,14 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
       })}</View>
       <View style={styles.helperApplicationAvailabilityCard}><View style={{ flex: 1 }}><Text style={styles.helperApplicationValueTitle}>Available for work</Text><Text style={styles.helperApplicationValueDetail}>This is your stated preference, not an approval status.</Text></View><Switch accessibilityLabel="Available for work" value={available} onValueChange={setAvailable} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={available ? C.primary : "#FFFFFF"} /></View>
       <Pressable accessibilityRole="button" onPress={() => setConsent(!consent)} style={styles.helperApplicationConsentRow}><Ionicons name={consent ? "checkbox" : "square-outline"} size={22} color={consent ? C.primary : C.subtle} /><Text style={styles.helperApplicationConsentText}>I understand that identity, profile-photo and service checks are required before receiving real customer requests.</Text></Pressable>
-      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Your selected photo and ID image references are kept as they were. Editing this form does not upload documents or notify a real reviewer.</Text></View>
-      <AppButton label="Save application changes" icon="checkmark" onPress={() => {
+      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>This form saves your application details to Supabase. Private identity-document uploads are not enabled yet, so no photo or ID image will be uploaded or reviewed here.</Text></View>
+      <AppButton label="Submit helper application" icon="checkmark" onPress={() => {
         if (!fullName.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || phone.trim().length < 7) { Alert.alert("Check your contact details", "Add your name, a valid email address and a phone number."); return; }
         if (!services.length || !areas.length) { Alert.alert("Choose your coverage", "Select at least one service and one neighbourhood."); return; }
         if (!consent) { Alert.alert("Verification consent needed", "Confirm that you understand the required checks."); return; }
         onSave({ ...application, fullName: fullName.trim(), email: email.trim().toLowerCase(), phone: phone.trim(), services, areas, available, verificationConsent: true, status: "pending", submittedAt: new Date().toISOString() });
       }} />
-      <Text style={styles.formFootnote}>Saved on this device only. The status remains pending until a real verification workflow exists.</Text>
+      <Text style={styles.formFootnote}>Your application is saved after the server confirms submission. Identity checks and helper approval are separate review steps.</Text>
     </ScrollView>
   </KeyboardAvoidingView>;
 }
