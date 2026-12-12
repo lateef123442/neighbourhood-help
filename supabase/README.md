@@ -21,11 +21,16 @@ The corresponding SQL is versioned in `supabase/migrations/` and the original ba
 
 ## Mobile integration
 
-The Expo app uses Supabase Auth for customer sign-up/sign-in and refreshable AsyncStorage sessions. Live service and area selectors refresh from the Supabase catalogue. Authenticated customer request submissions call the requests Edge Function; Explore Demo requests remain on-device and are explicitly labelled as demo-only.
+The Expo app uses Supabase Auth for customer sign-up/sign-in and refreshable AsyncStorage sessions. Live service and area selectors refresh from the Supabase catalogue. Authenticated customer request submissions call the requests Edge Function. On sign-in, the app loads the customer’s server-owned requests; customer cancellation is server-authoritative and only allowed while a request is still matching. Explore Demo requests remain on-device and are explicitly labelled as demo-only.
 
 ## Not production-complete yet
 
 - Supabase default email delivery is not suitable for public launch; configure custom SMTP and test email confirmation on-device.
-- Existing customer request listing/detail/cancellation is still being moved to authenticated server APIs; do not treat demo helper actions, assignment, completion, tracking, or cancellation as server-authoritative yet.
+- Request listing and pre-assignment cancellation now use authenticated server APIs. Request detail retrieval, helper assignment/acceptance, job progression, completion confirmation, tracking and other helper actions are still not server-authoritative.
 - Helper application review, private document storage/scanning, realtime, push delivery, routines, reviews, support messaging, payments/payouts, deletion/export, matching workers, and operations/admin tools still require implementation and security tests.
 - No real authenticated customer account has yet been created end-to-end to test the email link and request creation against a production mailbox.
+
+
+## Request API verification
+
+The deployed neighbourhood-help-requests function is version 3. Its startup compile issue (duplicate request-body variable) was found in Supabase runtime logs, fixed, and redeployed. Anonymous GET and POST checks both return HTTP 401; a real verified customer session is still required to test successful create/list/cancel end-to-end.
