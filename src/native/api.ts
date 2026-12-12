@@ -190,3 +190,42 @@ export async function getCustomerRequests(): Promise<RemoteCustomerRequest[]> {
 export async function cancelCustomerRequest(requestId: string): Promise<void> {
   await authenticatedRequestFetch("POST", { action: "cancel", requestId });
 }
+
+
+export interface RemoteHelperApplication {
+  id: string; status: string; full_name: string; phone_e164: string;
+  availability_preference: boolean; consent_version?: string; submitted_at?: string | null;
+  reviewed_at?: string | null; decision_reason_code?: string | null;
+  services: string[]; areas: string[]; evidence_count?: number; evidence_upload_enabled?: boolean;
+}
+
+async function authenticatedHelperApplicationFetch(method: "GET" | "POST", body?: unknown): Promise<unknown> {
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Sign in with a verified customer account to access helper applications.");
+  const response = await fetch(SUPABASE_URL + "/functions/v1/neighbourhood-help-helper-applications", {
+    method,
+    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: "Bearer " + token, Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  let payload: { data?: unknown; error?: { code?: string; message?: string } };
+  try { payload = await response.json() as typeof payload; }
+  catch { throw new Error("The helper application service returned an unreadable response."); }
+  if (!response.ok || payload.error) throw new Error(payload.error?.message ?? "The helper application service is unavailable.");
+  return payload.data;
+}
+
+export async function getMyHelperApplication(): Promise<RemoteHelperApplication | null> {
+  const data = await authenticatedHelperApplicationFetch("GET");
+  return data && typeof data === "object" ? data as RemoteHelperApplication : null;
+}
+
+export async function submitHelperApplication(input: {
+  fullName: string; phone: string; services: string[]; areas: string[];
+  available: boolean; verificationConsent: true; consentVersion: string;
+}): Promise<RemoteHelperApplication> {
+  const data = await authenticatedHelperApplicationFetch("POST", input);
+  if (!data || typeof data !== "object" || !("id" in data)) throw new Error("The server did not confirm your helper application.");
+  return data as RemoteHelperApplication;
+}

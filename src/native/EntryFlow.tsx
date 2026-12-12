@@ -24,7 +24,7 @@ interface Props {
   onExploreDemo: () => void;
   onOperationsPreview: () => void;
   onHelperDemo: () => void;
-  onHelperApplication: (application: HelperApplicationDraft) => void;
+  onHelperApplication: (application: HelperApplicationDraft) => Promise<void>;
 }
 type Route = "welcome" | "login" | "signup" | "forgot" | "forgot-sent" | "verification-pending" | "onboarding" | "helper-application" | "helper-review";
 
@@ -200,7 +200,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
       Alert.alert("Couldn't open images", "Check your device permissions and try again.");
     }
   };
-  const submitHelperApplication = () => {
+  const submitHelperApplication = async () => {
     if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || phone.trim().length < 7) {
       Alert.alert("Complete your details", "Add your name, valid email and phone number first."); return;
     }
@@ -216,8 +216,12 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
       verificationConsent: true, profilePhotoUri, identityDocumentFrontUri, identityDocumentBackUri,
       status: "pending", submittedAt: new Date().toISOString()
     };
-    onHelperApplication(application);
-    setRoute("helper-review");
+    try {
+      await onHelperApplication(application);
+      setRoute("helper-review");
+    } catch (error) {
+      Alert.alert("Application not submitted", error instanceof Error ? error.message : "Sign in with a verified customer account, then submit your application again.");
+    }
   };
 
   if (route === "welcome") return <Animated.ScrollView style={[s.screen, routeMotionStyle]} contentContainerStyle={s.welcomeContent} showsVerticalScrollIndicator={false}>
@@ -323,13 +327,18 @@ export function HelperApplicationStatusScreen({ application, onBack, onEdit, onP
   onEdit: () => void;
   onPreviewHelper: () => void;
 }) {
+  const remoteStatus = application.remoteStatus;
+  const statusTitle = remoteStatus === "approved" ? "Application approved" : remoteStatus === "rejected" ? "Application not approved" : remoteStatus === "more_information_required" ? "More information needed" : remoteStatus === "under_review" ? "Under review" : "Submitted for review";
+  const statusDescription = remoteStatus
+    ? "Your application is saved to your account. A real reviewer must complete identity and profile checks before you can receive customer requests."
+    : "This is a local preview only. No application has been submitted to a reviewer.";
   return <ScrollView style={s.screen} contentContainerStyle={s.statusScroll} showsVerticalScrollIndicator={false}>
     <View style={{ paddingTop: 4, alignSelf: "stretch" }}><BackBar onBack={onBack} /></View>
     <View style={s.statusContent}>
       <View style={s.successIcon}><Ionicons name="time-outline" size={31} color={C.primary} /></View>
       <Text style={s.reviewEyebrow}>HELPER APPLICATION</Text>
-      <Text style={[s.formTitle, { textAlign: "center", marginTop: 8 }]}>Under review</Text>
-      <Text style={[s.formDescription, { textAlign: "center" }]}>Your application is saved on this device. Approval checks have not been performed in this preview.</Text>
+      <Text style={[s.formTitle, { textAlign: "center", marginTop: 8 }]}>{statusTitle}</Text>
+      <Text style={[s.formDescription, { textAlign: "center" }]}>{statusDescription}</Text>
       <View style={s.summaryCard}>
         <Text style={s.summaryLabel}>APPLICATION DETAILS</Text>
         <Text style={s.summaryValue}>{application.fullName}</Text>
@@ -337,10 +346,12 @@ export function HelperApplicationStatusScreen({ application, onBack, onEdit, onP
         <Text style={s.summaryDetail}>{application.phone}</Text>
         <View style={s.summaryDivider} />
         <Text style={s.summaryLabel}>APPLICATION EVIDENCE</Text>
-        <EvidenceRow title="Profile photo" uri={application.profilePhotoUri} />
-        <EvidenceRow title="ID document · Front" uri={application.identityDocumentFrontUri} />
-        <EvidenceRow title="ID document · Back" uri={application.identityDocumentBackUri} />
-        <Text style={s.mediaStatusNote}>These are local image references only. No identity check or upload has taken place.</Text>
+        {application.profilePhotoUri || application.identityDocumentFrontUri || application.identityDocumentBackUri ? <>
+          <EvidenceRow title="Profile photo" uri={application.profilePhotoUri} />
+          <EvidenceRow title="ID document · Front" uri={application.identityDocumentFrontUri} />
+          <EvidenceRow title="ID document · Back" uri={application.identityDocumentBackUri} />
+          <Text style={s.mediaStatusNote}>These are local image references only. They have not been uploaded or reviewed.</Text>
+        </> : <Text style={s.mediaStatusNote}>Private identity-document uploads are not enabled yet. Do not send identity documents through chat or email.</Text>}
         <View style={s.summaryDivider} />
         <Text style={s.summaryLabel}>SERVICES</Text>
         <Text style={s.summaryDetail}>{application.services.map((id) => SERVICES.find((item) => item.id === id)?.shortName ?? id).join(" · ")}</Text>
@@ -351,7 +362,7 @@ export function HelperApplicationStatusScreen({ application, onBack, onEdit, onP
         <Text style={s.summaryLabel}>SUBMITTED</Text>
         <Text style={s.summaryDetail}>{new Date(application.submittedAt).toLocaleString()}</Text>
       </View>
-      <View style={s.reviewStatus}><View style={s.pendingDot} /><View style={{ flex: 1 }}><Text style={s.valueTitle}>Waiting for verification</Text><Text style={s.valueDetail}>Real helpers must be approved and photo-checked before they receive customer requests.</Text></View></View>
+      <View style={s.reviewStatus}><View style={s.pendingDot} /><View style={{ flex: 1 }}><Text style={s.valueTitle}>{remoteStatus === "approved" ? "Approved by review" : remoteStatus === "rejected" ? "Review decision recorded" : remoteStatus === "more_information_required" ? "Action required" : "Verification still required"}</Text><Text style={s.valueDetail}>Only approved and photo-checked helpers can receive real customer requests. Application submission does not automatically grant helper access.</Text></View></View>
       <PrimaryButton label="Edit application details" secondary icon="create-outline" onPress={onEdit} />
       <PrimaryButton label="Preview the approved helper demo" secondary icon="briefcase-outline" onPress={onPreviewHelper} />
     </View>

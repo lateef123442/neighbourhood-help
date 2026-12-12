@@ -33,6 +33,7 @@ export interface HelperApplicationDraft {
   identityDocumentBackUri?: string;
   status: "pending";
   submittedAt: string;
+  remoteStatus?: string;
 }
 export interface AppState {
   entryCompleted: boolean;
