@@ -72,7 +72,7 @@ The repository currently contains an Expo React Native phone-first preview:
 
 ### Stage A — native frontend foundation
 
-Status: implemented as a local preview, including request cancellation/history, routine create/edit/pause/resume/delete, helper work-profile editing, local notification preference controls, and a Trust and Safety screen. Continue refining accessibility, empty/error/loading states, small-screen behavior, input validation, navigation recovery and real-device testing.
+Status: implemented as a local preview, including request cancellation/history, routine create/edit/pause/resume/delete, local five-star service reviews, helper work-profile editing, local notification preference controls, and a Trust and Safety screen. Continue refining accessibility, empty/error/loading states, small-screen behavior, input validation, navigation recovery and real-device testing.
 
 ### Stage B — helper application and trust UI
 
@@ -122,5 +122,7 @@ Complete privacy policy and terms, data inventory and retention schedules, conse
 - Automated checks cover Android and iOS; release builds are tested on physical devices before store submission.
 
 ## Explicitly not production-ready in the current repository
+
+Customer reviews can be created or edited against a completed request in the local preview; public ratings, moderation and helper reputation aggregation require backend services.
 
 The current project is a single-device frontend preview. Sign-in does not authenticate with a server, password reset sends no email, helper documents are not uploaded or verified, helper approval is not performed, job matching is local demo logic, data does not sync across phones, support replies are simulated, notifications are not push notifications, payments and payouts are not connected, and location sharing is foreground-only. A successful TypeScript check or Expo bundle export is not an App Store or Play Store release build.
