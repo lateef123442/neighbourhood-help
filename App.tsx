@@ -16,10 +16,10 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
-import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence } from "./src/native/api";
+import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification } from "./src/native/api";
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "you";
 type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre";
@@ -257,6 +257,8 @@ function NativeApp() {
   const [reviewQueue, setReviewQueue] = useState<RemoteReviewQueue | null>(null);
   const [reviewQueueLoading, setReviewQueueLoading] = useState(false);
   const [reviewQueueError, setReviewQueueError] = useState("");
+  const [remoteNotifications, setRemoteNotifications] = useState<RemoteNotification[]>([]);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
 
   const currentHelper = state.helperProfile ?? HELPERS.find((item) => item.id === CURRENT_HELPER_ID) ?? HELPERS[0];
   const selectedRequest = state.requests.find((item) => item.id === selectedRequestId) ?? null;
@@ -315,6 +317,31 @@ function NativeApp() {
     void hydrate();
     return () => { mounted = false; };
   }, []);
+  useEffect(() => {
+    if (!loaded) return;
+    let mounted = true;
+    let unsubscribe = () => undefined;
+    const connectNotifications = async () => {
+      setNotificationsLoading(true);
+      try {
+        const profile = await getCurrentAuthProfile();
+        if (!profile) { if (mounted) setRemoteNotifications([]); return; }
+        const items = await getMyNotifications();
+        if (!mounted) return;
+        setRemoteNotifications(items);
+        unsubscribe = subscribeToMyNotifications(profile.id, (notification) => {
+          if (!mounted) return;
+          setRemoteNotifications((previous) => [notification, ...previous.filter((item) => item.id !== notification.id)].slice(0, 100));
+        });
+      } catch (error) {
+        console.warn("Could not load live notifications", error);
+        if (mounted) setRemoteNotifications([]);
+      } finally { if (mounted) setNotificationsLoading(false); }
+    };
+    void connectNotifications();
+    return () => { mounted = false; unsubscribe(); };
+  }, [loaded]);
+
   useEffect(() => {
     if (loaded) AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state)).catch(() => undefined);
   }, [state, loaded]);
@@ -667,6 +694,35 @@ function NativeApp() {
     setReturnTab("requests");
     setView("request-detail");
   };
+  const markAllRemoteNotificationsRead = async () => {
+    try {
+      await markAllNotificationsRead();
+      setRemoteNotifications((previous) => previous.map((item) => ({ ...item, read_at: item.read_at ?? new Date().toISOString() })));
+    } catch (error) { Alert.alert("Notifications not updated", error instanceof Error ? error.message : "Please try again."); }
+  };
+  const openRemoteNotification = async (notification: RemoteNotification) => {
+    if (!notification.read_at) {
+      void markNotificationRead(notification.id).catch((error) => console.warn("Notification read status did not save", error));
+      setRemoteNotifications((previous) => previous.map((item) => item.id === notification.id ? { ...item, read_at: new Date().toISOString() } : item));
+    }
+    const reference = notification.payload_reference ?? {};
+    if (reference.aggregateType === "service_request" && reference.aggregateId) {
+      if (state.mode === "helper") { void refreshLiveHelperWork(); return; }
+      try {
+        const rows = await getCustomerRequests();
+        const remote = rows.find((item) => item.id === reference.aggregateId);
+        if (remote) {
+          const mapped = mapRemoteCustomerRequest(remote);
+          setState((previous) => ({ ...previous, requests: [mapped, ...previous.requests.filter((item) => item.id !== mapped.id)] }));
+          openDetail(mapped, "notifications");
+        } else Alert.alert("Request update", "This request is no longer available in your account.");
+      } catch (error) { Alert.alert("Request unavailable", error instanceof Error ? error.message : "Refresh your requests and try again."); }
+    } else if (reference.aggregateType === "helper_application") {
+      setReturnTab("you");
+      setView("application-status");
+    }
+  };
+
   const refreshCustomerRequestStatus = async (request: ServiceRequest) => {
     try {
       const rows = await getCustomerRequests();
@@ -1129,9 +1185,7 @@ function NativeApp() {
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
     ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={() => { void refreshCustomerRequestStatus(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onStopLocation={() => stopLocationSharing(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} onSupport={openSupport} />;
-  else if (view === "notifications") body = state.mode === "customer"
-    ? <NotificationsScreen onBack={goBack} onPreferences={() => { setReturnTab("notifications"); setView("notification-settings"); }} onOpenRequest={(request) => openDetail(request, "notifications")} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} />
-    : <HelperNotificationsScreen onBack={goBack} onOpenRequest={(request) => openDetail(request, "notifications")} offers={eligibleRequests} requests={state.requests.filter((request) => request.helperId === currentHelper.id)} helperName={currentHelper.name} />;
+  else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onPreferences={() => { setReturnTab("notifications"); setView("notification-settings"); }} onOpenRequest={(request) => openDetail(request, "notifications")} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} remoteNotifications={remoteNotifications} loadingRemote={notificationsLoading} onOpenRemote={(notification) => { void openRemoteNotification(notification); }} onMarkAllRead={() => { void markAllRemoteNotificationsRead(); }} />;
   else if (view === "addresses") body = <AddressesScreen addresses={state.savedAddresses} onBack={goBack} onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))} onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))} />;
   else if (view === "profile-edit") body = <ProfileEditScreen name={state.customerName} email={state.email} phone={state.phone} onBack={goBack} onSave={(name, email, phone) => { setState((previous) => ({ ...previous, customerName: name, email, phone })); setView("you"); }} />;
   else if (view === "helper-profile-edit") body = <HelperProfileEditScreen helper={currentHelper} onBack={goBack} onSave={(profile) => { setState((previous) => ({ ...previous, helperProfile: { ...currentHelper, ...profile } })); setView("you"); Alert.alert("Work profile updated", "Your local helper preview profile has been saved."); }} />;
@@ -1962,6 +2016,10 @@ function NotificationsScreen(props: {
   requests: ServiceRequest[];
   routines: Routine[];
   preferences: NotificationPreferences;
+  remoteNotifications: RemoteNotification[];
+  loadingRemote: boolean;
+  onOpenRemote: (notification: RemoteNotification) => void;
+  onMarkAllRead: () => void;
 }) {
   const requestItems = props.preferences.requestUpdates
     ? props.requests.filter((request) => !["completed", "cancelled"].includes(request.status)).slice(0, 5)
@@ -1969,6 +2027,7 @@ function NotificationsScreen(props: {
   const routineItems = props.preferences.routineReminders
     ? props.routines.filter((routine) => routine.active).slice(0, 4)
     : [];
+  const unreadCount = props.remoteNotifications.filter((notification) => !notification.read_at).length;
   const requestTitle = (status: RequestStatus) => {
     if (status === "matching") return "Looking for a helper";
     if (status === "assigned") return "A helper has been assigned";
@@ -1976,14 +2035,53 @@ function NotificationsScreen(props: {
     if (status === "in_progress") return "Your service is in progress";
     return "Your service is ready to confirm";
   };
+  const liveTitle = (kind: string) => {
+    const titles: Record<string, string> = {
+      "request.created": "Your service request was received",
+      "request.offers_created": "New service offers are available",
+      "request.assigned": "A helper has been assigned",
+      "request.status_updated": "Your service status changed",
+      "request.cancelled": "A service request was cancelled",
+      "request.completed": "Your service is completed",
+      "request.offer_declined": "A helper declined this request",
+      "helper_application.submitted": "Helper application submitted",
+      "helper_application.decision_recorded": "Helper application decision recorded",
+      "helper_evidence.scan_completed": "Verification document security scan completed",
+      "helper_evidence.reviewed": "Verification document reviewed",
+      "helper.availability_changed": "Helper availability updated",
+    };
+    return titles[kind] ?? kind.replaceAll(".", " ").replaceAll("_", " ");
+  };
+  const liveDetail = (notification: RemoteNotification) => {
+    const aggregateId = notification.payload_reference?.aggregateId;
+    const aggregateType = notification.payload_reference?.aggregateType;
+    if (!aggregateId) return "Account activity";
+    return `${aggregateType === "service_request" ? "Request" : aggregateType === "helper_application" ? "Application" : "Update"} · ${aggregateId.slice(0, 8)}`;
+  };
   return <View style={styles.flex}>
     <BackHeader title="Notifications" onBack={props.onBack} />
     <ScrollView contentContainerStyle={styles.subPageContent}>
-      <Text style={styles.formSubtitle}>Recent activity from your requests and recurring schedules on this device.</Text>
+      <Text style={styles.formSubtitle}>Live account updates from Supabase, alongside local reminders and preview activity.</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+        <Text style={styles.sectionTitle}>Account notifications {unreadCount ? `· ${unreadCount} unread` : ""}</Text>
+        {unreadCount ? <AppButton label="Mark all read" compact variant="secondary" onPress={props.onMarkAllRead} /> : null}
+      </View>
+      {props.remoteNotifications.map((notification) => (
+        <Pressable accessibilityRole="button" key={notification.id} onPress={() => props.onOpenRemote(notification)} style={({ pressed }) => [styles.notificationRow, pressed && styles.pressed, !notification.read_at && { backgroundColor: C.primarySoft }]}>
+          <View style={styles.notificationIcon}><Ionicons name={notification.kind.includes("offer") ? "briefcase-outline" : notification.kind.includes("application") || notification.kind.includes("evidence") ? "shield-checkmark-outline" : notification.kind.includes("completed") ? "checkmark-circle-outline" : "notifications-outline"} size={21} color={C.primary} /></View>
+          <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{liveTitle(notification.kind)}</Text><Text style={styles.rowSub}>{liveDetail(notification)}</Text><Text style={styles.smallMuted}>{new Date(notification.created_at).toLocaleString()} · {notification.read_at ? "Read" : "Unread"}</Text></View>
+          {!notification.read_at ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.primary }} /> : null}
+          <Ionicons name="chevron-forward" size={16} color={C.subtle} />
+        </Pressable>
+      ))}
+      {props.loadingRemote && !props.remoteNotifications.length ? <View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading your notifications…</Text></View> : null}
+      {!props.loadingRemote && !props.remoteNotifications.length ? <Text style={styles.smallMuted}>No live account notifications yet.</Text> : null}
+      <View style={{ height: 1, backgroundColor: C.line, marginVertical: 16 }} />
+      <Text style={styles.sectionTitle}>Request reminders and previews</Text>
       {requestItems.map((request) => (
         <Pressable accessibilityRole="button" key={request.id} onPress={() => props.onOpenRequest(request)} style={({ pressed }) => [styles.notificationRow, pressed && styles.pressed]}>
           <View style={styles.notificationIcon}><Ionicons name={request.status === "matching" ? "search-outline" : request.status === "assigned" ? "person-add-outline" : request.status === "on_the_way" ? "bicycle-outline" : request.status === "in_progress" ? "construct-outline" : "checkmark-circle-outline"} size={21} color={C.primary} /></View>
-          <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{requestTitle(request.status)}</Text><Text style={styles.rowSub}>{request.taskTitle} · {request.address}</Text><Text style={styles.smallMuted}>{request.requestedOn}</Text></View>
+          <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{requestTitle(request.status)}</Text><Text style={styles.rowSub}>{request.taskTitle} · {request.area}</Text><Text style={styles.smallMuted}>{request.requestedOn} · Preview</Text></View>
           <Ionicons name="chevron-forward" size={16} color={C.subtle} />
         </Pressable>
       ))}
@@ -1993,13 +2091,12 @@ function NotificationsScreen(props: {
           <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{routine.title}</Text><Text style={styles.rowSub}>{routine.frequency} · Next: {routine.nextDate}</Text><Text style={styles.smallMuted}>Routine reminder preview</Text></View>
         </View>
       ))}
-      {!requestItems.length && !routineItems.length ? <EmptyState icon="notifications-off-outline" title="You're all caught up" detail="There are no in-app updates to show with your current notification preferences." /> : null}
-      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>These are local activity previews, not delivered push notifications. Remote push, SMS and email alerts will be added with the notification service.</Text></View>
+      {!requestItems.length && !routineItems.length && !props.remoteNotifications.length ? <EmptyState icon="notifications-off-outline" title="You're all caught up" detail="There are no in-app updates to show with your current notification preferences." /> : null}
+      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Live in-app notifications are now stored and delivered through Realtime. Push, SMS and email delivery still require external providers.</Text></View>
       <AppButton label="Manage preferences" icon="options-outline" variant="secondary" onPress={props.onPreferences} />
     </ScrollView>
   </View>;
 }
-
 
 function HelperInboxScreen({ messages, onBack, onSend }: {
   messages: HelperSupportMessage[];

@@ -391,3 +391,42 @@ export async function reviewHelperEvidence(evidenceId: string, decision: "accept
 export async function decideHelperApplication(applicationId: string, decision: "approved" | "rejected" | "more_information_required", reasonCode: string, notesReference?: string): Promise<{ id: string; status: string; reviewed_at: string }> {
   return authenticatedFunctionFetch("neighbourhood-help-verification-review", "POST", { applicationId, decision, reasonCode, notesReference });
 }
+
+
+export interface RemoteNotification {
+  id: string;
+  kind: string;
+  payload_reference: { eventId?: string; eventType?: string; aggregateType?: string; aggregateId?: string; createdAt?: string };
+  read_at: string | null;
+  created_at: string;
+}
+
+export async function getMyNotifications(): Promise<RemoteNotification[]> {
+  return authenticatedFunctionFetch<RemoteNotification[]>("neighbourhood-help-notifications", "GET");
+}
+
+export async function markNotificationRead(notificationId: string): Promise<void> {
+  await authenticatedFunctionFetch("neighbourhood-help-notifications", "POST", { action: "mark_read", notificationId });
+}
+
+export async function markAllNotificationsRead(): Promise<void> {
+  await authenticatedFunctionFetch("neighbourhood-help-notifications", "POST", { action: "mark_all_read" });
+}
+
+export function subscribeToMyNotifications(
+  userId: string,
+  onInsert: (notification: RemoteNotification) => void,
+): () => void {
+  const channel = supabase
+    .channel("neighbourhood-help-notifications-" + userId)
+    .on("postgres_changes", {
+      event: "INSERT",
+      schema: "public",
+      table: "notifications",
+      filter: "user_id=eq." + userId,
+    }, (payload) => {
+      onInsert(payload.new as RemoteNotification);
+    })
+    .subscribe();
+  return () => { void supabase.removeChannel(channel); };
+}
