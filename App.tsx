@@ -691,7 +691,7 @@ function NativeApp() {
   else if (view === "privacy-data") body = <PrivacyDataScreen onBack={goBack} onClear={() => Alert.alert("Clear local preview data?", "This removes the saved profile, requests, routines, reviews, support reports and helper application from this device. It does not delete a real online account because this preview has no backend account.", [{ text: "Keep data", style: "cancel" }, { text: "Clear data", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setTrackingRequestId(null); setSelectedRequestId(null); } }])} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
     ? <CustomerRequestDetail request={selectedRequest} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} />
-    : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onStopLocation={() => stopLocationSharing(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} />;
+    : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onStopLocation={() => stopLocationSharing(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} onSupport={openSupport} />;
   else if (view === "notifications") body = state.mode === "customer"
     ? <NotificationsScreen onBack={goBack} onPreferences={() => { setReturnTab("notifications"); setView("notification-settings"); }} onOpenRequest={(request) => openDetail(request, "notifications")} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} />
     : <HelperNotificationsScreen onBack={goBack} onOpenRequest={(request) => openDetail(request, "notifications")} offers={eligibleRequests} requests={state.requests.filter((request) => request.helperId === currentHelper.id)} helperName={currentHelper.name} />;
@@ -1347,7 +1347,7 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
   );
 }
 
-function HelperJobDetail(props: { request: ServiceRequest; helper: typeof HELPERS[number]; onBack: () => void; onAccept: () => void; onDecline: () => void; onAdvance: () => void; onShareLocation: () => void; onStopLocation: () => void; onMoveDemo: () => void; onDirections: () => void }) {
+function HelperJobDetail(props: { request: ServiceRequest; helper: typeof HELPERS[number]; onBack: () => void; onAccept: () => void; onDecline: () => void; onAdvance: () => void; onShareLocation: () => void; onStopLocation: () => void; onMoveDemo: () => void; onDirections: () => void; onSupport: () => void }) {
   const request = props.request;
   const offered = request.status === "matching";
   const assignedToMe = request.helperId === props.helper.id;
@@ -1384,6 +1384,7 @@ function HelperJobDetail(props: { request: ServiceRequest; helper: typeof HELPER
           </>
         )}
         {offered ? <View style={styles.actionRow}><View style={{ flex: 1 }}><AppButton label="Decline" variant="secondary" onPress={props.onDecline} /></View><View style={{ flex: 1 }}><AppButton label="Accept request" onPress={props.onAccept} /></View></View> : canAdvance ? <AppButton label={buttonLabel} icon="arrow-forward" onPress={props.onAdvance} /> : request.status === "awaiting_confirmation" ? <Text style={styles.smallMuted}>Waiting for the customer to confirm completion.</Text> : <Text style={styles.smallMuted}>This job is no longer active.</Text>}
+        {!offered && assignedToMe ? <AppButton label="Contact support about this job" icon="chatbubble-ellipses-outline" variant="secondary" onPress={props.onSupport} /> : null}
       </ScrollView>
     </View>
   );
