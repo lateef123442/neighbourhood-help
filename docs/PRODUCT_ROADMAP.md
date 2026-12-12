@@ -14,7 +14,7 @@ The repository currently contains an Expo React Native phone-first preview:
 - Customer Home, Requests, Routines, Inbox and You tabs, including a dedicated recurring-schedule CRUD flow, cancellation controls and cancelled request history.
 - Service request composition, saved/manual address entry, foreground GPS permission and request detail.
 - Helper application with contact details, camera/gallery image selection for a profile photo and identity-document front/back, service selection, coverage areas, availability and consent.
-- Helper application review status, with media references and evidence checklist stored only as local preview data. A native Trust and Safety guide is available from the customer profile.
+- Helper application review status, with media references and evidence checklist stored only as local preview data. A native Trust and Safety guide is available from the customer profile. Applicants can edit their pending application locally and preserve selected evidence references; this does not send a resubmission to reviewers. The notifications view is data-driven from local requests/routines and obeys local preferences, but it does not send remote alerts.
 - Helper Home, Requests, Jobs and Profile tabs; demo request acceptance/job progression and a local work-profile editor for name, specialty, skills and neighbourhood coverage.
 - Native map markers and a foreground location preview, including clearly labelled simulated movement.
 - Local AsyncStorage persistence for the demo. No real accounts, network sync, KYC review, payments or server-side assignment exist yet.
@@ -76,7 +76,7 @@ Status: implemented as a local preview, including request cancellation/history, 
 
 ### Stage B — helper application and trust UI
 
-Status: initial frontend includes camera/gallery selection, evidence checklist, local helper work-profile editing, and Trust and Safety guidance. Remaining UI work includes document expiry/type fields, explicit consent versions, edit/resubmit flow, reviewer-facing status reasons and an accessible privacy explanation. Do not use real ID images before secure upload and retention controls exist.
+Status: initial frontend includes camera/gallery selection, evidence checklist, local helper work-profile editing, and Trust and Safety guidance. Remaining UI work includes document expiry/type fields, explicit consent versions, reviewer-facing status reasons and an accessible privacy explanation. The edit form exists locally, but real reviewer resubmission and review history still require backend workflows. Do not use real ID images before secure upload and retention controls exist.
 
 ### Stage C — backend foundation
 
