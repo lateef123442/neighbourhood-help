@@ -18,7 +18,7 @@ import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "you";
-type ViewId = TabId | "compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "application-status";
+type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "application-status";
 const STORAGE_KEY = "neighbourhood-help-native-demo-v1";
 const CURRENT_HELPER_ID = "helper-kemi";
 
@@ -205,6 +205,17 @@ function NativeApp() {
     setReturnTab("requests");
     setView("request-detail");
   };
+  const createRoutine = (input: { serviceId: string; title: string; address: string; frequency: string; nextDate: string }) => {
+    const routine: Routine = {
+      id: "RT-" + String(Date.now()).slice(-6), serviceId: input.serviceId,
+      title: input.title.trim(), address: input.address.trim(), frequency: input.frequency,
+      nextDate: input.nextDate, active: true,
+    };
+    setState((previous) => ({ ...previous, routines: [routine, ...previous.routines] }));
+    setView("routines");
+    Alert.alert("Routine created", "Your recurring schedule has been added. Each visit will still go through normal helper matching.");
+  };
+
   const acceptRequest = (request: ServiceRequest) => {
     if (request.status !== "matching" || !helperCanReceiveRequest({ ...currentHelper, available: state.helperOnline }, request, currentHelperJobs)) {
       Alert.alert("Request no longer available", "This request is no longer available for acceptance.");
@@ -380,8 +391,8 @@ function NativeApp() {
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
       <ScreenHeading title="Your routines" subtitle="Set up regular help that keeps life moving." />
       <View style={styles.infoStrip}><Ionicons name="repeat-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>A routine is a schedule. Each visit is still matched to an available helper.</Text></View>
-      {state.routines.map((routine) => <RoutineCard key={routine.id} routine={routine} onToggle={() => setState((previous) => ({ ...previous, routines: previous.routines.map((item) => item.id === routine.id ? { ...item, active: !item.active, nextDate: item.active ? "Paused" : "Next scheduled" } : item) }))} />)}
-      <AppButton label="Create a routine" icon="add" variant="secondary" onPress={() => startCompose(null)} />
+      {state.routines.map((routine) => <RoutineCard key={routine.id} routine={routine} onToggle={() => setState((previous) => ({ ...previous, routines: previous.routines.map((item) => item.id === routine.id ? { ...item, active: !item.active } : item) }))} />)}
+      <AppButton label="Create a routine" icon="add" variant="secondary" onPress={() => { setReturnTab("routines"); setView("routine-compose"); }} />
     </ScrollView>
   );
 
@@ -490,6 +501,7 @@ function NativeApp() {
   else if (view === "jobs") body = helperJobs();
   else if (view === "you") body = state.mode === "customer" ? customerYou() : helperYou();
   else if (view === "compose") body = <ComposeScreen initialServiceId={selectedServiceId} addresses={state.savedAddresses} area={state.area} onBack={goBack} onCreate={createRequest} />;
+  else if (view === "routine-compose") body = <RoutineComposeScreen addresses={state.savedAddresses} onBack={goBack} onCreate={createRoutine} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
     ? <CustomerRequestDetail request={selectedRequest} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} />;
@@ -555,7 +567,7 @@ function RoutineCard({ routine, onToggle }: { routine: Routine; onToggle: () => 
     <View style={styles.requestCard}>
       <View style={styles.requestCardTop}><ServiceIcon service={serviceFor(routine.serviceId)} size={21} /><View style={[styles.statusPill, { backgroundColor: routine.active ? "#E8F3EC" : C.surfaceMuted }]}><Text style={[styles.statusText, { color: routine.active ? C.primary : C.secondary }]}>{routine.active ? "Active" : "Paused"}</Text></View></View>
       <Text style={styles.cardTitle}>{routine.title}</Text><Text style={styles.cardSub}>{routine.address}</Text>
-      <View style={styles.cardFooter}><View><Text style={styles.smallMuted}>{routine.frequency}</Text><Text style={styles.rowSub}>Next: {routine.nextDate}</Text></View><AppButton label={routine.active ? "Pause" : "Resume"} variant="secondary" compact onPress={onToggle} /></View>
+      <View style={styles.cardFooter}><View><Text style={styles.smallMuted}>{routine.frequency}</Text><Text style={styles.rowSub}>{routine.active ? "Next: " + routine.nextDate : "Paused · next: " + routine.nextDate}</Text></View><AppButton label={routine.active ? "Pause" : "Resume"} variant="secondary" compact onPress={onToggle} /></View>
     </View>
   );
 }
@@ -628,6 +640,55 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
         <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>You won't compare helper bids. We'll match the request to an approved, available helper.</Text></View>
         <AppButton label="Send request" icon="arrow-forward" onPress={() => { if (!address.trim()) { Alert.alert("Add an address", "Enter the service address or use your current location."); return; } props.onCreate({ serviceId, description, address, preferredWindow, location }); }} />
         <Text style={styles.formFootnote}>This is a local app preview. Requests are saved on this device only.</Text>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+
+function RoutineComposeScreen(props: {
+  addresses: string[];
+  onBack: () => void;
+  onCreate: (input: { serviceId: string; title: string; address: string; frequency: string; nextDate: string }) => void;
+}) {
+  const [serviceId, setServiceId] = useState(SERVICES[0].id);
+  const [title, setTitle] = useState("");
+  const [address, setAddress] = useState(props.addresses[0] ?? "");
+  const [frequency, setFrequency] = useState("Weekly");
+  const [nextDate, setNextDate] = useState("Tomorrow");
+
+  return (
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <BackHeader title="New routine" onBack={props.onBack} />
+      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
+        <Text style={styles.formTitle}>Set up regular help.</Text>
+        <Text style={styles.formSubtitle}>Choose what you need and how often. Each visit is a separate request matched to an available helper.</Text>
+        <Text style={styles.inputLabel}>Service</Text>
+        <View style={styles.allServicesGrid}>
+          {SERVICES.map((service) => (
+            <Pressable key={service.id} onPress={() => setServiceId(service.id)} style={[styles.chooseService, serviceId === service.id && styles.chooseServiceSelected]}>
+              <ServiceIcon service={service} size={19} />
+              <Text style={[styles.chooseServiceText, serviceId === service.id && styles.chooseServiceTextSelected]}>{service.shortName}</Text>
+              {serviceId === service.id ? <Ionicons name="checkmark-circle" size={16} color={C.primary} /> : null}
+            </Pressable>
+          ))}
+        </View>
+        <Text style={styles.inputLabel}>Give this routine a name</Text>
+        <TextInput value={title} onChangeText={setTitle} placeholder="e.g. Weekly waste collection" placeholderTextColor={C.subtle} style={styles.textInput} />
+        <Text style={styles.inputLabel}>Service address</Text>
+        <TextInput value={address} onChangeText={setAddress} placeholder="Enter the service address" placeholderTextColor={C.subtle} style={styles.textInput} />
+        {props.addresses.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedAddressChips}>{props.addresses.map((saved) => <Pressable key={saved} onPress={() => setAddress(saved)} style={styles.savedAddressChip}><Ionicons name="bookmark-outline" size={13} color={C.primary} /><Text numberOfLines={1} style={styles.savedAddressText}>{saved}</Text></Pressable>)}</ScrollView> : null}
+        <Text style={styles.inputLabel}>How often?</Text>
+        <View style={styles.windowOptions}>{["Weekly", "Every 2 weeks", "Monthly"].map((option) => <Pressable key={option} onPress={() => setFrequency(option)} style={[styles.windowOption, frequency === option && styles.windowOptionActive]}><Text style={[styles.windowOptionText, frequency === option && styles.windowOptionTextActive]}>{option}</Text></Pressable>)}</View>
+        <Text style={styles.inputLabel}>First visit</Text>
+        <View style={styles.windowOptions}>{["Tomorrow", "In 3 days", "Next week"].map((option) => <Pressable key={option} onPress={() => setNextDate(option)} style={[styles.windowOption, nextDate === option && styles.windowOptionActive]}><Text style={[styles.windowOptionText, nextDate === option && styles.windowOptionTextActive]}>{option}</Text></Pressable>)}</View>
+        <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>A routine is a schedule, not a standing booking. We'll still confirm each visit through the usual request and helper-matching process.</Text></View>
+        <AppButton label="Save routine" icon="checkmark" onPress={() => {
+          if (!title.trim()) { Alert.alert("Add a routine name", "Give this schedule a short name so you can recognise it later."); return; }
+          if (!address.trim()) { Alert.alert("Add an address", "Enter or choose where the service should happen."); return; }
+          props.onCreate({ serviceId, title, address, frequency, nextDate });
+        }} />
+        <Text style={styles.formFootnote}>Saved on this device in the current frontend preview.</Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
