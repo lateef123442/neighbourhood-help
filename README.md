@@ -51,3 +51,11 @@ The completion code appears only in the customer view after the helper marks a j
 - `src/native/theme.ts`: shared design tokens.
 - `app.json`: Expo app identity and native permissions.
 - `.github/workflows/frontend-build.yml`: Expo typecheck and Android/iOS bundle exports.
+
+
+## Product and engineering documents
+
+- [Product roadmap](docs/PRODUCT_ROADMAP.md)
+- [Mobile screen flow](docs/MOBILE_SCREEN_FLOW.md)
+- [Mobile app blueprint](docs/MOBILE_APP_BLUEPRINT.md)
+- [Backend, database and API blueprint](docs/BACKEND_AND_API_BLUEPRINT.md) — proposed architecture only; not implemented.
