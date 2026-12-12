@@ -46,7 +46,7 @@ The live project currently records 22 applied migrations:
 21. `20261212213154` — `0021_sms_consent_and_delivery_outbox`
 22. `20261212213252` — `0022_claim_sms_delivery_outbox`
 
-The later migration source files are committed in `supabase/migrations/` as `20261212194713_customer_privacy_requests.sql`, `20261212212541_paystack_payments_and_matching_gate.sql`, `20261212213154_sms_consent_and_delivery_outbox.sql` and `20261212213252_claim_sms_delivery_outbox.sql`. The deployed migration-history version remains the authoritative applied version shown above. The original Express backend migrations remain under `backend/migrations/`.
+The initial-schema, catalogue-seed and baseline-RLS sources are also mirrored from `backend/migrations/` into `supabase/migrations/` at their recorded timestamps. The request-listing/cancellation migration `20261212182355` is present in the live Supabase history but its original SQL file has not yet been recovered; it is intentionally not fabricated here. All other recorded migration sources are checked into `supabase/migrations/` with names matching their applied version timestamps. Do not use `supabase db reset` or rely on a fresh-project replay until the missing `0006` source has been recovered and reviewed. The original backend copies remain under `backend/migrations/`.
 
 ## Security and current mobile integration
 
