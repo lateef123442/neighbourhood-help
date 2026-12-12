@@ -7,6 +7,7 @@
 - React 19.3
 - TypeScript
 - Expo Location for foreground device location
+- Expo Image Picker for profile-photo and identity-document image capture/selection (local preview only)
 - React Native Maps for native customer/helper location views
 - AsyncStorage for local demo persistence (profile, onboarding, helper application and requests)
 - Expo Haptics for interaction feedback
@@ -32,9 +33,10 @@ The interface is designed for phone use, not adapted from a desktop website: por
 - Atomic request matching and assignment.
 - Cross-device real-time request and location updates.
 - Background location policy, foreground service and explicit user consent.
-- Real helper identity, phone and qualification verification.
+- Secure helper identity, phone and qualification verification, with a reviewer workflow and audit trail.
+- Encrypted document upload/storage, restricted reviewer access, retention/deletion policy and consent records. The current image-picker flow only holds local image references and must not be treated as secure KYC storage.
 - Push notifications and support case management.
 - Payment authorisation, webhooks, refunds and helper payouts.
 - Data retention, privacy, security controls, monitoring and audit history.
 
-The repository currently contains a local mobile preview, not a production backend. Welcome, sign-in, signup, password reset, customer onboarding and helper-application screens are native UI flows only; no passwords are persisted and no real email/phone verification or approval is performed. Native map tiles are available in Expo Go; app-store builds require the applicable Google Maps configuration and API credentials.
+The repository currently contains a local mobile preview, not a production backend. Welcome, sign-in, signup, password reset, customer onboarding and helper-application screens are native UI flows only; helper photo and ID image selection is a local preview capability and performs no upload or verification; no passwords are persisted and no real email/phone verification or approval is performed. Native map tiles are available in Expo Go; app-store builds require the applicable Google Maps configuration and API credentials.

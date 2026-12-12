@@ -18,10 +18,10 @@ Install Expo Go on a compatible phone and scan the QR code, or run `npm run andr
 - Native welcome screen with customer, helper and demo entry paths.
 - Sign-in, create-account and password-recovery screen previews.
 - Three-step customer onboarding for profile, neighbourhood and location preferences.
-- Three-step helper application for contact details, service selection, coverage areas, availability and verification consent.
+- Four-step helper application for contact details, profile photo and ID image selection, service selection, coverage areas, availability and verification consent.
 - Saved helper application review status, accessible later from the profile.
 
-Authentication and password recovery are presentation flows only in this frontend stage. No password is stored and no email or phone verification is sent.
+Authentication, password recovery and helper verification are presentation flows only in this frontend stage. The helper application can preview a profile photo and ID document images from the camera or photo library, but only local image URIs are retained; no image upload, secure document storage or identity verification takes place. Do not use real identity documents in this preview. No password is stored and no email or phone verification is sent.
 
 ## Customer experience
 - Home and nearby service discovery.

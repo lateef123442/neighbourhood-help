@@ -26,6 +26,13 @@
         {
           "locationWhenInUsePermission": "Allow Neighbourhood Help to use your location for service requests and active job tracking."
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a profile photo and identity-document images for your helper application preview.",
+          "cameraPermission": "Take a profile photo and identity-document images for your helper application preview."
+        }
       ]
     ],
     "newArchEnabled": true

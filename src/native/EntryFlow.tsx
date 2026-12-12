@@ -1,11 +1,14 @@
 import React, { useState } from "react";
 import {
-  Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
+  Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
   Switch, Text, TextInput, View
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { palette as C } from "./theme";
+import * as ImagePicker from "expo-image-picker";
 import { SERVICES } from "./model";
+import type { HelperApplicationDraft } from "./model";
+export type { HelperApplicationDraft } from "./model";
 
 export interface CustomerEntryProfile {
   name: string;
@@ -13,17 +16,6 @@ export interface CustomerEntryProfile {
   phone: string;
   area: string;
   address: string;
-}
-export interface HelperApplicationDraft {
-  fullName: string;
-  email: string;
-  phone: string;
-  services: string[];
-  areas: string[];
-  available: boolean;
-  verificationConsent: boolean;
-  status: "pending";
-  submittedAt: string;
 }
 interface Props {
   hasApplication?: HelperApplicationDraft | null;
@@ -62,6 +54,31 @@ function Logo() {
   return <View style={s.logoRow}><View style={s.logoMark}><Ionicons name="leaf" size={25} color="#FFFFFF" /></View><View><Text style={s.brand}>neighbourhood</Text><Text style={s.brandSub}>HELP</Text></View></View>;
 }
 
+function ImageCaptureCard({ title, detail, uri, onCamera, onLibrary, onRemove }: {
+  title: string; detail: string; uri?: string; onCamera: () => void; onLibrary: () => void; onRemove: () => void;
+}) {
+  return <View style={s.captureCard}>
+    <View style={s.captureCardHeading}>
+      <View style={s.captureIcon}><Ionicons name="camera-outline" size={19} color={C.primary} /></View>
+      <View style={{ flex: 1 }}><Text style={s.captureTitle}>{title}</Text><Text style={s.captureDetail}>{detail}</Text></View>
+      <View style={[s.captureState, uri ? s.captureStateDone : null]}><Text style={[s.captureStateText, uri ? s.captureStateTextDone : null]}>{uri ? "ADDED" : "OPTIONAL"}</Text></View>
+    </View>
+    {uri ? <View style={s.capturePreviewWrap}><Image source={{ uri }} style={s.capturePreview} /><View style={{ flex: 1 }}><Text style={s.capturePreviewTitle}>Image selected</Text><Text style={s.captureDetail}>Kept as a local preview reference.</Text><Pressable onPress={onRemove} style={s.removeImage}><Text style={s.removeImageText}>Remove image</Text></Pressable></View></View> : null}
+    <View style={s.captureActions}>
+      <Pressable accessibilityRole="button" onPress={onCamera} style={s.captureAction}><Ionicons name="camera-outline" size={16} color={C.primary} /><Text style={s.captureActionText}>Take photo</Text></Pressable>
+      <Pressable accessibilityRole="button" onPress={onLibrary} style={s.captureAction}><Ionicons name="images-outline" size={16} color={C.primary} /><Text style={s.captureActionText}>Choose image</Text></Pressable>
+    </View>
+  </View>;
+}
+
+function EvidenceRow({ title, uri }: { title: string; uri?: string }) {
+  return <View style={s.evidenceRow}>
+    <View style={s.evidenceThumb}>{uri ? <Image source={{ uri }} style={s.evidenceImage} /> : <Ionicons name="image-outline" size={18} color={C.subtle} />}</View>
+    <View style={{ flex: 1 }}><Text style={s.evidenceTitle}>{title}</Text><Text style={s.evidenceStatus}>{uri ? "Image selected in this device preview" : "Not added yet"}</Text></View>
+    <Ionicons name={uri ? "checkmark-circle" : "ellipse-outline"} size={18} color={uri ? C.primary : C.subtle} />
+  </View>;
+}
+
 export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onHelperDemo, onHelperApplication }: Props) {
   const [route, setRoute] = useState<Route>("welcome");
   const [email, setEmail] = useState("");
@@ -77,6 +94,9 @@ export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onH
   const [selectedAreas, setSelectedAreas] = useState<string[]>(["Yaba"]);
   const [helperAvailable, setHelperAvailable] = useState(true);
   const [verificationConsent, setVerificationConsent] = useState(false);
+  const [profilePhotoUri, setProfilePhotoUri] = useState<string | undefined>();
+  const [identityDocumentFrontUri, setIdentityDocumentFrontUri] = useState<string | undefined>();
+  const [identityDocumentBackUri, setIdentityDocumentBackUri] = useState<string | undefined>();
   const [showPassword, setShowPassword] = useState(false);
 
   const toCustomer = () => onCustomerAccess({
@@ -100,6 +120,36 @@ export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onH
   const toggleItem = (list: string[], value: string, setter: (next: string[]) => void) => {
     setter(list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
   };
+  const chooseApplicationImage = async (
+    field: "profile" | "front" | "back",
+    source: "camera" | "library"
+  ) => {
+    try {
+      const permission = source === "camera"
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert("Permission needed", source === "camera"
+          ? "Allow camera access to take this photo, or choose an existing image instead."
+          : "Allow photo access to choose an image from your library.");
+        return;
+      }
+      const options: ImagePicker.ImagePickerOptions = {
+        mediaTypes: ["images"], allowsEditing: true,
+        aspect: field === "profile" ? [1, 1] : [4, 3], quality: 0.75,
+      };
+      const result = source === "camera"
+        ? await ImagePicker.launchCameraAsync(options)
+        : await ImagePicker.launchImageLibraryAsync(options);
+      if (result.canceled || !result.assets?.[0]?.uri) return;
+      const uri = result.assets[0].uri;
+      if (field === "profile") setProfilePhotoUri(uri);
+      else if (field === "front") setIdentityDocumentFrontUri(uri);
+      else setIdentityDocumentBackUri(uri);
+    } catch {
+      Alert.alert("Couldn't open images", "Check your device permissions and try again.");
+    }
+  };
   const submitHelperApplication = () => {
     if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || phone.trim().length < 7) {
       Alert.alert("Complete your details", "Add your name, valid email and phone number first."); return;
@@ -113,7 +163,8 @@ export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onH
     const application: HelperApplicationDraft = {
       fullName: name.trim(), email: email.trim().toLowerCase(), phone: phone.trim(),
       services: selectedServices, areas: selectedAreas, available: helperAvailable,
-      verificationConsent: true, status: "pending", submittedAt: new Date().toISOString()
+      verificationConsent: true, profilePhotoUri, identityDocumentFrontUri, identityDocumentBackUri,
+      status: "pending", submittedAt: new Date().toISOString()
     };
     onHelperApplication(application);
     setRoute("helper-review");
@@ -187,12 +238,18 @@ export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onH
 
   if (route === "helper-application") return <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
     <BackBar onBack={() => helperStep === 0 ? setRoute("welcome") : setHelperStep(helperStep - 1)} label="Previous" />
-    <Text style={s.stepEyebrow}>HELPER APPLICATION · STEP {helperStep + 1} OF 3</Text><Progress step={helperStep} total={3} />
+    <Text style={s.stepEyebrow}>HELPER APPLICATION · STEP {helperStep + 1} OF 4</Text><Progress step={helperStep} total={4} />
     {helperStep === 0 ? <><Text style={s.formTitle}>Let's get to know you.</Text><Text style={s.formDescription}>These details help us identify your application and contact you during review.</Text><Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" /><Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" /><Field label="Phone number" value={phone} onChangeText={setPhone} placeholder="+234 800 000 0000" keyboardType="phone-pad" /></> : null}
-    {helperStep === 1 ? <><Text style={s.formTitle}>What can you help with?</Text><Text style={s.formDescription}>Choose every service you can confidently provide. You can update these later.</Text><View style={s.serviceChoices}>{SERVICES.map((item) => { const chosen = selectedServices.includes(item.id); return <Pressable key={item.id} onPress={() => toggleItem(selectedServices, item.id, setSelectedServices)} style={[s.serviceChoice, chosen && s.serviceChoiceActive]}><View style={[s.serviceChoiceIcon, { backgroundColor: item.background }]}><Ionicons name={item.icon as keyof typeof Ionicons.glyphMap} size={18} color={item.color} /></View><Text style={[s.serviceChoiceText, chosen && s.choiceTextActive]}>{item.name}</Text><Ionicons name={chosen ? "checkbox" : "square-outline"} size={19} color={chosen ? C.primary : C.subtle} /></Pressable>; })}</View></> : null}
-    {helperStep === 2 ? <><Text style={s.formTitle}>Where do you work?</Text><Text style={s.formDescription}>Start with the neighbourhoods you can reliably cover.</Text><View style={s.choiceGrid}>{AREAS.map((item) => { const chosen = selectedAreas.includes(item); return <Pressable key={item} onPress={() => toggleItem(selectedAreas, item, setSelectedAreas)} style={[s.choiceChip, chosen && s.choiceChipActive]}><Text style={[s.choiceText, chosen && s.choiceTextActive]}>{item}</Text>{chosen ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}</Pressable>; })}</View><View style={s.availabilityCard}><View style={{ flex: 1 }}><Text style={s.valueTitle}>Ready to receive work</Text><Text style={s.valueDetail}>You can change your availability whenever you need.</Text></View><Switch value={helperAvailable} onValueChange={setHelperAvailable} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={helperAvailable ? C.primary : "#FFFFFF"} /></View><Pressable onPress={() => setVerificationConsent(!verificationConsent)} style={s.consentRow}><Ionicons name={verificationConsent ? "checkbox" : "square-outline"} size={22} color={verificationConsent ? C.primary : C.subtle} /><Text style={s.consentText}>I understand that helper approval requires identity, profile-photo and service checks before I can receive real customer requests.</Text></Pressable></> : null}
-    <PrimaryButton label={helperStep === 2 ? "Submit application" : "Continue"} icon={helperStep === 2 ? "send-outline" : "arrow-forward"} onPress={() => { if (helperStep === 0 && (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || phone.trim().length < 7)) { Alert.alert("Complete your details", "Add your name, valid email and phone number."); return; } if (helperStep === 1 && !selectedServices.length) { Alert.alert("Choose your services", "Select at least one service you can provide."); return; } if (helperStep < 2) setHelperStep(helperStep + 1); else submitHelperApplication(); }} />
-    {helperStep < 2 ? <Pressable onPress={() => setHelperStep(helperStep + 1)} style={s.skipLink}><Text style={s.skipText}>I'll do this later</Text></Pressable> : null}
+    {helperStep === 1 ? <><Text style={s.formTitle}>Add your photos.</Text><Text style={s.formDescription}>These images help explain what a real verification process will ask for. You can use your camera or choose an existing image.</Text>
+      <ImageCaptureCard title="Profile photo" detail="A clear, recent photo of your face." uri={profilePhotoUri} onCamera={() => chooseApplicationImage("profile", "camera")} onLibrary={() => chooseApplicationImage("profile", "library")} onRemove={() => setProfilePhotoUri(undefined)} />
+      <ImageCaptureCard title="Identity document · Front" detail="The front of a government-issued identity document." uri={identityDocumentFrontUri} onCamera={() => chooseApplicationImage("front", "camera")} onLibrary={() => chooseApplicationImage("front", "library")} onRemove={() => setIdentityDocumentFrontUri(undefined)} />
+      <ImageCaptureCard title="Identity document · Back" detail="The reverse side, where your document has one." uri={identityDocumentBackUri} onCamera={() => chooseApplicationImage("back", "camera")} onLibrary={() => chooseApplicationImage("back", "library")} onRemove={() => setIdentityDocumentBackUri(undefined)} />
+      <View style={s.mediaNotice}><Ionicons name="shield-alert-outline" size={18} color={C.amber} /><Text style={s.mediaNoticeText}>Frontend preview only: images are not uploaded or verified. Avoid selecting real identity documents until secure storage and the verification backend are in place.</Text></View>
+    </> : null}
+    {helperStep === 2 ? <><Text style={s.formTitle}>What can you help with?</Text><Text style={s.formDescription}>Choose every service you can confidently provide. You can update these later.</Text><View style={s.serviceChoices}>{SERVICES.map((item) => { const chosen = selectedServices.includes(item.id); return <Pressable key={item.id} onPress={() => toggleItem(selectedServices, item.id, setSelectedServices)} style={[s.serviceChoice, chosen && s.serviceChoiceActive]}><View style={[s.serviceChoiceIcon, { backgroundColor: item.background }]}><Ionicons name={item.icon as keyof typeof Ionicons.glyphMap} size={18} color={item.color} /></View><Text style={[s.serviceChoiceText, chosen && s.choiceTextActive]}>{item.name}</Text><Ionicons name={chosen ? "checkbox" : "square-outline"} size={19} color={chosen ? C.primary : C.subtle} /></Pressable>; })}</View></> : null}
+    {helperStep === 3 ? <><Text style={s.formTitle}>Where do you work?</Text><Text style={s.formDescription}>Start with the neighbourhoods you can reliably cover.</Text><View style={s.choiceGrid}>{AREAS.map((item) => { const chosen = selectedAreas.includes(item); return <Pressable key={item} onPress={() => toggleItem(selectedAreas, item, setSelectedAreas)} style={[s.choiceChip, chosen && s.choiceChipActive]}><Text style={[s.choiceText, chosen && s.choiceTextActive]}>{item}</Text>{chosen ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}</Pressable>; })}</View><View style={s.availabilityCard}><View style={{ flex: 1 }}><Text style={s.valueTitle}>Ready to receive work</Text><Text style={s.valueDetail}>You can change your availability whenever you need.</Text></View><Switch value={helperAvailable} onValueChange={setHelperAvailable} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={helperAvailable ? C.primary : "#FFFFFF"} /></View><Pressable onPress={() => setVerificationConsent(!verificationConsent)} style={s.consentRow}><Ionicons name={verificationConsent ? "checkbox" : "square-outline"} size={22} color={verificationConsent ? C.primary : C.subtle} /><Text style={s.consentText}>I understand that helper approval requires identity, profile-photo and service checks before I can receive real customer requests.</Text></Pressable></> : null}
+    <PrimaryButton label={helperStep === 3 ? "Submit application" : "Continue"} icon={helperStep === 3 ? "send-outline" : "arrow-forward"} onPress={() => { if (helperStep === 0 && (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || phone.trim().length < 7)) { Alert.alert("Complete your details", "Add your name, valid email and phone number."); return; } if (helperStep === 2 && !selectedServices.length) { Alert.alert("Choose your services", "Select at least one service you can provide."); return; } if (helperStep < 3) setHelperStep(helperStep + 1); else submitHelperApplication(); }} />
+    {helperStep < 3 ? <Pressable onPress={() => setHelperStep(helperStep + 1)} style={s.skipLink}><Text style={s.skipText}>{helperStep === 1 ? "Add photos later" : "I'll do this later"}</Text></Pressable> : null}
   </ScrollView></KeyboardAvoidingView>;
 
   return <View style={s.centerPage}>
@@ -213,9 +270,9 @@ export function HelperApplicationStatusScreen({ application, onBack, onPreviewHe
   onBack: () => void;
   onPreviewHelper: () => void;
 }) {
-  return <View style={s.screen}>
-    <View style={{ paddingHorizontal: 22, paddingTop: 12 }}><BackBar onBack={onBack} /></View>
-    <View style={s.centerPage}>
+  return <ScrollView style={s.screen} contentContainerStyle={s.statusScroll} showsVerticalScrollIndicator={false}>
+    <View style={{ paddingTop: 4, alignSelf: "stretch" }}><BackBar onBack={onBack} /></View>
+    <View style={s.statusContent}>
       <View style={s.successIcon}><Ionicons name="time-outline" size={31} color={C.primary} /></View>
       <Text style={s.reviewEyebrow}>HELPER APPLICATION</Text>
       <Text style={[s.formTitle, { textAlign: "center", marginTop: 8 }]}>Under review</Text>
@@ -225,6 +282,12 @@ export function HelperApplicationStatusScreen({ application, onBack, onPreviewHe
         <Text style={s.summaryValue}>{application.fullName}</Text>
         <Text style={s.summaryDetail}>{application.email}</Text>
         <Text style={s.summaryDetail}>{application.phone}</Text>
+        <View style={s.summaryDivider} />
+        <Text style={s.summaryLabel}>APPLICATION EVIDENCE</Text>
+        <EvidenceRow title="Profile photo" uri={application.profilePhotoUri} />
+        <EvidenceRow title="ID document · Front" uri={application.identityDocumentFrontUri} />
+        <EvidenceRow title="ID document · Back" uri={application.identityDocumentBackUri} />
+        <Text style={s.mediaStatusNote}>These are local image references only. No identity check or upload has taken place.</Text>
         <View style={s.summaryDivider} />
         <Text style={s.summaryLabel}>SERVICES</Text>
         <Text style={s.summaryDetail}>{application.services.map((id) => SERVICES.find((item) => item.id === id)?.shortName ?? id).join(" · ")}</Text>
@@ -238,7 +301,7 @@ export function HelperApplicationStatusScreen({ application, onBack, onPreviewHe
       <View style={s.reviewStatus}><View style={s.pendingDot} /><View style={{ flex: 1 }}><Text style={s.valueTitle}>Waiting for verification</Text><Text style={s.valueDetail}>Real helpers must be approved and photo-checked before they receive customer requests.</Text></View></View>
       <PrimaryButton label="Preview the approved helper demo" secondary icon="briefcase-outline" onPress={onPreviewHelper} />
     </View>
-  </View>;
+  </ScrollView>;
 }
 
 const s = StyleSheet.create({
@@ -323,5 +386,32 @@ const s = StyleSheet.create({
   consentText: { color: C.secondary, fontSize: 10, lineHeight: 16, flex: 1 },
   reviewEyebrow: { color: C.primary, fontSize: 9, fontWeight: "900", letterSpacing: 1.5, marginBottom: 4 },
   reviewStatus: { flexDirection: "row", alignItems: "flex-start", gap: 11, padding: 15, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 16, alignSelf: "stretch", marginVertical: 13 },
-  pendingDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.amber, marginTop: 4 }
+  pendingDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.amber, marginTop: 4 },
+  captureCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 16, padding: 13, marginBottom: 10 },
+  captureCardHeading: { flexDirection: "row", alignItems: "center", gap: 10 },
+  captureIcon: { width: 38, height: 38, borderRadius: 13, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
+  captureTitle: { color: C.ink, fontSize: 12, fontWeight: "800" },
+  captureDetail: { color: C.secondary, fontSize: 10, lineHeight: 15, marginTop: 3 },
+  captureState: { paddingHorizontal: 8, paddingVertical: 5, borderRadius: 9, backgroundColor: "#F2F3F0" },
+  captureStateDone: { backgroundColor: C.primarySoft },
+  captureStateText: { color: C.subtle, fontSize: 8, fontWeight: "900", letterSpacing: 0.6 },
+  captureStateTextDone: { color: C.primary },
+  capturePreviewWrap: { flexDirection: "row", alignItems: "center", gap: 11, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: C.line },
+  capturePreview: { width: 62, height: 62, borderRadius: 12, backgroundColor: "#EEF1ED" },
+  capturePreviewTitle: { color: C.ink, fontSize: 11, fontWeight: "800" },
+  removeImage: { alignSelf: "flex-start", paddingVertical: 5 },
+  removeImageText: { color: C.danger, fontSize: 10, fontWeight: "800" },
+  captureActions: { flexDirection: "row", gap: 8, marginTop: 12 },
+  captureAction: { flex: 1, minHeight: 42, borderRadius: 12, borderWidth: 1, borderColor: "#D5E7DC", backgroundColor: "#F7FAF7", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+  captureActionText: { color: C.primary, fontSize: 10, fontWeight: "800" },
+  mediaNotice: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 12, borderRadius: 13, backgroundColor: "#FBF4E8", marginTop: 2, marginBottom: 8 },
+  mediaNoticeText: { color: C.secondary, fontSize: 10, lineHeight: 15, flex: 1 },
+  evidenceRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10 },
+  evidenceThumb: { width: 42, height: 42, borderRadius: 11, backgroundColor: "#F0F2EF", alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  evidenceImage: { width: 42, height: 42 },
+  evidenceTitle: { color: C.ink, fontSize: 11, fontWeight: "800" },
+  evidenceStatus: { color: C.secondary, fontSize: 9, lineHeight: 14, marginTop: 2 },
+  mediaStatusNote: { color: C.subtle, fontSize: 9, lineHeight: 14, marginTop: 2, marginBottom: 4 },
+  statusScroll: { paddingHorizontal: 22, paddingTop: 12, paddingBottom: 36 },
+  statusContent: { alignItems: "center", paddingTop: 4 }
 });

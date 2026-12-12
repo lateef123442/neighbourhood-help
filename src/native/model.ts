@@ -23,6 +23,9 @@ export interface HelperApplicationDraft {
   areas: string[];
   available: boolean;
   verificationConsent: boolean;
+  profilePhotoUri?: string;
+  identityDocumentFrontUri?: string;
+  identityDocumentBackUri?: string;
   status: "pending";
   submittedAt: string;
 }

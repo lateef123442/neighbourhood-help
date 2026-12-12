@@ -10,9 +10,9 @@ Returning users can use the sign-in preview. Password recovery has its own confi
 
 ## Helper application
 
-Welcome → become a helper → contact details → service selection → service areas, availability and verification consent → application received/review status.
+Welcome → become a helper → contact details → profile photo and identity-document image selection → service selection → service areas, availability and verification consent → application received/review status.
 
-A submitted application is saved locally as pending. The application status can be opened later from the customer or helper profile. The separate approved-helper preview uses seeded demo helper data and does not approve the submitted application.
+A submitted application is saved locally as pending. The application flow can select a profile photo and the front/back of an identity document from the camera or photo library; only local image references are kept in this preview, with no upload or verification. The application status can be opened later from the customer or helper profile. The separate approved-helper preview uses seeded demo helper data and does not approve the submitted application.
 
 ## Customer tabs
 
