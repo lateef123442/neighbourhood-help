@@ -10,7 +10,7 @@ import * as Location from "expo-location";
 import MapView, { Marker } from "react-native-maps";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  AppState, GeoPoint, Helper, HELPERS, INITIAL_STATE, NotificationPreferences, RequestStatus, Routine, Service,
+  AppState, GeoPoint, Helper, HELPERS, INITIAL_STATE, NotificationPreferences, RequestStatus, Routine, Service, ServiceReview,
   ServiceRequest, SERVICES, helperCanReceiveRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
@@ -18,7 +18,7 @@ import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "you";
-type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "trust-safety";
+type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "trust-safety";
 const STORAGE_KEY = "neighbourhood-help-native-demo-v1";
 const CURRENT_HELPER_ID = "helper-kemi";
 
@@ -99,6 +99,7 @@ function NativeApp() {
   const [selectedServiceId, setSelectedServiceId] = useState<string | null>(null);
   const [trackingEnabled, setTrackingEnabled] = useState(false);
   const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null);
+  const [reviewingRequest, setReviewingRequest] = useState<ServiceRequest | null>(null);
   const [requestFilter, setRequestFilter] = useState<"all" | "active" | "completed" | "cancelled">("all");
 
   const currentHelper = state.helperProfile ?? HELPERS.find((item) => item.id === CURRENT_HELPER_ID) ?? HELPERS[0];
@@ -275,6 +276,23 @@ function NativeApp() {
   const confirmCompletion = (request: ServiceRequest) => {
     patchRequest(request.id, { status: "completed", completionCode: null, trackingProgress: 100 });
     Alert.alert("Request completed", "Thanks for confirming. This request is now marked as complete.");
+  };
+  const openReview = (request: ServiceRequest) => {
+    if (request.status !== "completed" || !request.helperId) return;
+    setReviewingRequest(request);
+    setReturnTab("requests");
+    setView("review-compose");
+  };
+  const saveReview = (rating: number, comment: string) => {
+    if (!reviewingRequest?.helperId || reviewingRequest.status !== "completed") return;
+    const review: ServiceReview = {
+      id: "RV-" + String(Date.now()).slice(-7), requestId: reviewingRequest.id,
+      helperId: reviewingRequest.helperId, rating, comment: comment.trim(), submittedAt: new Date().toISOString(),
+    };
+    setState((previous) => ({ ...previous, reviews: [...previous.reviews.filter((item) => item.requestId !== reviewingRequest.id), review] }));
+    setReviewingRequest(null);
+    setView("request-detail");
+    Alert.alert("Thanks for your feedback", "Your review is saved in this device preview. It has not been published or sent to the helper.");
   };
   const locateAndShare = async (request: ServiceRequest) => {
     try {
@@ -540,7 +558,7 @@ function NativeApp() {
   else if (view === "notification-settings") body = <NotificationPreferencesScreen preferences={state.notificationPreferences} onBack={goBack} onChange={(preferences) => setState((previous) => ({ ...previous, notificationPreferences: preferences }))} />;
   else if (view === "trust-safety") body = <TrustSafetyScreen onBack={goBack} onContactSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
-    ? <CustomerRequestDetail request={selectedRequest} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />
+    ? <CustomerRequestDetail request={selectedRequest} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} />;
   else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onPreferences={() => setView("notification-settings")} onOpenRequest={(request) => openDetail(request, returnTab)} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} />;
   else if (view === "addresses") body = <AddressesScreen addresses={state.savedAddresses} onBack={goBack} onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))} onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))} />;
@@ -548,6 +566,7 @@ function NativeApp() {
   else if (view === "helper-profile-edit") body = <HelperProfileEditScreen helper={currentHelper} onBack={goBack} onSave={(profile) => { setState((previous) => ({ ...previous, helperProfile: { ...currentHelper, ...profile } })); setView("you"); Alert.alert("Work profile updated", "Your local helper preview profile has been saved."); }} />;
   else if (view === "application-status" && state.helperApplication) body = <HelperApplicationStatusScreen application={state.helperApplication} onBack={goBack} onEdit={() => setView("helper-application-edit")} onPreviewHelper={previewApprovedHelperDemo} />;
   else if (view === "helper-application-edit" && state.helperApplication) body = <HelperApplicationEditScreen application={state.helperApplication} onBack={() => setView("application-status")} onSave={(application) => { setState((previous) => ({ ...previous, helperApplication: application })); setView("application-status"); Alert.alert("Application updated", "Your changes are saved in this device preview. No reviewer has received them."); }} />;
+  else if (view === "review-compose" && reviewingRequest) body = <CustomerReviewScreen request={reviewingRequest} helper={HELPERS.find((item) => item.id === reviewingRequest.helperId)} existingReview={state.reviews.find((item) => item.requestId === reviewingRequest.id)} onBack={() => setView("request-detail")} onSave={saveReview} />;
 
   const isTabView = ["home", "requests", "routines", "inbox", "jobs", "you"].includes(view);
   const tabs: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap; activeIcon: keyof typeof Ionicons.glyphMap }[] = state.mode === "customer"
@@ -904,7 +923,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   return <View style={styles.detailRow}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>;
 }
 
-function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onSupport: () => void }) {
+function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void }) {
   const request = props.request;
   return (
     <View style={styles.flex}>
@@ -940,6 +959,11 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
             <AppButton label="Confirm completion" icon="checkmark-circle-outline" onPress={props.onConfirm} />
           </View>
         ) : null}
+        {request.status === "completed" && request.helperId ? <View style={styles.detailCard}>
+          <Text style={styles.sectionTitle}>Your feedback</Text>
+          {props.review ? <><View style={styles.savedReviewStars}>{[1,2,3,4,5].map((star) => <Ionicons key={star} name={star <= props.review!.rating ? "star" : "star-outline"} size={18} color="#C58B37" />)}</View><Text style={styles.cardSub}>{props.review.comment || "No written comment added."}</Text><Text style={styles.smallMuted}>Saved {new Date(props.review.submittedAt).toLocaleDateString()}</Text></> : <Text style={styles.cardSub}>How did the service go? Leave a rating and a note about your experience.</Text>}
+          <AppButton label={props.review ? "Edit your review" : "Rate this service"} icon="star-outline" variant="secondary" onPress={props.onReview} />
+        </View> : null}
         {["matching", "assigned"].includes(request.status) ? <AppButton label="Cancel request" variant="danger" icon="close-circle-outline" onPress={props.onCancel} /> : null}
         {request.status !== "completed" && request.status !== "cancelled" ? <AppButton label="Contact support" variant="secondary" icon="chatbubble-ellipses-outline" onPress={props.onSupport} /> : null}
       </ScrollView>
@@ -987,6 +1011,37 @@ function HelperJobDetail(props: { request: ServiceRequest; helper: typeof HELPER
       </ScrollView>
     </View>
   );
+}
+
+
+function CustomerReviewScreen({ request, helper, existingReview, onBack, onSave }: {
+  request: ServiceRequest;
+  helper?: typeof HELPERS[number];
+  existingReview?: ServiceReview;
+  onBack: () => void;
+  onSave: (rating: number, comment: string) => void;
+}) {
+  const [rating, setRating] = useState(existingReview?.rating ?? 5);
+  const [comment, setComment] = useState(existingReview?.comment ?? "");
+  const labels = ["", "Poor", "Fair", "Good", "Very good", "Excellent"];
+  return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <BackHeader title="Rate your service" onBack={onBack} />
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.subPageContent}>
+      <View style={styles.reviewHero}>
+        <View style={styles.reviewAvatar}><Ionicons name="person" size={25} color={C.primary} /></View>
+        <Text style={styles.reviewHeadline}>How was your experience?</Text>
+        <Text style={styles.reviewSub}>{helper?.name ?? "Your helper"} · {serviceFor(request.serviceId).shortName} · {request.id}</Text>
+      </View>
+      <Text style={styles.inputLabel}>Your rating</Text>
+      <View style={styles.ratingPicker}>{[1,2,3,4,5].map((star) => <Pressable key={star} accessibilityRole="button" accessibilityLabel={star + " star"} onPress={() => setRating(star)} style={styles.ratingStarButton}><Ionicons name={star <= rating ? "star" : "star-outline"} size={35} color="#C58B37" /></Pressable>)}</View>
+      <Text style={styles.ratingLabel}>{labels[rating]}</Text>
+      <Text style={styles.inputLabel}>Tell us a little more (optional)</Text>
+      <TextInput value={comment} onChangeText={setComment} style={[styles.textInput, styles.reviewComment]} multiline textAlignVertical="top" maxLength={500} placeholder="What went well? Is there anything we should improve?" placeholderTextColor={C.subtle} />
+      <Text style={styles.reviewCounter}>{comment.length}/500</Text>
+      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>This review is saved locally for the preview. It is not published, sent to the helper or used to change public ratings.</Text></View>
+      <AppButton label={existingReview ? "Save review changes" : "Submit review"} icon="checkmark" onPress={() => onSave(rating, comment)} />
+    </ScrollView>
+  </KeyboardAvoidingView>;
 }
 
 function NotificationsScreen(props: {
@@ -1229,6 +1284,16 @@ const styles = StyleSheet.create({
   notificationAction: { paddingVertical: 16 },
   addressRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line },
   addressText: { flex: 1, color: C.ink, fontSize: 12, lineHeight: 17 },
+  reviewHero: { alignItems: "center", backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 18, padding: 18, marginBottom: 20 },
+  reviewAvatar: { width: 54, height: 54, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: C.primarySoft, marginBottom: 12 },
+  reviewHeadline: { color: C.ink, fontSize: 18, fontWeight: "800" },
+  reviewSub: { color: C.secondary, fontSize: 11, marginTop: 5, textAlign: "center" },
+  ratingPicker: { flexDirection: "row", justifyContent: "center", gap: 9, paddingVertical: 12 },
+  ratingStarButton: { minWidth: 40, minHeight: 45, alignItems: "center", justifyContent: "center" },
+  ratingLabel: { color: C.primary, textAlign: "center", fontSize: 12, fontWeight: "800", marginBottom: 17 },
+  reviewComment: { minHeight: 120, paddingTop: 13, lineHeight: 19 },
+  reviewCounter: { textAlign: "right", color: C.subtle, fontSize: 10, marginTop: 5, marginBottom: 12 },
+  savedReviewStars: { flexDirection: "row", gap: 4, marginTop: 9 },
   preferenceGroup: { borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, paddingHorizontal: 14 },
   preferenceRow: { minHeight: 82, flexDirection: "row", alignItems: "center", gap: 16, borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 12 },
   preferenceTitle: { color: C.ink, fontSize: 13, fontWeight: "800" },
