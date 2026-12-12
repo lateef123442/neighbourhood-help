@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Alert, Animated, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView,
+  AccessibilityInfo, Alert, Animated, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView,
   StatusBar, StyleSheet, Switch, Text, TextInput, View
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -98,6 +98,7 @@ function NativeApp() {
   const [returnTab, setReturnTab] = useState<ViewId>("home");
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
   const [selectedServiceId, setSelectedServiceId] = useState<string | null>(null);
+  const [reduceMotion, setReduceMotion] = useState(false);
   const [trackingEnabled, setTrackingEnabled] = useState(false);
   const [trackingRequestId, setTrackingRequestId] = useState<string | null>(null);
   const screenOpacity = useRef(new Animated.Value(1)).current;
@@ -134,6 +135,18 @@ function NativeApp() {
   }, [state, loaded]);
 
   useEffect(() => {
+    let mounted = true;
+    AccessibilityInfo.isReduceMotionEnabled().then((enabled) => { if (mounted) setReduceMotion(enabled); }).catch(() => undefined);
+    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduceMotion);
+    return () => { mounted = false; subscription.remove(); };
+  }, []);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      screenOpacity.setValue(1);
+      screenTranslate.setValue(0);
+      return;
+    }
     screenOpacity.setValue(0);
     screenTranslate.setValue(8);
     const animation = Animated.parallel([
@@ -142,7 +155,7 @@ function NativeApp() {
     ]);
     animation.start();
     return () => animation.stop();
-  }, [view, screenOpacity, screenTranslate]);
+  }, [view, screenOpacity, screenTranslate, reduceMotion]);
 
   const goBack = () => setView(returnTab);
   const startCompose = (serviceId: string | null) => {
@@ -607,7 +620,7 @@ function NativeApp() {
         <View style={styles.helperStatusCard}>
           <View style={styles.helperStatusTop}>
             <View style={{ flex: 1 }}><Text style={styles.helperStatusTitle}>{state.helperOnline ? "You're online" : "You're offline"}</Text><Text style={styles.helperStatusSub}>{state.helperOnline ? "You can receive suitable requests." : "New requests are paused for now."}</Text></View>
-            <Switch value={state.helperOnline} onValueChange={(value) => setState((previous) => ({ ...previous, helperOnline: value }))} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={state.helperOnline ? C.primary : "#FFFFFF"} />
+            <Switch accessibilityLabel="Helper availability" value={state.helperOnline} onValueChange={(value) => setState((previous) => ({ ...previous, helperOnline: value }))} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={state.helperOnline ? C.primary : "#FFFFFF"} />
           </View>
           <View style={styles.helperStats}>
             <View><Text style={styles.helperStatValue}>{jobs.length}</Text><Text style={styles.helperStatLabel}>Active jobs</Text></View><View style={styles.statDivider} />
@@ -940,7 +953,7 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
       <Text style={styles.inputLabel}>Services you can provide</Text>
       <View style={styles.helperChoiceList}>{SERVICES.map((service) => {
         const selected = services.includes(service.id);
-        return <Pressable accessibilityRole="button" key={service.id} onPress={() => toggle(services, service.id, setServices)} style={[styles.helperChoice, selected && styles.helperChoiceActive]}>
+        return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected }} accessibilityLabel={service.name} key={service.id} onPress={() => toggle(services, service.id, setServices)} style={[styles.helperChoice, selected && styles.helperChoiceActive]}>
           <ServiceIcon service={service} size={18} /><Text style={[styles.helperChoiceText, selected && styles.helperChoiceTextActive]}>{service.name}</Text>
           <Ionicons name={selected ? "checkbox" : "square-outline"} size={19} color={selected ? C.primary : C.subtle} />
         </Pressable>;
@@ -948,12 +961,12 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
       <Text style={styles.inputLabel}>Neighbourhoods you can cover</Text>
       <View style={styles.helperAreaGrid}>{HELPER_COVERAGE_AREAS.map((area) => {
         const selected = areas.includes(area);
-        return <Pressable accessibilityRole="button" key={area} onPress={() => toggle(areas, area, setAreas)} style={[styles.helperAreaChip, selected && styles.helperAreaChipActive]}>
+        return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected }} accessibilityLabel={area} key={area} onPress={() => toggle(areas, area, setAreas)} style={[styles.helperAreaChip, selected && styles.helperAreaChipActive]}>
           <Text style={[styles.helperAreaText, selected && styles.helperAreaTextActive]}>{area}</Text>
           {selected ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}
         </Pressable>;
       })}</View>
-      <View style={styles.helperApplicationAvailabilityCard}><View style={{ flex: 1 }}><Text style={styles.helperApplicationValueTitle}>Available for work</Text><Text style={styles.helperApplicationValueDetail}>This is your stated preference, not an approval status.</Text></View><Switch value={available} onValueChange={setAvailable} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={available ? C.primary : "#FFFFFF"} /></View>
+      <View style={styles.helperApplicationAvailabilityCard}><View style={{ flex: 1 }}><Text style={styles.helperApplicationValueTitle}>Available for work</Text><Text style={styles.helperApplicationValueDetail}>This is your stated preference, not an approval status.</Text></View><Switch accessibilityLabel="Available for work" value={available} onValueChange={setAvailable} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={available ? C.primary : "#FFFFFF"} /></View>
       <Pressable accessibilityRole="button" onPress={() => setConsent(!consent)} style={styles.helperApplicationConsentRow}><Ionicons name={consent ? "checkbox" : "square-outline"} size={22} color={consent ? C.primary : C.subtle} /><Text style={styles.helperApplicationConsentText}>I understand that identity, profile-photo and service checks are required before receiving real customer requests.</Text></Pressable>
       <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Your selected photo and ID image references are kept as they were. Editing this form does not upload documents or notify a real reviewer.</Text></View>
       <AppButton label="Save application changes" icon="checkmark" onPress={() => {
@@ -968,7 +981,7 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
 }
 
 function NotificationPreferenceRow({ title, detail, value, onChange }: { title: string; detail: string; value: boolean; onChange: (next: boolean) => void }) {
-  return <View style={styles.preferenceRow}><View style={{ flex: 1 }}><Text style={styles.preferenceTitle}>{title}</Text><Text style={styles.preferenceDetail}>{detail}</Text></View><Switch value={value} onValueChange={onChange} trackColor={{ false: "#D8DED9", true: "#9DCBB0" }} thumbColor={value ? C.primary : "#FFFFFF"} /></View>;
+  return <View style={styles.preferenceRow}><View style={{ flex: 1 }}><Text style={styles.preferenceTitle}>{title}</Text><Text style={styles.preferenceDetail}>{detail}</Text></View><Switch accessibilityLabel={title} value={value} onValueChange={onChange} trackColor={{ false: "#D8DED9", true: "#9DCBB0" }} thumbColor={value ? C.primary : "#FFFFFF"} /></View>;
 }
 
 function NotificationPreferencesScreen({ preferences, onBack, onChange }: { preferences: NotificationPreferences; onBack: () => void; onChange: (next: NotificationPreferences) => void }) {
@@ -1015,7 +1028,7 @@ function HelperProfileEditScreen({ helper, onBack, onSave }: {
       <Text style={styles.inputLabel}>Services you provide</Text>
       <View style={styles.helperChoiceList}>{SERVICES.map((service) => {
         const selected = services.includes(service.id);
-        return <Pressable accessibilityRole="button" key={service.id} onPress={() => toggle(services, service.id, setServices)} style={[styles.helperChoice, selected && styles.helperChoiceActive]}>
+        return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected }} accessibilityLabel={service.name} key={service.id} onPress={() => toggle(services, service.id, setServices)} style={[styles.helperChoice, selected && styles.helperChoiceActive]}>
           <ServiceIcon service={service} size={18} /><Text style={[styles.helperChoiceText, selected && styles.helperChoiceTextActive]}>{service.name}</Text>
           <Ionicons name={selected ? "checkbox" : "square-outline"} size={19} color={selected ? C.primary : C.subtle} />
         </Pressable>;
@@ -1023,7 +1036,7 @@ function HelperProfileEditScreen({ helper, onBack, onSave }: {
       <Text style={styles.inputLabel}>Neighbourhoods you cover</Text>
       <View style={styles.helperAreaGrid}>{HELPER_COVERAGE_AREAS.map((area) => {
         const selected = areas.includes(area);
-        return <Pressable accessibilityRole="button" key={area} onPress={() => toggle(areas, area, setAreas)} style={[styles.helperAreaChip, selected && styles.helperAreaChipActive]}>
+        return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected }} accessibilityLabel={area} key={area} onPress={() => toggle(areas, area, setAreas)} style={[styles.helperAreaChip, selected && styles.helperAreaChipActive]}>
           <Text style={[styles.helperAreaText, selected && styles.helperAreaTextActive]}>{area}</Text>
           {selected ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}
         </Pressable>;
@@ -1147,7 +1160,7 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
         <Text style={styles.formSubtitle}>Choose a service. We'll find an eligible helper in your area.</Text>
         <View style={styles.allServicesGrid}>
           {SERVICES.map((service) => (
-            <Pressable accessibilityRole="button" key={service.id} onPress={() => setServiceId(service.id)} style={[styles.chooseService, serviceId === service.id && styles.chooseServiceSelected]}>
+            <Pressable accessibilityRole="radio" accessibilityState={{ selected: serviceId === service.id }} accessibilityLabel={service.name} key={service.id} onPress={() => setServiceId(service.id)} style={[styles.chooseService, serviceId === service.id && styles.chooseServiceSelected]}>
               <ServiceIcon service={service} size={19} />
               <Text style={[styles.chooseServiceText, serviceId === service.id && styles.chooseServiceTextSelected]}>{service.shortName}</Text>
               {serviceId === service.id ? <Ionicons name="checkmark-circle" size={16} color={C.primary} /> : null}
@@ -1204,7 +1217,7 @@ function RoutineComposeScreen(props: {
         <Text style={styles.inputLabel}>Service</Text>
         <View style={styles.allServicesGrid}>
           {SERVICES.map((service) => (
-            <Pressable accessibilityRole="button" key={service.id} onPress={() => setServiceId(service.id)} style={[styles.chooseService, serviceId === service.id && styles.chooseServiceSelected]}>
+            <Pressable accessibilityRole="radio" accessibilityState={{ selected: serviceId === service.id }} accessibilityLabel={service.name} key={service.id} onPress={() => setServiceId(service.id)} style={[styles.chooseService, serviceId === service.id && styles.chooseServiceSelected]}>
               <ServiceIcon service={service} size={19} />
               <Text style={[styles.chooseServiceText, serviceId === service.id && styles.chooseServiceTextSelected]}>{service.shortName}</Text>
               {serviceId === service.id ? <Ionicons name="checkmark-circle" size={16} color={C.primary} /> : null}
@@ -1361,7 +1374,7 @@ function IssueReportScreen({ request, existingCase, onBack, onSave }: {
       <Text style={styles.inputLabel}>Issue type</Text>
       <View style={styles.issueCategoryList}>{categories.map((item) => {
         const selected = category === item;
-        return <Pressable accessibilityRole="button" key={item} onPress={() => setCategory(item)} style={[styles.issueCategory, selected && styles.issueCategoryActive]}>
+        return <Pressable accessibilityRole="radio" accessibilityState={{ selected }} accessibilityLabel={item} key={item} onPress={() => setCategory(item)} style={[styles.issueCategory, selected && styles.issueCategoryActive]}>
           <Text style={[styles.issueCategoryText, selected && styles.issueCategoryTextActive]}>{item}</Text>
           <Ionicons name={selected ? "radio-button-on" : "radio-button-off"} size={18} color={selected ? C.primary : C.subtle} />
         </Pressable>;
