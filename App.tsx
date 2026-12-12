@@ -472,7 +472,19 @@ function NativeApp() {
 
   const customerInbox = () => (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-      <ScreenHeading title="Inbox" subtitle="Messages from the Neighbourhood Help team." />
+      <ScreenHeading title="Inbox" subtitle="Messages and reports connected to your service requests." />
+      {state.supportCases.length ? <View style={styles.supportCasesSection}>
+        <SectionHeading title="Your issue reports" />
+        {state.supportCases.map((item) => {
+          const request = state.requests.find((candidate) => candidate.id === item.requestId);
+          return <Pressable key={item.id} onPress={() => { if (request) openIssueReport(request); }} style={({ pressed }) => [styles.supportCaseCard, pressed && styles.pressed]}>
+            <View style={styles.supportCaseIcon}><Ionicons name="flag-outline" size={17} color={C.primary} /></View>
+            <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{item.category}</Text><Text style={styles.rowSub}>{request?.taskTitle ?? item.requestId} · {item.requestId}</Text><Text style={styles.smallMuted}>Saved {formatTime(item.createdAt)} · {item.status.toUpperCase()}</Text></View>
+            <Ionicons name="chevron-forward" size={16} color={C.subtle} />
+          </Pressable>;
+        })}
+      </View> : null}
+      <SectionHeading title="Support conversation" />
       <View style={styles.supportHeader}>
         <View style={styles.supportAvatar}><Ionicons name="chatbubbles-outline" size={22} color="#FFFFFF" /></View>
         <View style={{ flex: 1 }}><Text style={styles.cardTitle}>Neighbourhood Help support</Text><Text style={styles.rowSub}>Usually replies within a few hours</Text></View><View style={styles.onlineDot} />
@@ -1358,6 +1370,9 @@ const styles = StyleSheet.create({
   issueReportCard: { flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 15, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, padding: 13, marginTop: 8 },
   issueReportTitle: { color: C.ink, fontSize: 12, fontWeight: "800" },
   issueReportDetail: { color: C.secondary, fontSize: 9, lineHeight: 14, marginTop: 3 },
+  supportCasesSection: { marginBottom: 13 },
+  supportCaseCard: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 14, padding: 12, marginBottom: 7 },
+  supportCaseIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   reviewHero: { alignItems: "center", backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 18, padding: 18, marginBottom: 20 },
   reviewAvatar: { width: 54, height: 54, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: C.primarySoft, marginBottom: 12 },
   reviewHeadline: { color: C.ink, fontSize: 18, fontWeight: "800" },

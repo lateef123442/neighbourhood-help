@@ -123,6 +123,6 @@ Complete privacy policy and terms, data inventory and retention schedules, conse
 
 ## Explicitly not production-ready in the current repository
 
-Customer reviews can be created or edited against a completed request in the local preview; public ratings, moderation and helper reputation aggregation require backend services.
+Customer reviews can be created or edited against a completed request in the local preview; public ratings, moderation and helper reputation aggregation require backend services. Request-linked issue reports can be recorded, edited and reopened from the Inbox locally; they are not routed to an operations agent.
 
 The current project is a single-device frontend preview. Sign-in does not authenticate with a server, password reset sends no email, helper documents are not uploaded or verified, helper approval is not performed, job matching is local demo logic, data does not sync across phones, support replies are simulated, notifications are not push notifications, payments and payouts are not connected, and location sharing is foreground-only. A successful TypeScript check or Expo bundle export is not an App Store or Play Store release build.
