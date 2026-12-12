@@ -519,12 +519,34 @@ export async function cancelMyPrivacyRequest(requestId: string): Promise<{ id: s
 }
 
 
+export interface PaystackQuote {
+  status: "ready" | "not_configured" | "payment_pending" | "initializing" | "paid" | "refund_pending" | "no_payment_required";
+  request_id: string;
+  service_name: string;
+  pricing_id?: string | null;
+  intent_id?: string | null;
+  amount_minor?: number | null;
+  currency?: string | null;
+  reference?: string | null;
+  authorization_url?: string | null;
+  paid_at?: string | null;
+  message?: string;
+}
 export interface PaystackCheckout {
-  intent_id: string; authorization_url: string; amount_minor: number; currency: string; reference: string;
+  status: "ready" | "initializing" | "payment_pending" | "captured" | "refund_pending" | "failed" | "abandoned";
+  intent_id: string;
+  request_id: string;
+  authorization_url?: string;
+  amount_minor: number;
+  currency: string;
+  reference: string;
 }
-export async function createPaystackCheckout(requestId: string): Promise<PaystackCheckout> {
-  return authenticatedFunctionFetch<PaystackCheckout>("neighbourhood-help-payments", "POST", { action: "create_checkout", requestId });
+export async function getPaystackQuote(requestId: string): Promise<PaystackQuote> {
+  return authenticatedFunctionFetch<PaystackQuote>("neighbourhood-help-payments", "POST", { action: "quote", requestId });
 }
-export async function verifyPaystackPayment(paymentIntentId: string): Promise<{ status: string; request_id: string; matching?: unknown }> {
+export async function createPaystackCheckout(requestId: string, pricingId: string): Promise<PaystackCheckout> {
+  return authenticatedFunctionFetch<PaystackCheckout>("neighbourhood-help-payments", "POST", { action: "create_checkout", requestId, pricingId });
+}
+export async function verifyPaystackPayment(paymentIntentId: string): Promise<{ status: string; request_id: string; matching?: unknown; intent_id?: string; amount_minor?: number; currency?: string; reference?: string }> {
   return authenticatedFunctionFetch("neighbourhood-help-payments", "POST", { action: "verify", paymentIntentId });
 }

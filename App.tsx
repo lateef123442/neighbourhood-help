@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AccessibilityInfo, ActivityIndicator, Alert, Animated, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView,
+  AccessibilityInfo, ActivityIndicator, Alert, Animated, AppState as NativeAppState, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView,
   Share, StatusBar, StyleSheet, Switch, Text, TextInput, View
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -16,10 +16,10 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, createPaystackCheckout, verifyPaystackPayment } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
-import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemotePrivacyRequest, PaystackCheckout } from "./src/native/api";
+import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemotePrivacyRequest, PaystackCheckout, PaystackQuote } from "./src/native/api";
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "you";
 type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "helper-phone-verification" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre";
@@ -1489,50 +1489,170 @@ function HelpCentreScreen({ mode, onBack, onContact }: { mode: "customer" | "hel
 }
 
 function PaymentsScreen({ request, onBack, onHelp, onPaid }: { request: ServiceRequest | null; onBack: () => void; onHelp: () => void; onPaid: () => void }) {
+  const [quote, setQuote] = useState<PaystackQuote | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
   const [checkout, setCheckout] = useState<PaystackCheckout | null>(null);
   const [busy, setBusy] = useState<"checkout" | "verify" | null>(null);
   const [notice, setNotice] = useState("");
-  const startCheckout = async () => {
-    if (!request) { setNotice("Open one of your service requests to start payment."); return; }
-    if (!/^[0-9a-f-]{36}$/i.test(request.id)) { setNotice("Sign in with a verified account to pay for a live service request."); return; }
-    setBusy("checkout"); setNotice("");
-    try {
-      const result = await createPaystackCheckout(request.id);
-      setCheckout(result);
-      await Linking.openURL(result.authorization_url);
-      setNotice("Complete payment securely on Paystack, then return here and verify it. Do not pay twice.");
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Secure checkout is not available yet.");
-    } finally { setBusy(null); }
+  const formatAmount = (minor: number, currency: string) => {
+    try { return new Intl.NumberFormat("en-NG", { style: "currency", currency }).format(minor / 100); }
+    catch { return `${currency.toUpperCase()} ${(minor / 100).toFixed(2)}`; }
   };
+  const loadQuote = async () => {
+    if (!request || !/^[0-9a-f-]{36}$/i.test(request.id)) return;
+    setQuoteLoading(true); setNotice("");
+    try {
+      const result = await getPaystackQuote(request.id);
+      setQuote(result);
+      if (result.intent_id && result.amount_minor != null && result.currency) {
+        const resumed: PaystackCheckout = {
+          status: result.status === "paid" ? "captured" : result.status === "payment_pending" ? "payment_pending" : "initializing",
+          intent_id: result.intent_id, request_id: result.request_id,
+          authorization_url: result.authorization_url ?? undefined,
+          amount_minor: result.amount_minor, currency: result.currency, reference: result.reference ?? "",
+        };
+        setCheckout(resumed);
+      } else setCheckout(null);
+      if (result.status === "not_configured") setNotice(result.message ?? "A final service total is not available yet. Please contact support for a quote.");
+      else if (result.status === "refund_pending") setNotice("We received your payment, but this request could not continue. A refund has been queued for review. Contact support with the receipt reference.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "We could not load your service total. Please refresh.");
+    } finally { setQuoteLoading(false); }
+  };
+  useEffect(() => {
+    setQuote(null); setCheckout(null); setNotice("");
+    if (request && /^[0-9a-f-]{36}$/i.test(request.id)) void loadQuote();
+  }, [request?.id]);
+
   const verifyPayment = async () => {
-    if (!checkout) return;
+    const intentId = checkout?.intent_id ?? quote?.intent_id ?? undefined;
+    if (!intentId || busy) return;
     setBusy("verify"); setNotice("");
     try {
-      const result = await verifyPaystackPayment(checkout.intent_id);
-      if (result.status === "captured") { Alert.alert("Payment confirmed", "Paystack verified your payment. Your request is now released for helper matching."); onPaid(); }
-      else if (result.status === "refund_pending") { setNotice("Payment was received after the request could no longer proceed. A refund has been queued for review. Contact support for updates."); }
-      else if (result.status === "failed" || result.status === "abandoned") { setNotice("Paystack did not confirm a successful payment. You can start a new checkout when ready."); setCheckout(null); }
-      else { setNotice("Paystack has not confirmed the payment yet. Do not pay again; check again shortly."); }
-    } catch (error) { setNotice(error instanceof Error ? error.message : "Payment verification could not be completed. Please try again."); }
-    finally { setBusy(null); }
+      const result = await verifyPaystackPayment(intentId);
+      if (result.status === "captured") {
+        setQuote((previous) => previous ? { ...previous, status: "paid", intent_id: result.intent_id ?? intentId,
+          amount_minor: result.amount_minor ?? previous.amount_minor, currency: result.currency ?? previous.currency,
+          reference: result.reference ?? previous.reference } : previous);
+        Alert.alert("Payment confirmed", "Paystack has confirmed this payment. Your request can now continue to helper matching.");
+        onPaid();
+      } else if (result.status === "refund_pending") {
+        setQuote((previous) => previous ? { ...previous, status: "refund_pending" } : previous);
+        setNotice("Payment received, but the request could not continue. A refund has been queued for review. Please contact support.");
+      } else if (result.status === "failed" || result.status === "abandoned") {
+        setCheckout(null);
+        setNotice("Paystack did not confirm a successful payment. No paid status has been recorded. Refresh the price before trying again.");
+        await loadQuote();
+      } else {
+        setNotice("Paystack has not confirmed the payment yet. Do not pay again. We are checking the same payment reference; refresh its status shortly.");
+      }
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "We could not verify the payment yet. Do not pay again; try checking the same payment status.");
+    } finally { setBusy(null); }
   };
+  useEffect(() => {
+    if (!checkout?.intent_id) return;
+    const subscription = NativeAppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") void verifyPayment();
+    });
+    return () => subscription.remove();
+  }, [checkout?.intent_id]);
+
+  const openSavedCheckout = async () => {
+    if (!checkout?.authorization_url || busy) return;
+    try {
+      await Linking.openURL(checkout.authorization_url);
+      setNotice("Finish the payment on Paystack. When you return to the app, we will check this same payment reference. Do not start another payment.");
+    } catch {
+      setNotice("We could not open Paystack on this device. Your checkout is saved; try again or use the payment-status button. You will not be given a new payment reference.");
+    }
+  };
+  const recoverCheckout = async () => {
+    if (!request || !quote?.pricing_id || busy) return;
+    setBusy("checkout"); setNotice("");
+    try {
+      const result = await createPaystackCheckout(request.id, quote.pricing_id);
+      setCheckout(result);
+      if (result.status === "captured") { setQuote((previous) => previous ? { ...previous, status: "paid" } : previous); onPaid(); return; }
+      if (result.authorization_url) {
+        await Linking.openURL(result.authorization_url);
+        setNotice("We reopened the existing Paystack checkout. It uses the same reference and total. Do not start another payment.");
+      } else {
+        setNotice("The same checkout is still being checked. Do not pay again. Try refreshing its status in a moment.");
+      }
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "We could not recover the saved checkout yet. Do not start another payment.");
+    } finally { setBusy(null); }
+  };
+
+  const startCheckout = () => {
+    if (!request || !quote?.pricing_id || quote.amount_minor == null || !quote.currency) {
+      setNotice("The exact service total is not ready yet. No payment has been started."); return;
+    }
+    const amount = formatAmount(quote.amount_minor, quote.currency);
+    Alert.alert("Confirm your service total", `${quote.service_name}
+
+Total due now: ${amount}
+
+This is the amount Neighbourhood Help will send to Paystack. Check it before continuing.`, [
+      { text: "Review again", style: "cancel" },
+      { text: `Pay ${amount}`, onPress: () => { void (async () => {
+        setBusy("checkout"); setNotice("");
+        try {
+          const result = await createPaystackCheckout(request.id, quote.pricing_id!);
+          setCheckout(result);
+          if (result.status === "captured") { setQuote((previous) => previous ? { ...previous, status: "paid" } : previous); onPaid(); return; }
+          if (result.status === "payment_pending" || result.status === "initializing") {
+            setNotice("A checkout already exists for this request. We are reusing the same payment reference to prevent duplicate charges. Do not pay again; check its status or resume the saved checkout.");
+            if (result.authorization_url) await Linking.openURL(result.authorization_url);
+            return;
+          }
+          if (!result.authorization_url) { setNotice("Paystack is still preparing your secure checkout. Do not tap Pay again; refresh the payment status shortly."); return; }
+          await Linking.openURL(result.authorization_url);
+          setNotice("Finish the payment on Paystack. When you return, we will check this same payment reference. Do not pay again.");
+        } catch (error) {
+          setNotice(error instanceof Error ? error.message : "We could not open secure checkout. Your request has not been marked paid. Refresh the status before trying again.");
+        } finally { setBusy(null); }
+      })(); } },
+    ]);
+  };
+
+  const isPaid = quote?.status === "paid" || request?.paymentState === "paid";
+  const hasTotal = quote?.amount_minor != null && Boolean(quote.currency);
   return <View style={styles.flex}>
     <BackHeader title="Payments & receipts" onBack={onBack} />
     <ScrollView contentContainerStyle={styles.subPageContent}>
       {request ? <>
-        <View style={styles.placeholderHero}><View style={styles.placeholderIcon}><Ionicons name="card-outline" size={25} color={C.primary} /></View><Text style={styles.placeholderTitle}>{request.paymentState === "paid" ? "Payment confirmed." : request.paymentState === "unpaid" ? "Secure payment for your request" : "Request payment details"}</Text><Text style={styles.placeholderSub}>{request.taskTitle} · {serviceFor(request.serviceId).name}. The amount and currency are read only from the approved service-pricing table in the backend.</Text></View>
-        {request.paymentState === "paid" ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={styles.noticeText}>This request has a verified payment. No further payment is required.</Text></View> : request.paymentState === "unpaid" ? <>
-          <View style={styles.detailCard}><Text style={styles.sectionTitle}>Before you pay</Text><Text style={styles.cardSub}>You will see the approved charge on Paystack before confirming. Neighbourhood Help does not collect or store your card details.</Text><Text style={styles.cardSub}>Helper matching begins only after the server verifies the exact amount and currency with Paystack.</Text></View>
-          <AppButton label={busy === "checkout" ? "Opening secure checkout…" : "Continue to Paystack"} icon="lock-closed-outline" loading={busy === "checkout"} disabled={busy !== null} onPress={() => { void startCheckout(); }} />
-          {checkout ? <AppButton label={busy === "verify" ? "Verifying with Paystack…" : "I've paid — verify payment"} variant="secondary" icon="refresh-outline" loading={busy === "verify"} disabled={busy !== null} onPress={() => { void verifyPayment(); }} /> : null}
-        </> : <Text style={styles.cardSub}>No payment is due for this request.</Text>}
-      </> : <>
-        <View style={styles.placeholderHero}><View style={styles.placeholderIcon}><Ionicons name="card-outline" size={25} color={C.primary} /></View><Text style={styles.placeholderTitle}>Payments & receipts</Text><Text style={styles.placeholderSub}>Open an unpaid service request and choose “Continue to secure payment” to begin.</Text></View>
-      </>}
+        <View style={styles.placeholderHero}>
+          <View style={styles.placeholderIcon}><Ionicons name={isPaid ? "checkmark-circle-outline" : "card-outline"} size={25} color={C.primary} /></View>
+          <Text style={styles.placeholderTitle}>{isPaid ? "Payment confirmed" : "Review your service total"}</Text>
+          <Text style={styles.placeholderSub}>{request.taskTitle} · {quote?.service_name ?? serviceFor(request.serviceId).name}. You will see the exact amount and currency here before opening Paystack.</Text>
+        </View>
+        {quoteLoading ? <View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading the approved service total…</Text></View> : null}
+        {hasTotal ? <View style={styles.detailCard}>
+          <Text style={styles.sectionTitle}>Order summary</Text>
+          <DetailRow label="Service" value={quote?.service_name ?? serviceFor(request.serviceId).name} />
+          <DetailRow label="Service total" value={formatAmount(quote!.amount_minor!, quote!.currency!)} />
+          <View style={{ height: 1, backgroundColor: "#EEF0ED", marginVertical: 10 }} />
+          <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Total due now</Text><Text style={styles.priceTotal}>{formatAmount(quote!.amount_minor!, quote!.currency!)}</Text></View>
+          <Text style={styles.formFootnote}>This is the approved catalogue price locked to this checkout. Any change to the catalogue later will not change an existing checkout.</Text>
+        </View> : null}
+        {isPaid ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.noticeText}>Payment confirmed. No further payment is due for this request.</Text>{quote?.reference ? <Text style={styles.smallMuted}>Receipt reference: {quote.reference}</Text> : null}{quote?.paid_at ? <Text style={styles.smallMuted}>Paid {new Date(quote.paid_at).toLocaleString()}</Text> : null}</View></View> : null}
+        {quote?.status === "refund_pending" ? <View style={styles.noticeBox}><Ionicons name="alert-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>A refund is awaiting review. Do not make another payment for this request.</Text></View> : null}
+        {quote?.status === "not_configured" ? <View style={styles.detailCard}><Text style={styles.sectionTitle}>Price not available yet</Text><Text style={styles.cardSub}>{quote.message ?? "We need to confirm the service total before taking payment."}</Text><AppButton label="Talk to support" variant="secondary" icon="chatbubble-ellipses-outline" onPress={onHelp} /></View> : null}
+        {quote?.status === "no_payment_required" ? <Text style={styles.cardSub}>No payment is due for this request.</Text> : null}
+        {!isPaid && quote?.status === "ready" && hasTotal ? <>
+          <View style={styles.detailCard}><Text style={styles.sectionTitle}>Secure payment</Text><Text style={styles.cardSub}>You will confirm the amount above before leaving for Paystack. Neighbourhood Help never asks for your card PIN or OTP in chat or by phone. Helper matching begins only after the server verifies the payment with Paystack.</Text></View>
+          <AppButton label={busy === "checkout" ? "Preparing secure checkout…" : `Pay ${formatAmount(quote!.amount_minor!, quote!.currency!)} with Paystack`} icon="lock-closed-outline" loading={busy === "checkout"} disabled={busy !== null || quoteLoading} onPress={startCheckout} />
+        </> : null}
+        {!isPaid && checkout?.authorization_url ? <AppButton label="Resume saved Paystack checkout" icon="open-outline" variant="secondary" disabled={busy !== null} onPress={() => { void openSavedCheckout(); }} /> : null}
+        {!isPaid && checkout?.status === "initializing" && quote?.pricing_id ? <AppButton label={busy === "checkout" ? "Checking saved checkout…" : "Recover the same checkout"} icon="refresh-outline" variant="secondary" loading={busy === "checkout"} disabled={busy !== null} onPress={() => { void recoverCheckout(); }} /> : null}
+        {!isPaid && (checkout?.intent_id || quote?.intent_id) ? <AppButton label={busy === "verify" ? "Checking same payment…" : "Check payment status"} icon="refresh-outline" variant="secondary" loading={busy === "verify"} disabled={busy !== null} onPress={() => { void verifyPayment(); }} /> : null}
+        {!isPaid && checkout?.status === "initializing" ? <Text style={styles.formFootnote}>A secure checkout is already being prepared for this request. We reuse the same reference to avoid opening a second payment.</Text> : null}
+      </> : <View style={styles.placeholderHero}><View style={styles.placeholderIcon}><Ionicons name="card-outline" size={25} color={C.primary} /></View><Text style={styles.placeholderTitle}>Payments & receipts</Text><Text style={styles.placeholderSub}>Open one of your service requests to view its approved total and payment status.</Text></View>}
       {notice ? <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>{notice}</Text></View> : null}
-      <Text style={styles.formFootnote}>No money is taken until you complete checkout on Paystack. Payment success is confirmed on the server, not trusted from the phone.</Text>
-      <AppButton label="Visit Help Centre" variant="secondary" icon="help-circle-outline" onPress={onHelp} />
+      <AppButton label="Need help with this price? Contact support" variant="secondary" icon="chatbubble-ellipses-outline" onPress={onHelp} />
+      <Text style={styles.formFootnote}>A payment is not marked successful because you return from Paystack. The server verifies Paystack's transaction, amount and currency before updating your request. Never pay twice while a status is pending.</Text>
     </ScrollView>
   </View>;
 }
@@ -2463,6 +2583,7 @@ const styles = StyleSheet.create({
   progressTrack: { height: 5, borderRadius: 5, backgroundColor: "#E8EDE8", overflow: "hidden", marginTop: 14, marginBottom: 9 },
   progressFill: { height: "100%", borderRadius: 5, backgroundColor: C.primary },
   cardFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 13 },
+  priceTotal: { color: C.ink, fontSize: 22, fontWeight: "800", letterSpacing: -0.5 },
   cardTitle: { color: C.ink, fontSize: 14, fontWeight: "700", lineHeight: 20 },
   cardSub: { color: C.secondary, fontSize: 12, lineHeight: 18, marginTop: 4 },
   smallMuted: { color: C.subtle, fontSize: 10, lineHeight: 15 },
