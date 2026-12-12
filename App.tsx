@@ -170,6 +170,14 @@ function NativeApp() {
     setReturnTab("you");
     setView("application-status");
   };
+  const signOut = () => Alert.alert("Sign out?", "You'll return to the welcome screen. Your local preview data will stay saved on this device.", [
+    { text: "Cancel", style: "cancel" },
+    { text: "Sign out", style: "destructive", onPress: () => {
+      setState((previous) => ({ ...previous, entryCompleted: false, mode: "customer" }));
+      setView("home");
+      setTrackingEnabled(false);
+    } }
+  ]);
 
   const patchRequest = (id: string, patch: Partial<ServiceRequest>) => {
     setState((previous) => ({ ...previous, requests: previous.requests.map((item) => item.id === id ? { ...item, ...patch } : item) }));
@@ -412,6 +420,7 @@ function NativeApp() {
         <View style={{ flex: 1 }}><Text style={styles.cardTitle}>Helper workspace</Text><Text style={styles.rowSub}>Switch to the helper side of the app.</Text></View>
         <AppButton label="Switch" onPress={() => switchMode("helper")} compact variant="secondary" />
       </View>
+      <MenuRow icon="log-out-outline" title="Sign out" detail="Return to the welcome screen" onPress={signOut} />
       <Pressable onPress={() => Alert.alert("Reset demo?", "This restores the sample customer and helper data on this device.", [{ text: "Cancel", style: "cancel" }, { text: "Reset", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); } }])} style={styles.resetButton}>
         <Ionicons name="refresh-outline" size={17} color={C.danger} /><Text style={styles.resetText}>Reset demo data</Text>
       </Pressable>
@@ -468,6 +477,7 @@ function NativeApp() {
       {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Application status" detail="Your application is awaiting review" onPress={openApplicationStatus} /> : null}
       <MenuRow icon="settings-outline" title="Availability" detail={state.helperOnline ? "Online and receiving requests" : "Offline"} onPress={() => setState((previous) => ({ ...previous, helperOnline: !previous.helperOnline }))} />
       <View style={styles.modeCard}><View style={styles.modeIcon}><Ionicons name="person-outline" size={21} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.cardTitle}>Customer view</Text><Text style={styles.rowSub}>Return to the customer app.</Text></View><AppButton label="Switch" onPress={() => switchMode("customer")} compact variant="secondary" /></View>
+      <MenuRow icon="log-out-outline" title="Sign out" detail="Return to the welcome screen" onPress={signOut} />
       <Text style={styles.versionText}>Neighbourhood Help · Mobile preview 1.0</Text>
     </ScrollView>
   );
