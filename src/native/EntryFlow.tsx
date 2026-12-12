@@ -1,0 +1,293 @@
+import React, { useState } from "react";
+import {
+  Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
+  Switch, Text, TextInput, View
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { palette as C } from "./theme";
+import { SERVICES } from "./model";
+
+export interface CustomerEntryProfile {
+  name: string;
+  email: string;
+  phone: string;
+  area: string;
+  address: string;
+}
+export interface HelperApplicationDraft {
+  fullName: string;
+  email: string;
+  phone: string;
+  services: string[];
+  areas: string[];
+  available: boolean;
+  verificationConsent: boolean;
+  status: "pending";
+  submittedAt: string;
+}
+interface Props {
+  hasApplication?: HelperApplicationDraft | null;
+  onCustomerAccess: (profile: CustomerEntryProfile) => void;
+  onExploreDemo: () => void;
+  onHelperDemo: () => void;
+  onHelperApplication: (application: HelperApplicationDraft) => void;
+}
+type Route = "welcome" | "login" | "signup" | "forgot" | "forgot-sent" | "onboarding" | "helper-application" | "helper-review";
+
+const AREAS = ["Yaba", "Surulere", "Gbagada", "Ikeja", "Lekki", "Maryland", "Victoria Island", "Ajah"];
+
+function PrimaryButton({ label, onPress, secondary = false, icon }: { label: string; onPress: () => void; secondary?: boolean; icon?: keyof typeof Ionicons.glyphMap }) {
+  return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.action, secondary && s.actionSecondary, pressed && s.pressed]}>
+    {icon ? <Ionicons name={icon} size={18} color={secondary ? C.primary : "#FFFFFF"} /> : null}
+    <Text style={[s.actionText, secondary && s.actionTextSecondary]}>{label}</Text>
+  </Pressable>;
+}
+function BackBar({ onBack, label = "Back" }: { onBack: () => void; label?: string }) {
+  return <Pressable accessibilityRole="button" onPress={onBack} style={s.backBar}><Ionicons name="chevron-back" size={20} color={C.ink} /><Text style={s.backLabel}>{label}</Text></Pressable>;
+}
+function Field({ label, value, onChangeText, placeholder, keyboardType, secureTextEntry, autoCapitalize = "sentences" }: {
+  label: string; value: string; onChangeText: (value: string) => void; placeholder: string;
+  keyboardType?: "default" | "email-address" | "phone-pad"; secureTextEntry?: boolean;
+  autoCapitalize?: "none" | "sentences" | "words";
+}) {
+  return <View style={s.fieldWrap}><Text style={s.fieldLabel}>{label}</Text><TextInput
+    value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={C.subtle}
+    keyboardType={keyboardType ?? "default"} secureTextEntry={secureTextEntry} autoCapitalize={autoCapitalize}
+    autoCorrect={false} style={s.field} /></View>;
+}
+function Progress({ step, total }: { step: number; total: number }) {
+  return <View style={s.progressTrack}><View style={[s.progressFill, { width: ((step + 1) / total * 100) + "%" }]} /></View>;
+}
+function Logo() {
+  return <View style={s.logoRow}><View style={s.logoMark}><Ionicons name="leaf" size={25} color="#FFFFFF" /></View><View><Text style={s.brand}>neighbourhood</Text><Text style={s.brandSub}>HELP</Text></View></View>;
+}
+
+export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onHelperDemo, onHelperApplication }: Props) {
+  const [route, setRoute] = useState<Route>("welcome");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [area, setArea] = useState("Yaba");
+  const [address, setAddress] = useState("");
+  const [onboardingStep, setOnboardingStep] = useState(0);
+  const [helperStep, setHelperStep] = useState(0);
+  const [selectedServices, setSelectedServices] = useState<string[]>(["waste", "water"]);
+  const [selectedAreas, setSelectedAreas] = useState<string[]>(["Yaba"]);
+  const [helperAvailable, setHelperAvailable] = useState(true);
+  const [verificationConsent, setVerificationConsent] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+
+  const toCustomer = () => onCustomerAccess({
+    name: name.trim() || email.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) || "Neighbour",
+    email: email.trim().toLowerCase(), phone: phone.trim(), area, address: address.trim()
+  });
+  const startSignup = () => { setName(""); setEmail(""); setPhone(""); setPassword(""); setConfirmPassword(""); setRoute("signup"); };
+  const submitLogin = () => {
+    if (!email.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || !password.trim()) {
+      Alert.alert("Check your details", "Enter a valid email address and password to continue."); return;
+    }
+    toCustomer();
+  };
+  const submitSignup = () => {
+    if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || password.length < 8) {
+      Alert.alert("Complete your details", "Add your name, a valid email and a password with at least 8 characters."); return;
+    }
+    if (password !== confirmPassword) { Alert.alert("Passwords don't match", "Check both password fields and try again."); return; }
+    setOnboardingStep(0); setRoute("onboarding");
+  };
+  const toggleItem = (list: string[], value: string, setter: (next: string[]) => void) => {
+    setter(list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
+  };
+  const submitHelperApplication = () => {
+    if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || phone.trim().length < 7) {
+      Alert.alert("Complete your details", "Add your name, valid email and phone number first."); return;
+    }
+    if (!selectedServices.length || !selectedAreas.length) {
+      Alert.alert("Choose your coverage", "Select at least one service and one area."); return;
+    }
+    if (!verificationConsent) {
+      Alert.alert("Verification consent needed", "Confirm that you can provide the required identity and profile checks during review."); return;
+    }
+    const application: HelperApplicationDraft = {
+      fullName: name.trim(), email: email.trim().toLowerCase(), phone: phone.trim(),
+      services: selectedServices, areas: selectedAreas, available: helperAvailable,
+      verificationConsent: true, status: "pending", submittedAt: new Date().toISOString()
+    };
+    onHelperApplication(application);
+    setRoute("helper-review");
+  };
+
+  if (route === "welcome") return <ScrollView style={s.screen} contentContainerStyle={s.welcomeContent} showsVerticalScrollIndicator={false}>
+    <View style={s.welcomeHead}><Logo /><View style={s.secureTag}><Ionicons name="shield-checkmark-outline" size={13} color={C.primary} /><Text style={s.secureTagText}>COMMUNITY FIRST</Text></View></View>
+    <View style={s.welcomeHero}>
+      <View style={s.heroIllustration}><View style={s.houseCircle}><Ionicons name="home" size={48} color={C.primary} /></View><View style={s.heroSparkOne}><Ionicons name="sparkles" size={19} color="#C18A47" /></View><View style={s.heroSparkTwo}><Ionicons name="heart" size={17} color="#A96C78" /></View></View>
+      <Text style={s.welcomeEyebrow}>GOOD HELP, CLOSE TO HOME</Text>
+      <Text style={s.welcomeTitle}>Your neighbourhood, working better together.</Text>
+      <Text style={s.welcomeDescription}>Get trusted help with everyday tasks, from household essentials to local repairs.</Text>
+    </View>
+    <View style={s.valueStack}>
+      <View style={s.valueRow}><View style={s.valueIcon}><Ionicons name="checkmark-done-outline" size={19} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={s.valueTitle}>One simple request</Text><Text style={s.valueDetail}>Tell us what you need. We match you to suitable help.</Text></View></View>
+      <View style={s.valueRow}><View style={s.valueIcon}><Ionicons name="shield-checkmark-outline" size={19} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={s.valueTitle}>People checked before matching</Text><Text style={s.valueDetail}>Only approved helpers can receive real requests.</Text></View></View>
+      <View style={s.valueRow}><View style={s.valueIcon}><Ionicons name="navigate-outline" size={19} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={s.valueTitle}>Updates as work progresses</Text><Text style={s.valueDetail}>See the progress of an accepted request.</Text></View></View>
+    </View>
+    <PrimaryButton label="Continue as a customer" icon="arrow-forward" onPress={() => setRoute("login")} />
+    <PrimaryButton label="Create a customer account" secondary onPress={startSignup} />
+    <Pressable onPress={() => { setName(""); setEmail(""); setPhone(""); setHelperStep(0); setRoute("helper-application"); }} style={s.helperLink}><Ionicons name="briefcase-outline" size={17} color={C.primary} /><Text style={s.helperLinkText}>I want to become a helper</Text><Ionicons name="chevron-forward" size={16} color={C.primary} /></Pressable>
+    {hasApplication ? <Pressable onPress={() => setRoute("helper-review")} style={s.reviewLink}><Text style={s.reviewLinkText}>Check my helper application status</Text><Ionicons name="chevron-forward" size={15} color={C.primary} /></Pressable> : null}
+    <Pressable onPress={onExploreDemo} style={s.demoLink}><Text style={s.demoLinkText}>Explore the app preview</Text></Pressable>
+    <Text style={s.bottomNote}>A local app preview · Demo accounts only</Text>
+  </ScrollView>;
+
+  if (route === "login") return <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
+    <BackBar onBack={() => setRoute("welcome")} /><Logo />
+    <Text style={s.formTitle}>Welcome back.</Text><Text style={s.formDescription}>Sign in to pick up where you left off.</Text>
+    <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" />
+    <View><Field label="Password" value={password} onChangeText={setPassword} placeholder="Enter your password" secureTextEntry={!showPassword} autoCapitalize="none" /><Pressable onPress={() => setShowPassword(!showPassword)} style={s.passwordEye}><Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={18} color={C.secondary} /></Pressable></View>
+    <Pressable onPress={() => { setRoute("forgot"); setPassword(""); }} style={s.forgotLink}><Text style={s.forgotText}>Forgot password?</Text></Pressable>
+    <PrimaryButton label="Sign in" icon="arrow-forward" onPress={submitLogin} />
+    <View style={s.authSwitch}><Text style={s.authSwitchText}>New to Neighbourhood Help?</Text><Pressable onPress={startSignup}><Text style={s.authSwitchAction}>Create account</Text></Pressable></View>
+    <View style={s.demoNote}><Ionicons name="information-circle-outline" size={17} color={C.primary} /><Text style={s.demoNoteText}>This preview does not verify passwords against a server. Use any valid email and a non-empty password to explore the screens.</Text></View>
+  </ScrollView></KeyboardAvoidingView>;
+
+  if (route === "signup") return <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
+    <BackBar onBack={() => setRoute("welcome")} /><Logo />
+    <Text style={s.formTitle}>Let's get you started.</Text><Text style={s.formDescription}>Create your customer account in a few steps.</Text>
+    <Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" />
+    <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" />
+    <Field label="Phone number" value={phone} onChangeText={setPhone} placeholder="+234 800 000 0000" keyboardType="phone-pad" />
+    <Field label="Password" value={password} onChangeText={setPassword} placeholder="At least 8 characters" secureTextEntry={!showPassword} autoCapitalize="none" />
+    <Field label="Confirm password" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Enter your password again" secureTextEntry={!showPassword} autoCapitalize="none" />
+    <Pressable onPress={() => setShowPassword(!showPassword)} style={s.passwordToggle}><Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={16} color={C.secondary} /><Text style={s.passwordToggleText}>{showPassword ? "Hide passwords" : "Show passwords"}</Text></Pressable>
+    <PrimaryButton label="Continue" icon="arrow-forward" onPress={submitSignup} />
+    <View style={s.authSwitch}><Text style={s.authSwitchText}>Already have an account?</Text><Pressable onPress={() => setRoute("login")}><Text style={s.authSwitchAction}>Sign in</Text></Pressable></View>
+    <Text style={s.legalNote}>By continuing, you agree to use this preview responsibly. No payment or real service booking is made.</Text>
+  </ScrollView></KeyboardAvoidingView>;
+
+  if (route === "forgot") return <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
+    <BackBar onBack={() => setRoute("login")} /><View style={s.largeIcon}><Ionicons name="lock-closed-outline" size={27} color={C.primary} /></View>
+    <Text style={s.formTitle}>Reset your password.</Text><Text style={s.formDescription}>Enter the email address associated with your account.</Text>
+    <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" />
+    <PrimaryButton label="Continue" icon="arrow-forward" onPress={() => { if (!/^\S+@\S+\.\S+$/.test(email.trim())) { Alert.alert("Enter a valid email", "Check the email address and try again."); return; } setRoute("forgot-sent"); }} />
+    <Text style={s.demoNoteText}>Password recovery is a screen preview only. No email is sent until a backend email service is connected.</Text>
+  </ScrollView></KeyboardAvoidingView>;
+
+  if (route === "forgot-sent") return <View style={s.centerPage}><View style={s.successIcon}><Ionicons name="mail-open-outline" size={30} color={C.primary} /></View><Text style={s.formTitle}>Check your inbox.</Text><Text style={s.formDescription}>The password reset flow is ready for backend integration. In this preview, no message has actually been sent.</Text><PrimaryButton label="Back to sign in" onPress={() => setRoute("login")} /></View>;
+
+  if (route === "onboarding") return <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
+    <BackBar onBack={() => onboardingStep === 0 ? setRoute("signup") : setOnboardingStep(onboardingStep - 1)} label="Previous" />
+    <Text style={s.stepEyebrow}>CUSTOMER SETUP · STEP {onboardingStep + 1} OF 3</Text><Progress step={onboardingStep} total={3} />
+    {onboardingStep === 0 ? <><Text style={s.formTitle}>A little about you.</Text><Text style={s.formDescription}>We'll use these details to personalise your requests.</Text><Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" /><Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" /><Field label="Phone number" value={phone} onChangeText={setPhone} placeholder="+234 800 000 0000" keyboardType="phone-pad" /></> : null}
+    {onboardingStep === 1 ? <><Text style={s.formTitle}>Where should we look?</Text><Text style={s.formDescription}>Your neighbourhood helps us match requests to people who cover your area.</Text><Text style={s.fieldLabel}>Choose your area</Text><View style={s.choiceGrid}>{AREAS.map((item) => <Pressable key={item} onPress={() => setArea(item)} style={[s.choiceChip, area === item && s.choiceChipActive]}><Text style={[s.choiceText, area === item && s.choiceTextActive]}>{item}</Text>{area === item ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}</Pressable>)}</View><Field label="Your usual service address (optional)" value={address} onChangeText={setAddress} placeholder="Street, estate, landmark" /></> : null}
+    {onboardingStep === 2 ? <><View style={s.largeIcon}><Ionicons name="location-outline" size={28} color={C.primary} /></View><Text style={s.formTitle}>You're all set.</Text><Text style={s.formDescription}>We'll ask for location access only when you choose to use your current location for a request. You stay in control of that permission.</Text><View style={s.summaryCard}><Text style={s.summaryLabel}>YOUR PROFILE</Text><Text style={s.summaryValue}>{name || "Your name"}</Text><Text style={s.summaryDetail}>{email}</Text><Text style={s.summaryDetail}>{phone || "Phone not added"}</Text><View style={s.summaryDivider} /><Text style={s.summaryLabel}>YOUR NEIGHBOURHOOD</Text><Text style={s.summaryValue}>{area}, Lagos</Text><Text style={s.summaryDetail}>{address || "You can add a service address later."}</Text></View></> : null}
+    <PrimaryButton label={onboardingStep === 2 ? "Finish setup" : "Continue"} icon={onboardingStep === 2 ? "checkmark" : "arrow-forward"} onPress={() => { if (onboardingStep === 0 && (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()))) { Alert.alert("Complete your profile", "Name and a valid email are required."); return; } if (onboardingStep < 2) setOnboardingStep(onboardingStep + 1); else toCustomer(); }} />
+    {onboardingStep < 2 ? <Pressable onPress={() => onboardingStep === 0 ? setOnboardingStep(1) : setOnboardingStep(2)} style={s.skipLink}><Text style={s.skipText}>Skip for now</Text></Pressable> : null}
+  </ScrollView></KeyboardAvoidingView>;
+
+  if (route === "helper-application") return <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
+    <BackBar onBack={() => helperStep === 0 ? setRoute("welcome") : setHelperStep(helperStep - 1)} label="Previous" />
+    <Text style={s.stepEyebrow}>HELPER APPLICATION · STEP {helperStep + 1} OF 3</Text><Progress step={helperStep} total={3} />
+    {helperStep === 0 ? <><Text style={s.formTitle}>Let's get to know you.</Text><Text style={s.formDescription}>These details help us identify your application and contact you during review.</Text><Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" /><Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" /><Field label="Phone number" value={phone} onChangeText={setPhone} placeholder="+234 800 000 0000" keyboardType="phone-pad" /></> : null}
+    {helperStep === 1 ? <><Text style={s.formTitle}>What can you help with?</Text><Text style={s.formDescription}>Choose every service you can confidently provide. You can update these later.</Text><View style={s.serviceChoices}>{SERVICES.map((item) => { const chosen = selectedServices.includes(item.id); return <Pressable key={item.id} onPress={() => toggleItem(selectedServices, item.id, setSelectedServices)} style={[s.serviceChoice, chosen && s.serviceChoiceActive]}><View style={[s.serviceChoiceIcon, { backgroundColor: item.background }]}><Ionicons name={item.icon as keyof typeof Ionicons.glyphMap} size={18} color={item.color} /></View><Text style={[s.serviceChoiceText, chosen && s.choiceTextActive]}>{item.name}</Text><Ionicons name={chosen ? "checkbox" : "square-outline"} size={19} color={chosen ? C.primary : C.subtle} /></Pressable>; })}</View></> : null}
+    {helperStep === 2 ? <><Text style={s.formTitle}>Where do you work?</Text><Text style={s.formDescription}>Start with the neighbourhoods you can reliably cover.</Text><View style={s.choiceGrid}>{AREAS.map((item) => { const chosen = selectedAreas.includes(item); return <Pressable key={item} onPress={() => toggleItem(selectedAreas, item, setSelectedAreas)} style={[s.choiceChip, chosen && s.choiceChipActive]}><Text style={[s.choiceText, chosen && s.choiceTextActive]}>{item}</Text>{chosen ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}</Pressable>; })}</View><View style={s.availabilityCard}><View style={{ flex: 1 }}><Text style={s.valueTitle}>Ready to receive work</Text><Text style={s.valueDetail}>You can change your availability whenever you need.</Text></View><Switch value={helperAvailable} onValueChange={setHelperAvailable} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={helperAvailable ? C.primary : "#FFFFFF"} /></View><Pressable onPress={() => setVerificationConsent(!verificationConsent)} style={s.consentRow}><Ionicons name={verificationConsent ? "checkbox" : "square-outline"} size={22} color={verificationConsent ? C.primary : C.subtle} /><Text style={s.consentText}>I understand that helper approval requires identity, profile-photo and service checks before I can receive real customer requests.</Text></Pressable></> : null}
+    <PrimaryButton label={helperStep === 2 ? "Submit application" : "Continue"} icon={helperStep === 2 ? "send-outline" : "arrow-forward"} onPress={() => { if (helperStep === 0 && (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || phone.trim().length < 7)) { Alert.alert("Complete your details", "Add your name, valid email and phone number."); return; } if (helperStep === 1 && !selectedServices.length) { Alert.alert("Choose your services", "Select at least one service you can provide."); return; } if (helperStep < 2) setHelperStep(helperStep + 1); else submitHelperApplication(); }} />
+    {helperStep < 2 ? <Pressable onPress={() => setHelperStep(helperStep + 1)} style={s.skipLink}><Text style={s.skipText}>I'll do this later</Text></Pressable> : null}
+  </ScrollView></KeyboardAvoidingView>;
+
+  return <View style={s.centerPage}>
+    <View style={s.successIcon}><Ionicons name="time-outline" size={31} color={C.primary} /></View>
+    <Text style={s.reviewEyebrow}>APPLICATION RECEIVED</Text><Text style={s.formTitle}>Thanks for stepping up.</Text>
+    <Text style={s.formDescription}>Your helper application is saved in this preview and marked as awaiting review.</Text>
+    <View style={s.reviewStatus}><View style={s.pendingDot} /><View style={{ flex: 1 }}><Text style={s.valueTitle}>Under review</Text><Text style={s.valueDetail}>Identity, profile photo and service details need to be checked before real requests can be assigned.</Text></View></View>
+    {hasApplication ? <View style={s.summaryCard}><Text style={s.summaryLabel}>APPLICATION DETAILS</Text><Text style={s.summaryValue}>{hasApplication.fullName}</Text><Text style={s.summaryDetail}>{hasApplication.email}</Text><Text style={s.summaryDetail}>{hasApplication.services.map((id) => SERVICES.find((service) => service.id === id)?.shortName ?? id).join(" · ")}</Text><Text style={s.summaryDetail}>{hasApplication.areas.join(" · ")}</Text></View> : null}
+    <PrimaryButton label="Open customer app" icon="arrow-forward" onPress={onExploreDemo} />
+    <PrimaryButton label="Preview the approved helper demo" secondary icon="briefcase-outline" onPress={onHelperDemo} />
+    <Text style={s.bottomNote}>This is a frontend review state. No real verification has taken place.</Text>
+  </View>;
+}
+
+const s = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: C.background },
+  welcomeContent: { paddingHorizontal: 22, paddingTop: 18, paddingBottom: 34 },
+  welcomeHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 },
+  logoRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 0 },
+  logoMark: { width: 43, height: 43, borderRadius: 15, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" },
+  brand: { color: C.ink, fontSize: 16, fontWeight: "800", letterSpacing: -0.5 },
+  brandSub: { color: C.primary, fontSize: 9, letterSpacing: 2.5, fontWeight: "900", marginTop: 2 },
+  secureTag: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: C.primarySoft, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 20 },
+  secureTagText: { color: C.primary, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
+  welcomeHero: { alignItems: "center", paddingTop: 26, paddingBottom: 20 },
+  heroIllustration: { width: 180, height: 156, alignItems: "center", justifyContent: "center", marginBottom: 20 },
+  houseCircle: { width: 126, height: 126, borderRadius: 42, backgroundColor: "#E3EFE7", alignItems: "center", justifyContent: "center", transform: [{ rotate: "-5deg" }] },
+  heroSparkOne: { position: "absolute", right: 21, top: 20, width: 39, height: 39, borderRadius: 14, backgroundColor: "#F8F0E3", alignItems: "center", justifyContent: "center" },
+  heroSparkTwo: { position: "absolute", left: 13, bottom: 18, width: 36, height: 36, borderRadius: 13, backgroundColor: "#F7EAEC", alignItems: "center", justifyContent: "center" },
+  welcomeEyebrow: { color: C.primary, fontSize: 9, letterSpacing: 1.8, fontWeight: "900", marginBottom: 9 },
+  welcomeTitle: { color: C.ink, fontSize: 28, lineHeight: 34, letterSpacing: -0.8, fontWeight: "800", textAlign: "center", maxWidth: 340 },
+  welcomeDescription: { color: C.secondary, fontSize: 13, lineHeight: 20, textAlign: "center", marginTop: 9, maxWidth: 310 },
+  valueStack: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 19, paddingHorizontal: 14, paddingVertical: 4, marginBottom: 15 },
+  valueRow: { flexDirection: "row", alignItems: "center", gap: 11, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#F0F2EF" },
+  valueIcon: { width: 37, height: 37, borderRadius: 13, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
+  valueTitle: { color: C.ink, fontSize: 13, fontWeight: "800" },
+  valueDetail: { color: C.secondary, fontSize: 11, lineHeight: 16, marginTop: 3 },
+  action: { minHeight: 51, borderRadius: 15, backgroundColor: C.primary, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, paddingHorizontal: 16, marginTop: 9 },
+  actionSecondary: { backgroundColor: C.primarySoft, borderWidth: 1, borderColor: "#D5E7DC" },
+  actionText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
+  actionTextSecondary: { color: C.primary },
+  pressed: { opacity: 0.82, transform: [{ scale: 0.99 }] },
+  helperLink: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 18, paddingVertical: 9 },
+  helperLinkText: { color: C.primary, fontSize: 12, fontWeight: "800" },
+  reviewLink: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 8 },
+  reviewLinkText: { color: C.secondary, fontSize: 11, fontWeight: "700" },
+  demoLink: { alignItems: "center", paddingVertical: 10 },
+  demoLinkText: { color: C.secondary, fontSize: 11, fontWeight: "700", textDecorationLine: "underline" },
+  bottomNote: { color: C.subtle, fontSize: 10, lineHeight: 15, textAlign: "center", marginTop: 15 },
+  formPage: { paddingHorizontal: 22, paddingTop: 12, paddingBottom: 34 },
+  backBar: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 10, marginBottom: 17, alignSelf: "flex-start" },
+  backLabel: { color: C.secondary, fontSize: 12, fontWeight: "700" },
+  formTitle: { color: C.ink, fontSize: 27, lineHeight: 33, letterSpacing: -0.8, fontWeight: "800", marginTop: 23 },
+  formDescription: { color: C.secondary, fontSize: 13, lineHeight: 20, marginTop: 7, marginBottom: 18 },
+  fieldWrap: { marginBottom: 12 },
+  fieldLabel: { color: C.ink, fontSize: 11, fontWeight: "800", marginBottom: 7 },
+  field: { minHeight: 51, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 14, paddingHorizontal: 14, color: C.ink, fontSize: 13 },
+  passwordEye: { position: "absolute", right: 13, bottom: 16 },
+  passwordToggle: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingVertical: 4 },
+  passwordToggleText: { color: C.secondary, fontSize: 11, fontWeight: "700" },
+  forgotLink: { alignSelf: "flex-end", paddingVertical: 8, marginTop: -4 },
+  forgotText: { color: C.primary, fontSize: 11, fontWeight: "800" },
+  authSwitch: { flexDirection: "row", justifyContent: "center", gap: 5, paddingVertical: 18 },
+  authSwitchText: { color: C.secondary, fontSize: 11 },
+  authSwitchAction: { color: C.primary, fontSize: 11, fontWeight: "800" },
+  demoNote: { flexDirection: "row", alignItems: "flex-start", gap: 8, padding: 12, borderRadius: 13, backgroundColor: C.primarySoft, marginTop: 8 },
+  demoNoteText: { color: C.secondary, fontSize: 10, lineHeight: 15, flex: 1, marginTop: 10 },
+  legalNote: { color: C.subtle, fontSize: 10, lineHeight: 15, textAlign: "center", marginTop: 17 },
+  centerPage: { flex: 1, backgroundColor: C.background, alignItems: "center", justifyContent: "center", paddingHorizontal: 24, paddingVertical: 28 },
+  largeIcon: { width: 62, height: 62, borderRadius: 21, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center', marginTop: 8 },
+  successIcon: { width: 72, height: 72, borderRadius: 25, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 17 },
+  stepEyebrow: { color: C.primary, fontSize: 9, fontWeight: "900", letterSpacing: 1.3, marginTop: 10, marginBottom: 9 },
+  progressTrack: { height: 5, backgroundColor: "#E2E9E3", borderRadius: 8, overflow: "hidden", marginBottom: 14 },
+  progressFill: { height: "100%", borderRadius: 8, backgroundColor: C.primary },
+  choiceGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10, marginBottom: 14 },
+  choiceChip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 13, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
+  choiceChipActive: { backgroundColor: C.primarySoft, borderColor: "#BAD7C5" },
+  choiceText: { color: C.secondary, fontSize: 11, fontWeight: "700" },
+  choiceTextActive: { color: C.primary },
+  summaryCard: { alignSelf: "stretch", backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 17, padding: 15, marginVertical: 17 },
+  summaryLabel: { color: C.primary, fontSize: 8, fontWeight: "900", letterSpacing: 1.4, marginBottom: 7 },
+  summaryValue: { color: C.ink, fontSize: 14, fontWeight: "800", marginBottom: 3 },
+  summaryDetail: { color: C.secondary, fontSize: 11, lineHeight: 17 },
+  summaryDivider: { height: 1, backgroundColor: C.line, marginVertical: 12 },
+  skipLink: { alignItems: "center", paddingVertical: 12 },
+  skipText: { color: C.secondary, fontSize: 11, fontWeight: "700" },
+  serviceChoices: { gap: 8, marginTop: 12 },
+  serviceChoice: { minHeight: 54, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 14, paddingHorizontal: 11, flexDirection: "row", alignItems: "center", gap: 10 },
+  serviceChoiceActive: { borderColor: "#BAD7C5", backgroundColor: "#F2F8F4" },
+  serviceChoiceIcon: { width: 33, height: 33, borderRadius: 11, alignItems: "center", justifyContent: "center" },
+  serviceChoiceText: { color: C.ink, fontSize: 11, fontWeight: "700", flex: 1 },
+  availabilityCard: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.surface, padding: 14, borderRadius: 15, borderWidth: 1, borderColor: C.line, marginTop: 14 },
+  consentRow: { flexDirection: "row", alignItems: "flex-start", gap: 9, paddingVertical: 14 },
+  consentText: { color: C.secondary, fontSize: 10, lineHeight: 16, flex: 1 },
+  reviewEyebrow: { color: C.primary, fontSize: 9, fontWeight: "900", letterSpacing: 1.5, marginBottom: 4 },
+  reviewStatus: { flexDirection: "row", alignItems: "flex-start", gap: 11, padding: 15, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 16, alignSelf: "stretch", marginVertical: 13 },
+  pendingDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.amber, marginTop: 4 }
+});
