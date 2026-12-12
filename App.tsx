@@ -18,7 +18,7 @@ import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "you";
-type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview";
+type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "privacy-data";
 const STORAGE_KEY = "neighbourhood-help-native-demo-v1";
 const CURRENT_HELPER_ID = "helper-kemi";
 
@@ -519,6 +519,7 @@ function NativeApp() {
       <MenuRow icon="options-outline" title="Notification preferences" detail="Choose which alerts you want" onPress={() => setView("notification-settings")} />
       <MenuRow icon="help-circle-outline" title="Help and support" detail="Talk to our support team" onPress={() => setView("inbox")} />
       <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Safety guidance, location and completion codes" onPress={() => setView("trust-safety")} />
+      <MenuRow icon="lock-closed-outline" title="Data & privacy" detail="What stays on this device and how to clear it" onPress={() => setView("privacy-data")} />
       <View style={styles.modeCard}>
         <View style={styles.modeIcon}><Ionicons name="briefcase-outline" size={21} color={C.primary} /></View>
         <View style={{ flex: 1 }}><Text style={styles.cardTitle}>Helper workspace</Text><Text style={styles.rowSub}>Switch to the helper side of the app.</Text></View>
@@ -599,6 +600,7 @@ function NativeApp() {
   else if (view === "notification-settings") body = <NotificationPreferencesScreen preferences={state.notificationPreferences} onBack={goBack} onChange={(preferences) => setState((previous) => ({ ...previous, notificationPreferences: preferences }))} />;
   else if (view === "trust-safety") body = <TrustSafetyScreen onBack={goBack} onContactSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />;
   else if (view === "operations-preview") body = <OperationsPreviewScreen section={operationsSection} onSectionChange={setOperationsSection} requests={state.requests} application={state.helperApplication} supportCases={state.supportCases} onBack={() => { setState((previous) => ({ ...previous, entryCompleted: false })); setView("home"); }} />;
+  else if (view === "privacy-data") body = <PrivacyDataScreen onBack={goBack} onClear={() => Alert.alert("Clear local preview data?", "This removes the saved profile, requests, routines, reviews, support reports and helper application from this device. It does not delete a real online account because this preview has no backend account.", [{ text: "Keep data", style: "cancel" }, { text: "Clear data", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setSelectedRequestId(null); } }])} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
     ? <CustomerRequestDetail request={selectedRequest} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} />;
@@ -668,6 +670,25 @@ function NativeApp() {
 
 
 
+
+
+function PrivacyDataScreen({ onBack, onClear }: { onBack: () => void; onClear: () => void }) {
+  return <View style={styles.flex}>
+    <BackHeader title="Data & privacy" onBack={onBack} />
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
+      <View style={styles.privacyIntro}><View style={styles.privacyIcon}><Ionicons name="lock-closed" size={24} color={C.primary} /></View><Text style={styles.privacyTitle}>Your preview data stays on this device.</Text><Text style={styles.privacyDetail}>This build stores demo account and app state locally with AsyncStorage. It does not sync to a Neighbourhood Help server.</Text></View>
+      <Text style={styles.opsSectionTitle}>What this preview stores</Text>
+      {[{ title: "Profile and addresses", detail: "Name, email, phone number, service area and saved addresses." }, { title: "Requests and routines", detail: "Service details, addresses, request progress and recurring schedules." }, { title: "Reviews and issue reports", detail: "Your local ratings, written feedback and reports linked to a request." }, { title: "Helper application", detail: "Contact details, service/area choices, consent and local image URI references. Images are not securely uploaded or verified." }, { title: "Preferences and messages", detail: "Notification category switches and the demo inbox conversation." }].map((item) => <View key={item.title} style={styles.privacyDataRow}><Text style={styles.privacyRowTitle}>{item.title}</Text><Text style={styles.privacyRowDetail}>{item.detail}</Text></View>)}
+      <Text style={styles.opsSectionTitle}>Location use</Text>
+      <View style={styles.privacyDataRow}><Text style={styles.privacyRowTitle}>Foreground only in this preview</Text><Text style={styles.privacyRowDetail}>Location is requested when you use a location feature. The helper tracking preview runs while the app is open and the relevant job screen is active. Background tracking and server-side sharing are not implemented.</Text></View>
+      <Text style={styles.opsSectionTitle}>What is not connected</Text>
+      <View style={styles.privacyDataRow}><Text style={styles.privacyRowDetail}>There is no live account, server upload, remote notification delivery, payment processing, identity verification or production customer-support service in this build.</Text></View>
+      <View style={styles.opsDisclaimer}><Ionicons name="alert-circle-outline" size={17} color={C.amber} /><Text style={styles.opsDisclaimerText}>Do not use real identity documents or sensitive personal information in this frontend preview. Local image references may stop working if the device clears app cache or the app is reinstalled.</Text></View>
+      <AppButton label="Clear all local preview data" variant="danger" icon="trash-outline" onPress={onClear} />
+      <Text style={styles.formFootnote}>This control resets the demo on this phone; it is not a production account-deletion or privacy-request workflow.</Text>
+    </ScrollView>
+  </View>;
+}
 
 function OperationsPreviewScreen({ section, onSectionChange, requests, application, supportCases, onBack }: {
   section: "overview" | "requests" | "helpers" | "issues";
@@ -1417,6 +1438,13 @@ const styles = StyleSheet.create({
   issueReportCard: { flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 15, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, padding: 13, marginTop: 8 },
   issueReportTitle: { color: C.ink, fontSize: 12, fontWeight: "800" },
   issueReportDetail: { color: C.secondary, fontSize: 9, lineHeight: 14, marginTop: 3 },
+  privacyIntro: { backgroundColor: C.primarySoft, borderRadius: 17, padding: 16, marginBottom: 18 },
+  privacyIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", marginBottom: 11 },
+  privacyTitle: { color: C.ink, fontSize: 17, fontWeight: "800" },
+  privacyDetail: { color: C.secondary, fontSize: 11, lineHeight: 17, marginTop: 6 },
+  privacyDataRow: { borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 12 },
+  privacyRowTitle: { color: C.ink, fontSize: 12, fontWeight: "800" },
+  privacyRowDetail: { color: C.secondary, fontSize: 10, lineHeight: 16, marginTop: 4 },
   opsPreviewBanner: { backgroundColor: C.primaryDark, borderRadius: 18, padding: 16, marginBottom: 14 },
   opsPreviewTag: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 6, backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 20, paddingHorizontal: 9, paddingVertical: 6, marginBottom: 12 },
   opsPreviewTagText: { color: "#FFFFFF", fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
