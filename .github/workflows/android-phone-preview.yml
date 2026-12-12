@@ -22,7 +22,7 @@ jobs:
 
       - name: Check Expo access token
         env:
-          EXPO_TOKEN: \${{ secrets.EXPO_TOKEN }}
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           if [ -z "$EXPO_TOKEN" ]; then
             echo "::error::Add EXPO_TOKEN under Settings > Secrets and variables > Actions before running this workflow."
@@ -31,7 +31,7 @@ jobs:
 
       - name: Start Android APK build on Expo
         env:
-          EXPO_TOKEN: \${{ secrets.EXPO_TOKEN }}
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           npx --yes eas-cli@latest build \
             --platform android \
