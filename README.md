@@ -70,3 +70,12 @@ The completion code appears only in the customer view after the helper marks a j
 - [Backend, database and API blueprint](docs/BACKEND_AND_API_BLUEPRINT.md) — proposed architecture only; not implemented.
 
 - [QA and release checklist](docs/QA_AND_RELEASE_CHECKLIST.md) — manual device testing and production launch gates.
+
+
+## Backend API
+
+A separate Node.js/TypeScript API and PostgreSQL database foundation now live in [`backend/`](backend/README.md). The initial PostgreSQL migrations have been applied to the dedicated Neighbourhood Help Supabase project. The API includes account registration and email verification, session login/refresh/revocation, a service and area catalogue, customer request creation/listing/cancellation, and helper application submission/reviewer decision routes.
+
+The mobile app is not yet connected to this API; its current account, request, routine, helper, notification and support flows still use local preview state. Do not use real identity documents or make customer payments until private evidence storage and payment-provider workflows have been deployed and tested. See [`docs/BACKEND_IMPLEMENTATION_STATUS.md`](docs/BACKEND_IMPLEMENTATION_STATUS.md) for the current implementation boundary.
+
+

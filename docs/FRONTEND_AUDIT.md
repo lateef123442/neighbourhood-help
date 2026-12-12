@@ -1,12 +1,12 @@
 # Neighbourhood Help — Frontend Audit and Completion Gate
 
-**Scope:** Expo React Native frontend only. Backend implementation and physical-device testing remain deliberately paused until this audit gate is reviewed. This document records what is actually in the current source; a screen existing in code is not proof that it has been visually or interactively verified on a device.
+**Scope:** Expo React Native frontend audit. Backend implementation has now started separately under `backend/` at the product owner’s direction; this does not close the frontend audit gate. The mobile UI is still a local preview and has not been connected to the deployed API. A screen existing in code is not proof that it has been visually or interactively verified on a device.
 
 ## Current audit result
 
 The main customer, helper and read-only operations journeys are represented by native screens. Recent changes added real request date/time selection and a pre-submit review, recurring schedule date/time selection, helper work-hour rules, request completion/cancellation guards, location stop controls, accessibility labels, role-specific notifications and entry-screen transitions. Automated Node tests, TypeScript and Android/iOS JavaScript bundle exports run in GitHub Actions.
 
-**Frontend sign-off is still open.** A source-level review and successful bundle export do not prove that every layout, animation, touch target, keyboard interaction, OS permission flow or accessibility behaviour renders correctly. Those require visual/runtime review. Do not begin backend implementation or declare the UI production-ready until the remaining frontend gate is completed.
+**Frontend sign-off is still open.** A source-level review and successful bundle export do not prove that every layout, animation, touch target, keyboard interaction, OS permission flow or accessibility behaviour renders correctly. Those require visual/runtime review. Backend work is now proceeding in parallel, but the mobile app must remain clearly identified as a local preview until API integration and physical-device QA are complete.
 
 ## 1. Screen inventory
 
@@ -135,3 +135,4 @@ Current status: **feature-rich frontend preview with automated domain/build chec
 ## Dependency and configuration note
 
 The direct React Native and TypeScript versions reported as mismatched by Expo SDK 58 have been pinned to the SDK-compatible versions. The system date/time picker does not require calendar access; the unnecessary calendar permission config was removed. CI still reports three moderate npm advisories during install; these need a separate dependency-level review before production, without blindly running `npm audit fix --force`.
+

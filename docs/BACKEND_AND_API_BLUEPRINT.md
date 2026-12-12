@@ -1,6 +1,6 @@
 # Neighbourhood Help — Backend, Database and API Blueprint
 
-**Status:** Proposed technical design. The mobile application currently uses local demo data and AsyncStorage. Nothing in this document should be read as an existing API, database, payment integration or deployed service.
+**Status (12 December 2026):** Partially implemented. A separate Node.js/TypeScript API package and PostgreSQL schema now exist in `backend/`. Two tracked migrations have been applied to the dedicated Neighbourhood Help Supabase project, creating 38 public tables, seeding 10 services and 8 areas. The API foundation currently implements account registration and email verification, session rotation/revocation, safe profile reads, service/area catalogue reads, customer request creation/listing/cancellation, and helper application submission/reviewer decisions. The mobile app is still a local preview and is not yet connected to this API.
 
 ## 1. Purpose and system boundaries
 
@@ -327,4 +327,7 @@ Delivery order:
 
 ## 13. Explicit frontend/backend boundary today
 
-The current repository does not yet contain the API described here. Authentication is a local screen flow, helper documents are local image references, approval is not performed, request matching is demo logic, request and routine data remain on one device, notification activity is generated locally, reviews and support reports are not transmitted, payments are not connected, and the operations dashboard is read-only. The next backend stage must implement and test the server-side rules above before these preview screens are presented as production services.
+The repository now contains an initial API and PostgreSQL implementation under `backend/`, but not every route or provider described in this blueprint. Customer registration, email verification, session lifecycle, safe profile reads, catalogue reads, customer request creation/listing/cancellation and helper application submission/reviewer decisions are implemented. The PostgreSQL migrations for identities, roles, sessions, helper applications/evidence metadata, services/areas, requests/offers/assignments, status events, completion-token hashes, location sessions, routines, reviews, support, notifications, payments/payouts, audit, outbox and idempotency are applied to the dedicated Neighbourhood Help database.
+
+The mobile application is not yet connected to the API: its current sign-in/signup, helper screens, requests, routines, support, reviews and notifications still use local preview state. SMTP is not configured for real verification email delivery. Private evidence object storage and upload URLs, live helper matching/offer workers, helper job-state/location endpoints, realtime subscriptions, push delivery, payment/refund/payout providers and a production operations console remain future work. A reviewer approval is rejected unless clean, privately stored and manually reviewed photo/identity evidence records exist. Do not treat the local app's sample approval, completion code, helper profile or request assignment as real service state. The backend must be deployed, the mobile client wired to it, and end-to-end/security tests completed before any public production use.
+
