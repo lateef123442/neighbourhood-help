@@ -103,3 +103,11 @@ test("as-soon-as-available requests use the current local day and time for sched
   const mondayTen = new Date(2026, 11, 14, 10, 0, 0, 0);
   assert.equal(helperScheduleAllowsRequest(schedule, {}, mondayTen), true);
 });
+
+test("a previously eligible offer is rejected after the helper shortens working hours", () => {
+  const booked = new Date(2026, 11, 14, 16, 30, 0, 0);
+  const original = { days: [1, 2, 3, 4, 5], startTime: "09:00", endTime: "17:00" };
+  const updated = { days: [1, 2, 3, 4, 5], startTime: "09:00", endTime: "16:00" };
+  assert.equal(helperScheduleAllowsRequest(original, { scheduledAt: booked.toISOString() }), true);
+  assert.equal(helperScheduleAllowsRequest(updated, { scheduledAt: booked.toISOString() }), false);
+});

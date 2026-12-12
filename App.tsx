@@ -11,7 +11,7 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import MapView, { Marker } from "react-native-maps";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  AppState, GeoPoint, Helper, HELPERS, INITIAL_STATE, HelperAvailabilitySchedule, NotificationPreferences, RequestStatus, Routine, Service, ServiceReview, SupportCase,
+  AppState, GeoPoint, Helper, HELPERS, INITIAL_STATE, HelperAvailabilitySchedule, HelperSupportMessage, NotificationPreferences, RequestStatus, Routine, Service, ServiceReview, SupportCase,
   ServiceRequest, SERVICES, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
@@ -158,6 +158,10 @@ function NativeApp() {
   }, [view, screenOpacity, screenTranslate, reduceMotion]);
 
   const goBack = () => setView(returnTab);
+  const openSupport = () => {
+    setReturnTab(view);
+    setView("inbox");
+  };
   const startCompose = (serviceId: string | null) => {
     setReturnTab(["home", "requests", "routines", "inbox", "jobs", "you"].includes(view) ? view as TabId : "home");
     setSelectedServiceId(serviceId);
@@ -278,8 +282,10 @@ function NativeApp() {
   };
 
   const acceptRequest = (request: ServiceRequest) => {
-    if (request.status !== "matching" || !helperCanReceiveRequest({ ...currentHelper, available: state.helperOnline }, request, currentHelperJobs)) {
-      Alert.alert("Request no longer available", "This request is no longer available for acceptance.");
+    if (request.status !== "matching"
+      || !helperCanReceiveRequest({ ...currentHelper, available: state.helperOnline }, request, currentHelperJobs)
+      || !helperScheduleAllowsRequest(state.helperAvailabilitySchedule, request)) {
+      Alert.alert("Request no longer available", "This request no longer matches your approval, availability, working hours, services, area or capacity.");
       return;
     }
     patchRequest(request.id, { status: "assigned", helperId: currentHelper.id });
@@ -674,17 +680,17 @@ function NativeApp() {
   if (view === "home") body = state.mode === "customer" ? customerHome() : helperHome();
   else if (view === "requests") body = state.mode === "customer" ? customerRequests() : helperRequests();
   else if (view === "routines") body = customerRoutines();
-  else if (view === "inbox") body = customerInbox();
+  else if (view === "inbox") body = state.mode === "customer" ? customerInbox() : <HelperInboxScreen messages={state.helperMessages} onBack={goBack} onSend={(message) => setState((previous) => ({ ...previous, helperMessages: [...previous.helperMessages, { id: "helper-msg-" + Date.now(), author: "helper", text: message, time: "Just now" }, { id: "helper-reply-" + Date.now(), author: "support", text: "Thanks for your message. This has been added to the helper demo conversation.", time: "Just now" }] }))} />;
   else if (view === "jobs") body = helperJobs();
   else if (view === "you") body = state.mode === "customer" ? customerYou() : helperYou();
   else if (view === "compose") body = <ComposeScreen initialServiceId={selectedServiceId} addresses={state.savedAddresses} area={state.area} onBack={goBack} onCreate={createRequest} />;
   else if (view === "routine-compose") body = <RoutineComposeScreen routine={editingRoutine} addresses={state.savedAddresses} onBack={() => { setEditingRoutine(null); goBack(); }} onSave={saveRoutine} />;
   else if (view === "notification-settings") body = <NotificationPreferencesScreen preferences={state.notificationPreferences} onBack={goBack} onChange={(preferences) => setState((previous) => ({ ...previous, notificationPreferences: preferences }))} />;
-  else if (view === "trust-safety") body = <TrustSafetyScreen onBack={goBack} onContactSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />;
+  else if (view === "trust-safety") body = <TrustSafetyScreen onBack={goBack} onContactSupport={openSupport} />;
   else if (view === "operations-preview") body = <OperationsPreviewScreen section={operationsSection} onSectionChange={setOperationsSection} requests={state.requests} application={state.helperApplication} supportCases={state.supportCases} onBack={() => { setState((previous) => ({ ...previous, entryCompleted: false })); setView("home"); }} />;
   else if (view === "privacy-data") body = <PrivacyDataScreen onBack={goBack} onClear={() => Alert.alert("Clear local preview data?", "This removes the saved profile, requests, routines, reviews, support reports and helper application from this device. It does not delete a real online account because this preview has no backend account.", [{ text: "Keep data", style: "cancel" }, { text: "Clear data", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setTrackingRequestId(null); setSelectedRequestId(null); } }])} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
-    ? <CustomerRequestDetail request={selectedRequest} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />
+    ? <CustomerRequestDetail request={selectedRequest} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onStopLocation={() => stopLocationSharing(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} />;
   else if (view === "notifications") body = state.mode === "customer"
     ? <NotificationsScreen onBack={goBack} onPreferences={() => { setReturnTab("notifications"); setView("notification-settings"); }} onOpenRequest={(request) => openDetail(request, "notifications")} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} />
@@ -699,9 +705,9 @@ function NativeApp() {
   else if (view === "helper-schedule") body = <HelperScheduleScreen schedule={state.helperAvailabilitySchedule} onBack={goBack} onSave={(schedule) => { setState((previous) => ({ ...previous, helperAvailabilitySchedule: schedule })); setView("you"); Alert.alert("Working hours saved", "Your preferred hours are saved in this device preview. They are not shared with a live matching service."); }} />;
   else if (view === "payments") body = <PaymentsScreen onBack={goBack} onHelp={() => { setReturnTab("payments"); setView("help-centre"); }} />;
   else if (view === "earnings") body = <EarningsScreen onBack={goBack} onHelp={() => { setReturnTab("earnings"); setView("help-centre"); }} />;
-  else if (view === "help-centre") body = <HelpCentreScreen mode={state.mode} onBack={goBack} onContact={() => { setReturnTab("inbox"); setView("inbox"); }} />;
+  else if (view === "help-centre") body = <HelpCentreScreen mode={state.mode} onBack={goBack} onContact={openSupport} />;
 
-  const isTabView = ["home", "requests", "routines", "inbox", "jobs", "you"].includes(view);
+  const isTabView = ["home", "requests", "routines", "jobs", "you"].includes(view) || (view === "inbox" && state.mode === "customer");
   const tabs: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap; activeIcon: keyof typeof Ionicons.glyphMap }[] = state.mode === "customer"
     ? [
       { id: "home", label: "Home", icon: "home-outline", activeIcon: "home" },
@@ -1463,6 +1469,29 @@ function NotificationsScreen(props: {
       {!requestItems.length && !routineItems.length ? <EmptyState icon="notifications-off-outline" title="You're all caught up" detail="There are no in-app updates to show with your current notification preferences." /> : null}
       <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>These are local activity previews, not delivered push notifications. Remote push, SMS and email alerts will be added with the notification service.</Text></View>
       <AppButton label="Manage preferences" icon="options-outline" variant="secondary" onPress={props.onPreferences} />
+    </ScrollView>
+  </View>;
+}
+
+
+function HelperInboxScreen({ messages, onBack, onSend }: {
+  messages: HelperSupportMessage[];
+  onBack: () => void;
+  onSend: (message: string) => void;
+}) {
+  return <View style={styles.flex}>
+    <BackHeader title="Support inbox" onBack={onBack} />
+    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
+      <View style={styles.supportHeader}>
+        <View style={styles.supportAvatar}><Ionicons name="chatbubbles-outline" size={22} color="#FFFFFF" /></View>
+        <View style={{ flex: 1 }}><Text style={styles.cardTitle}>Helper support</Text><Text style={styles.rowSub}>Your helper-only demo conversation</Text></View>
+      </View>
+      {messages.map((message) => <View key={message.id} style={[styles.messageBubble, message.author === "helper" ? styles.messageCustomer : styles.messageSupport]}>
+        <Text style={[styles.messageText, message.author === "helper" && styles.messageTextCustomer]}>{message.text}</Text>
+        <Text style={[styles.messageTime, message.author === "helper" && styles.messageTimeCustomer]}>{message.time}</Text>
+      </View>)}
+      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>This is a separate local helper conversation. It is not shared with the customer and no live support agent receives it.</Text></View>
+      <SupportComposer onSend={onSend} />
     </ScrollView>
   </View>;
 }
