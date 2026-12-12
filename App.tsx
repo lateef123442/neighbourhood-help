@@ -18,7 +18,7 @@ import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "you";
-type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "application-status";
+type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "application-status" | "trust-safety";
 const STORAGE_KEY = "neighbourhood-help-native-demo-v1";
 const CURRENT_HELPER_ID = "helper-kemi";
 
@@ -439,7 +439,7 @@ function NativeApp() {
       {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Helper application" detail="Application under review" onPress={openApplicationStatus} /> : null}
       <MenuRow icon="notifications-outline" title="Notifications" detail="Request updates and reminders" onPress={() => setView("notifications")} />
       <MenuRow icon="help-circle-outline" title="Help and support" detail="Talk to our support team" onPress={() => setView("inbox")} />
-      <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="How we keep the community safer" onPress={() => Alert.alert("Trust and safety", "Helpers must pass identity, photo and service-area checks before receiving requests.")} />
+      <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Safety guidance, location and completion codes" onPress={() => setView("trust-safety")} />
       <View style={styles.modeCard}>
         <View style={styles.modeIcon}><Ionicons name="briefcase-outline" size={21} color={C.primary} /></View>
         <View style={{ flex: 1 }}><Text style={styles.cardTitle}>Helper workspace</Text><Text style={styles.rowSub}>Switch to the helper side of the app.</Text></View>
@@ -516,6 +516,7 @@ function NativeApp() {
   else if (view === "you") body = state.mode === "customer" ? customerYou() : helperYou();
   else if (view === "compose") body = <ComposeScreen initialServiceId={selectedServiceId} addresses={state.savedAddresses} area={state.area} onBack={goBack} onCreate={createRequest} />;
   else if (view === "routine-compose") body = <RoutineComposeScreen addresses={state.savedAddresses} onBack={goBack} onCreate={createRoutine} />;
+  else if (view === "trust-safety") body = <TrustSafetyScreen onBack={goBack} onContactSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
     ? <CustomerRequestDetail request={selectedRequest} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} />;
@@ -574,6 +575,35 @@ function NativeApp() {
       </View>
     </View>
   );
+}
+
+
+function SafetyTip(props: { icon: keyof typeof Ionicons.glyphMap; title: string; detail: string }) {
+  return <View style={styles.safetyTip}>
+    <View style={styles.safetyTipIcon}><Ionicons name={props.icon} size={20} color={C.primary} /></View>
+    <View style={{ flex: 1 }}><Text style={styles.safetyTipTitle}>{props.title}</Text><Text style={styles.safetyTipDetail}>{props.detail}</Text></View>
+  </View>;
+}
+
+function TrustSafetyScreen({ onBack, onContactSupport }: { onBack: () => void; onContactSupport: () => void }) {
+  return <View style={styles.flex}>
+    <BackHeader title="Trust and safety" onBack={onBack} />
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
+      <View style={styles.safetyIntro}>
+        <View style={styles.safetyIntroIcon}><Ionicons name="shield-checkmark" size={27} color="#FFFFFF" /></View>
+        <Text style={styles.safetyIntroTitle}>Your safety comes first.</Text>
+        <Text style={styles.safetyIntroDetail}>A few simple rules help protect customers and helpers when arranging services close to home.</Text>
+      </View>
+      <SafetyTip icon="person-circle-outline" title="Use approved helpers" detail="Before real customer requests can be assigned, a helper must pass identity, profile-photo and service checks. An application or uploaded image alone is not approval." />
+      <SafetyTip icon="clipboard-check-outline" title="Keep requests inside the app" detail="Use the request details and support flow to keep instructions and updates connected to the service. Do not rely on an unrecorded change to the job." />
+      <SafetyTip icon="key-outline" title="Protect your completion code" detail="The code belongs to the customer. Share it only after the work is finished and you have checked it. A helper should never ask for it before starting or while work is still in progress." />
+      <SafetyTip icon="location-outline" title="You control location sharing" detail="Location permission is requested when a feature needs it. This preview supports foreground sharing while the app is open; it does not provide background tracking or cross-device live tracking." />
+      <SafetyTip icon="lock-closed-outline" title="Keep private information private" detail="Do not send passwords, one-time sign-in codes or identity documents in chat. The current preview does not process payments or securely verify identity documents." />
+      <View style={styles.safetyWarning}><Ionicons name="alert-circle-outline" size={19} color={C.amber} /><Text style={styles.safetyWarningText}>Frontend preview notice: helper verification, emergency escalation, payment protection and live support operations are not connected yet. For immediate danger, contact local emergency services first.</Text></View>
+      <AppButton label="Contact support" icon="chatbubble-ellipses-outline" variant="secondary" onPress={onContactSupport} />
+      <Text style={styles.formFootnote}>These are product guidelines for the preview, not a substitute for local emergency or professional assistance.</Text>
+    </ScrollView>
+  </View>;
 }
 
 function RoutineCard({ routine, onToggle }: { routine: Routine; onToggle: () => void }) {
@@ -1001,6 +1031,16 @@ const styles = StyleSheet.create({
   notificationAction: { paddingVertical: 16 },
   addressRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line },
   addressText: { flex: 1, color: C.ink, fontSize: 12, lineHeight: 17 },
+  safetyIntro: { backgroundColor: C.primaryDark, borderRadius: 19, padding: 18, marginBottom: 16 },
+  safetyIntroIcon: { width: 49, height: 49, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.16)", alignItems: "center", justifyContent: "center", marginBottom: 13 },
+  safetyIntroTitle: { color: "#FFFFFF", fontSize: 19, fontWeight: "800" },
+  safetyIntroDetail: { color: "#DCEBE1", fontSize: 12, lineHeight: 18, marginTop: 6 },
+  safetyTip: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: C.line },
+  safetyTipIcon: { width: 40, height: 40, borderRadius: 13, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
+  safetyTipTitle: { color: C.ink, fontSize: 13, fontWeight: "800" },
+  safetyTipDetail: { color: C.secondary, fontSize: 11, lineHeight: 17, marginTop: 4 },
+  safetyWarning: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 13, borderRadius: 14, backgroundColor: "#FBF4E8", marginTop: 16 },
+  safetyWarningText: { color: C.secondary, fontSize: 10, lineHeight: 16, flex: 1 },
   tabBar: { minHeight: 66, backgroundColor: C.surface, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 7, paddingHorizontal: 9, flexDirection: "row", justifyContent: "space-around", alignItems: "center" },
   tabItem: { flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 2 },
   tabIconWrap: { width: 38, height: 29, borderRadius: 11, alignItems: "center", justifyContent: "center" },

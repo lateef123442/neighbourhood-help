@@ -20,7 +20,7 @@ A submitted application is saved locally as pending. The application flow can se
 2. **Requests** — all, active and completed requests; each opens a native request-detail screen.
 3. **Routines** — recurring service schedules with pause and resume controls.
 4. **Inbox** — support conversation preview.
-5. **You** — profile, saved addresses, notifications, safety information and helper-workspace switch.
+5. **You** — profile, saved addresses, notifications, the full Trust and Safety guidance screen and helper-workspace switch.
 
 ## Customer request flow
 
@@ -35,7 +35,7 @@ A request begins in matching state. Customers do not compare bids or browse prov
 3. **Jobs** — accepted jobs and status progression.
 4. **Profile** — helper profile, service coverage and availability.
 
-An accepted job progresses through assigned → on the way → in progress → awaiting customer confirmation. The completion code is private to the customer and is never rendered in the helper workspace.
+An accepted job progresses through assigned → on the way → in progress → awaiting customer confirmation. The completion code is private to the customer and is never rendered in the helper workspace. Customers can cancel a matching or newly assigned request before helper travel begins.
 
 ## Location
 
