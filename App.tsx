@@ -198,7 +198,7 @@ function HelperPhoneVerificationScreen(props: { phone: string; onBack: () => voi
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
     <BackHeader title="Verify phone number" onBack={props.onBack} />
     <ScrollView contentContainerStyle={styles.subPageContent} keyboardShouldPersistTaps="handled">
-      <View style={styles.successIcon}><Ionicons name="phone-portrait-outline" size={29} color={C.primary} /></View>
+      <View style={{ width: 64, height: 64, borderRadius: 20, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 12 }}><Ionicons name="phone-portrait-outline" size={29} color={C.primary} /></View>
       <Text style={styles.formTitle}>Confirm your phone number.</Text>
       <Text style={styles.formSubtitle}>A helper must verify their phone before going online or receiving customer requests. The number must match the one on the helper application.</Text>
       <Text style={styles.inputLabel}>Phone number (international format)</Text>
