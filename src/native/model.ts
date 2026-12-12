@@ -16,6 +16,7 @@ export interface ServiceRequest {
 export interface Routine { id: string; serviceId: string; title: string; address: string; frequency: string; nextDate: string; scheduledAt?: string; active: boolean; }
 export interface SupportMessage { id: string; author: "customer" | "support"; text: string; time: string; }
 export interface NotificationPreferences { requestUpdates: boolean; routineReminders: boolean; communityNews: boolean; }
+export interface HelperAvailabilitySchedule { days: number[]; startTime: string; endTime: string; }
 export interface ServiceReview { id: string; requestId: string; helperId: string; rating: number; comment: string; submittedAt: string; }
 export interface SupportCase { id: string; requestId: string; category: string; description: string; status: "open"; createdAt: string; }
 export interface HelperApplicationDraft {
@@ -36,7 +37,7 @@ export interface AppState {
   entryCompleted: boolean;
   helperApplication: HelperApplicationDraft | null;
   mode: AppMode; customerName: string; email: string; phone: string; area: string; savedAddresses: string[];
-  helperOnline: boolean; helperProfile: Helper | null; notificationPreferences: NotificationPreferences; requests: ServiceRequest[]; routines: Routine[]; messages: SupportMessage[]; reviews: ServiceReview[]; supportCases: SupportCase[]; declinedRequestIds: string[];
+  helperOnline: boolean; helperProfile: Helper | null; helperAvailabilitySchedule: HelperAvailabilitySchedule; notificationPreferences: NotificationPreferences; requests: ServiceRequest[]; routines: Routine[]; messages: SupportMessage[]; reviews: ServiceReview[]; supportCases: SupportCase[]; declinedRequestIds: string[];
 }
 
 export const SERVICES: Service[] = [
@@ -64,7 +65,7 @@ export const INITIAL_STATE: AppState = {
   entryCompleted: false, helperApplication: null,
   mode: "customer", customerName: "Sarah Adeyemi", email: "sarah.adeyemi@example.com", phone: "+234 803 555 0192",
   area: "Yaba", savedAddresses: ["14 Borno Way, Alagomeji, Yaba", "8 Herbert Macaulay Way, Yaba"],
-  helperOnline: true, helperProfile: null, notificationPreferences: { requestUpdates: true, routineReminders: true, communityNews: false }, reviews: [], supportCases: [], declinedRequestIds: [],
+  helperOnline: true, helperProfile: null, helperAvailabilitySchedule: { days: [1, 2, 3, 4, 5, 6], startTime: "09:00", endTime: "17:00" }, notificationPreferences: { requestUpdates: true, routineReminders: true, communityNews: false }, reviews: [], supportCases: [], declinedRequestIds: [],
   requests: [
     {
       id: "NH-2048", serviceId: "waste", taskTitle: "Household waste pickup",

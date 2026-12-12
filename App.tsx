@@ -11,7 +11,7 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import MapView, { Marker } from "react-native-maps";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  AppState, GeoPoint, Helper, HELPERS, INITIAL_STATE, NotificationPreferences, RequestStatus, Routine, Service, ServiceReview, SupportCase,
+  AppState, GeoPoint, Helper, HELPERS, INITIAL_STATE, HelperAvailabilitySchedule, NotificationPreferences, RequestStatus, Routine, Service, ServiceReview, SupportCase,
   ServiceRequest, SERVICES, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
@@ -19,7 +19,7 @@ import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "you";
-type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "privacy-data";
+type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre";
 const STORAGE_KEY = "neighbourhood-help-native-demo-v1";
 const CURRENT_HELPER_ID = "helper-kemi";
 
@@ -573,7 +573,9 @@ function NativeApp() {
       {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Helper application" detail="Application under review" onPress={openApplicationStatus} /> : null}
       <MenuRow icon="notifications-outline" title="Notifications" detail="Request updates and reminders" onPress={() => { setReturnTab("you"); setView("notifications"); }} />
       <MenuRow icon="options-outline" title="Notification preferences" detail="Choose which alerts you want" onPress={() => { setReturnTab("you"); setView("notification-settings"); }} />
-      <MenuRow icon="help-circle-outline" title="Help and support" detail="Talk to our support team" onPress={() => setView("inbox")} />
+      <MenuRow icon="help-circle-outline" title="Help Centre" detail="Answers to common questions" onPress={() => { setReturnTab("you"); setView("help-centre"); }} />
+      <MenuRow icon="chatbubble-ellipses-outline" title="Contact support" detail="Open your support conversation" onPress={() => { setReturnTab("you"); setView("inbox"); }} />
+      <MenuRow icon="receipt-outline" title="Payments & receipts" detail="Payment features are not connected yet" onPress={() => { setReturnTab("you"); setView("payments"); }} />
       <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Safety guidance, location and completion codes" onPress={() => { setReturnTab("you"); setView("trust-safety"); }} />
       <MenuRow icon="lock-closed-outline" title="Data & privacy" detail="What stays on this device and how to clear it" onPress={() => { setReturnTab("you"); setView("privacy-data"); }} />
       <View style={styles.modeCard}>
@@ -638,6 +640,9 @@ function NativeApp() {
       <MenuRow icon="location-outline" title="Service areas" detail={currentHelper.areas.join(", ")} onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
       {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Application status" detail="Your application is awaiting review" onPress={openApplicationStatus} /> : null}
       <MenuRow icon="settings-outline" title="Availability" detail={state.helperOnline ? "Online and receiving requests" : "Offline"} onPress={() => setState((previous) => ({ ...previous, helperOnline: !previous.helperOnline }))} />
+      <MenuRow icon="calendar-outline" title="Working hours" detail={state.helperAvailabilitySchedule.days.length ? state.helperAvailabilitySchedule.days.map((day) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day]).join(" · ") + " · " + state.helperAvailabilitySchedule.startTime + "–" + state.helperAvailabilitySchedule.endTime : "No working days selected"} onPress={() => { setReturnTab("you"); setView("helper-schedule"); }} />
+      <MenuRow icon="wallet-outline" title="Earnings & payouts" detail="Payouts are not connected yet" onPress={() => { setReturnTab("you"); setView("earnings"); }} />
+      <MenuRow icon="help-circle-outline" title="Help Centre" detail="Helper guidance and common questions" onPress={() => { setReturnTab("you"); setView("help-centre"); }} />
       <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Location, customer privacy and job completion" onPress={() => { setReturnTab("you"); setView("trust-safety"); }} />
       <MenuRow icon="lock-closed-outline" title="Data & privacy" detail="What stays on this device and how to clear it" onPress={() => { setReturnTab("you"); setView("privacy-data"); }} />
       <View style={styles.modeCard}><View style={styles.modeIcon}><Ionicons name="person-outline" size={21} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.cardTitle}>Customer view</Text><Text style={styles.rowSub}>Return to the customer app.</Text></View><AppButton label="Switch" onPress={() => switchMode("customer")} compact variant="secondary" /></View>
@@ -670,6 +675,10 @@ function NativeApp() {
   else if (view === "helper-application-edit" && state.helperApplication) body = <HelperApplicationEditScreen application={state.helperApplication} onBack={() => setView("application-status")} onSave={(application) => { setState((previous) => ({ ...previous, helperApplication: application })); setView("application-status"); Alert.alert("Application updated", "Your changes are saved in this device preview. No reviewer has received them."); }} />;
   else if (view === "review-compose" && reviewingRequest) body = <CustomerReviewScreen request={reviewingRequest} helper={HELPERS.find((item) => item.id === reviewingRequest.helperId)} existingReview={state.reviews.find((item) => item.requestId === reviewingRequest.id)} onBack={() => setView("request-detail")} onSave={saveReview} />;
   else if (view === "issue-report" && reportingRequest) body = <IssueReportScreen request={reportingRequest} existingCase={state.supportCases.find((item) => item.requestId === reportingRequest.id)} onBack={() => setView("request-detail")} onSave={saveIssueReport} />;
+  else if (view === "helper-schedule") body = <HelperScheduleScreen schedule={state.helperAvailabilitySchedule} onBack={goBack} onSave={(schedule) => { setState((previous) => ({ ...previous, helperAvailabilitySchedule: schedule })); setView("you"); Alert.alert("Working hours saved", "Your preferred hours are saved in this device preview. They are not shared with a live matching service."); }} />;
+  else if (view === "payments") body = <PaymentsScreen onBack={goBack} onHelp={() => { setReturnTab("payments"); setView("help-centre"); }} />;
+  else if (view === "earnings") body = <EarningsScreen onBack={goBack} onHelp={() => { setReturnTab("earnings"); setView("help-centre"); }} />;
+  else if (view === "help-centre") body = <HelpCentreScreen mode={state.mode} onBack={goBack} onContact={() => { setReturnTab("inbox"); setView("inbox"); }} />;
 
   const isTabView = ["home", "requests", "routines", "inbox", "jobs", "you"].includes(view);
   const tabs: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap; activeIcon: keyof typeof Ionicons.glyphMap }[] = state.mode === "customer"
@@ -729,6 +738,114 @@ function NativeApp() {
 
 
 
+
+
+const WEEK_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function HelperScheduleScreen({ schedule, onBack, onSave }: {
+  schedule: HelperAvailabilitySchedule;
+  onBack: () => void;
+  onSave: (next: HelperAvailabilitySchedule) => void;
+}) {
+  const [days, setDays] = useState(schedule.days);
+  const [startTime, setStartTime] = useState(schedule.startTime);
+  const [endTime, setEndTime] = useState(schedule.endTime);
+  const [picker, setPicker] = useState<"start" | "end" | null>(null);
+  const timeToDate = (value: string) => {
+    const [hours, minutes] = value.split(":").map(Number);
+    const date = new Date();
+    date.setHours(hours || 0, minutes || 0, 0, 0);
+    return date;
+  };
+  const toggleDay = (day: number) => setDays((previous) => previous.includes(day) ? previous.filter((value) => value !== day) : [...previous, day].sort());
+  return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <BackHeader title="Working hours" onBack={onBack} />
+    <ScrollView contentContainerStyle={styles.subPageContent}>
+      <Text style={styles.formTitle}>Set your preferred hours.</Text>
+      <Text style={styles.formSubtitle}>Choose the days and times you are normally available. You can still go offline at any time.</Text>
+      <Text style={styles.inputLabel}>Days you can work</Text>
+      <View style={styles.weekDayGrid}>{WEEK_DAYS.map((day, index) => {
+        const selected = days.includes(index);
+        return <Pressable key={day} accessibilityRole="checkbox" accessibilityState={{ checked: selected }} accessibilityLabel={day} onPress={() => toggleDay(index)} style={[styles.weekDayChip, selected && styles.weekDayChipActive]}><Text style={[styles.weekDayText, selected && styles.weekDayTextActive]}>{day}</Text></Pressable>;
+      })}</View>
+      <Text style={styles.inputLabel}>Daily hours</Text>
+      <View style={styles.dateTimeCard}>
+        <Pressable accessibilityRole="button" onPress={() => setPicker("start")} style={styles.dateTimeAction}><Ionicons name="sunny-outline" size={19} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.dateTimeLabel}>Start time</Text><Text style={styles.dateTimeValue}>{startTime}</Text></View><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
+        <Pressable accessibilityRole="button" onPress={() => setPicker("end")} style={styles.dateTimeAction}><Ionicons name="moon-outline" size={19} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.dateTimeLabel}>End time</Text><Text style={styles.dateTimeValue}>{endTime}</Text></View><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
+        {picker ? <DateTimePicker value={timeToDate(picker === "start" ? startTime : endTime)} mode="time" display="default" onChange={(event, value) => { const selected = picker; setPicker(null); if (event.type !== "dismissed" && value) { const formatted = value.getHours().toString().padStart(2, "0") + ":" + value.getMinutes().toString().padStart(2, "0"); if (selected === "start") setStartTime(formatted); else setEndTime(formatted); } }} /> : null}
+      </View>
+      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>These are your preferred working hours in the local preview. The preview does not enforce the schedule on a server or guarantee request volume.</Text></View>
+      <AppButton label="Save working hours" icon="checkmark" onPress={() => {
+        if (!days.length) { Alert.alert("Choose working days", "Select at least one day when you can work."); return; }
+        if (startTime >= endTime) { Alert.alert("Check your hours", "The end time must be later than the start time on the same day."); return; }
+        onSave({ days, startTime, endTime });
+      }} />
+    </ScrollView>
+  </KeyboardAvoidingView>;
+}
+
+function HelpCentreScreen({ mode, onBack, onContact }: { mode: "customer" | "helper"; onBack: () => void; onContact: () => void }) {
+  const [expanded, setExpanded] = useState<number | null>(0);
+  const customerFaq = [
+    { q: "How does a service request work?", a: "Choose a service, describe what you need, add the service address and choose when you need it. The platform then matches the request with an eligible helper. In this preview, matching is local demo behaviour." },
+    { q: "Can I choose a particular helper?", a: "No. Neighbourhood Help is designed to match the request for you. Customers do not browse providers or compare bids." },
+    { q: "When can I cancel a request?", a: "The preview allows cancellation while a request is matching or newly assigned, before helper travel begins. Later cancellation requires support. A production policy must be defined before launch." },
+    { q: "How does completion confirmation work?", a: "The helper marks the job ready. The customer checks the work and uses the private completion code shown in the customer app. Never share it before the work is finished." },
+    { q: "Are payments enabled?", a: "No. Pricing, checkout, refunds and receipts are not connected in this frontend preview." },
+    { q: "Are notifications delivered to my phone?", a: "The preview shows local activity and stores your preferences. Push, SMS and email delivery are not connected." },
+  ];
+  const helperFaq = [
+    { q: "How do I receive requests?", a: "Real helpers must be approved and photo-checked, active, available, within capacity, and approved for the requested service and area. The current app uses local demo data." },
+    { q: "Does submitting an application make me approved?", a: "No. The application remains pending in this preview. Camera and gallery selections are local image references and no identity verification has taken place." },
+    { q: "Can I control when I work?", a: "You can set preferred working days and hours in the preview, and use the Home switch to go online or offline. The schedule is not yet enforced by a server." },
+    { q: "How do I progress an accepted job?", a: "Use the job detail actions to mark that you are heading out, start work and mark the work ready for customer confirmation." },
+    { q: "Can I see payouts?", a: "No. Earnings, fees and payouts are not calculated or connected in this preview." },
+    { q: "Can the customer see my location?", a: "Only when you choose to share it for an active job and the operating system grants foreground location access. Stop sharing from the job screen when you are done." },
+  ];
+  const faq = mode === "customer" ? customerFaq : helperFaq;
+  return <View style={styles.flex}>
+    <BackHeader title="Help Centre" onBack={onBack} />
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
+      <View style={styles.helpHero}><View style={styles.helpHeroIcon}><Ionicons name="help-buoy-outline" size={24} color={C.primary} /></View><Text style={styles.helpHeroTitle}>How can we help?</Text><Text style={styles.helpHeroSub}>Common answers for the {mode} workspace.</Text></View>
+      <Text style={styles.opsSectionTitle}>Frequently asked questions</Text>
+      {faq.map((item, index) => {
+        const isOpen = expanded === index;
+        return <View key={item.q} style={styles.faqCard}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: isOpen }} onPress={() => setExpanded(isOpen ? null : index)} style={styles.faqQuestion}><Text style={styles.faqQuestionText}>{item.q}</Text><Ionicons name={isOpen ? "chevron-up" : "chevron-down"} size={18} color={C.primary} /></Pressable>
+          {isOpen ? <Text style={styles.faqAnswer}>{item.a}</Text> : null}
+        </View>;
+      })}
+      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>The answers describe the current frontend preview. Features marked as not connected are not live services.</Text></View>
+      <AppButton label="Contact support" icon="chatbubble-ellipses-outline" onPress={onContact} />
+    </ScrollView>
+  </View>;
+}
+
+function PaymentsScreen({ onBack, onHelp }: { onBack: () => void; onHelp: () => void }) {
+  return <View style={styles.flex}>
+    <BackHeader title="Payments & receipts" onBack={onBack} />
+    <ScrollView contentContainerStyle={styles.subPageContent}>
+      <View style={styles.placeholderHero}><View style={styles.placeholderIcon}><Ionicons name="card-outline" size={25} color={C.primary} /></View><Text style={styles.placeholderTitle}>Payments aren't enabled yet.</Text><Text style={styles.placeholderSub}>The frontend is being prepared, but no checkout provider, service pricing or payment processing is connected.</Text></View>
+      <Text style={styles.opsSectionTitle}>What will appear here later</Text>
+      {["A clear price breakdown before you confirm a paid service.", "Payment status connected to the correct service request.", "Receipts for completed transactions.", "Refund and payment-support information."].map((item) => <View key={item} style={styles.futureListRow}><Ionicons name="checkmark-circle-outline" size={17} color={C.primary} /><Text style={styles.futureListText}>{item}</Text></View>)}
+      <View style={styles.noticeBox}><Ionicons name="lock-closed-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>No money is charged, no card is stored and no payment method is required in this preview.</Text></View>
+      <AppButton label="Visit Help Centre" variant="secondary" icon="help-circle-outline" onPress={onHelp} />
+    </ScrollView>
+  </View>;
+}
+
+function EarningsScreen({ onBack, onHelp }: { onBack: () => void; onHelp: () => void }) {
+  return <View style={styles.flex}>
+    <BackHeader title="Earnings & payouts" onBack={onBack} />
+    <ScrollView contentContainerStyle={styles.subPageContent}>
+      <View style={styles.placeholderHero}><View style={styles.placeholderIcon}><Ionicons name="wallet-outline" size={25} color={C.primary} /></View><Text style={styles.placeholderTitle}>Payouts aren't connected yet.</Text><Text style={styles.placeholderSub}>This preview does not calculate earnings, service fees, available balances or payout dates. No income figures are shown because no real transactions exist.</Text></View>
+      <Text style={styles.opsSectionTitle}>What will appear here later</Text>
+      {["A breakdown of completed and eligible jobs.", "Clear earnings, platform fees and adjustments.", "Verified payout account and payment status.", "Payout history, receipts and support for payment issues."].map((item) => <View key={item} style={styles.futureListRow}><Ionicons name="checkmark-circle-outline" size={17} color={C.primary} /><Text style={styles.futureListText}>{item}</Text></View>)}
+      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>The demo helper's completed-job count and rating are sample profile data, not an earnings record.</Text></View>
+      <AppButton label="Visit Help Centre" variant="secondary" icon="help-circle-outline" onPress={onHelp} />
+    </ScrollView>
+  </View>;
+}
 
 function PrivacyDataScreen({ onBack, onClear }: { onBack: () => void; onClear: () => void }) {
   return <View style={styles.flex}>
@@ -1539,6 +1656,25 @@ const styles = StyleSheet.create({
   issueReportCard: { flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 15, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, padding: 13, marginTop: 8 },
   issueReportTitle: { color: C.ink, fontSize: 12, fontWeight: "800" },
   issueReportDetail: { color: C.secondary, fontSize: 9, lineHeight: 14, marginTop: 3 },
+  weekDayGrid: { flexDirection: "row", gap: 7, justifyContent: "space-between", marginBottom: 18 },
+  weekDayChip: { flex: 1, height: 42, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: "center", justifyContent: "center" },
+  weekDayChipActive: { backgroundColor: C.primarySoft, borderColor: C.primary },
+  weekDayText: { color: C.secondary, fontSize: 10, fontWeight: "700" },
+  weekDayTextActive: { color: C.primary, fontWeight: "900" },
+  helpHero: { alignItems: "center", backgroundColor: C.primarySoft, borderRadius: 18, padding: 18, marginBottom: 18 },
+  helpHeroIcon: { width: 50, height: 50, borderRadius: 16, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", marginBottom: 10 },
+  helpHeroTitle: { color: C.ink, fontSize: 18, fontWeight: "800" },
+  helpHeroSub: { color: C.secondary, fontSize: 11, marginTop: 5, textAlign: "center" },
+  faqCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 14, paddingHorizontal: 13, marginBottom: 8 },
+  faqQuestion: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: 10 },
+  faqQuestionText: { flex: 1, color: C.ink, fontSize: 12, fontWeight: "800", lineHeight: 17 },
+  faqAnswer: { color: C.secondary, fontSize: 11, lineHeight: 17, paddingBottom: 13 },
+  placeholderHero: { alignItems: "center", borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, borderRadius: 18, padding: 19, marginBottom: 20 },
+  placeholderIcon: { width: 55, height: 55, borderRadius: 17, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 12 },
+  placeholderTitle: { color: C.ink, fontSize: 17, fontWeight: "800", textAlign: "center" },
+  placeholderSub: { color: C.secondary, fontSize: 11, lineHeight: 17, textAlign: "center", marginTop: 7 },
+  futureListRow: { flexDirection: "row", alignItems: "flex-start", gap: 9, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line },
+  futureListText: { color: C.secondary, flex: 1, fontSize: 11, lineHeight: 16 },
   privacyIntro: { backgroundColor: C.primarySoft, borderRadius: 17, padding: 16, marginBottom: 18 },
   privacyIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", marginBottom: 11 },
   privacyTitle: { color: C.ink, fontSize: 17, fontWeight: "800" },
