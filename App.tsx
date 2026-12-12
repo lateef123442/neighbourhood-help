@@ -18,7 +18,7 @@ import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "you";
-type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "trust-safety";
+type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "trust-safety";
 const STORAGE_KEY = "neighbourhood-help-native-demo-v1";
 const CURRENT_HELPER_ID = "helper-kemi";
 
@@ -546,7 +546,8 @@ function NativeApp() {
   else if (view === "addresses") body = <AddressesScreen addresses={state.savedAddresses} onBack={goBack} onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))} onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))} />;
   else if (view === "profile-edit") body = <ProfileEditScreen name={state.customerName} email={state.email} phone={state.phone} onBack={goBack} onSave={(name, email, phone) => { setState((previous) => ({ ...previous, customerName: name, email, phone })); setView("you"); }} />;
   else if (view === "helper-profile-edit") body = <HelperProfileEditScreen helper={currentHelper} onBack={goBack} onSave={(profile) => { setState((previous) => ({ ...previous, helperProfile: { ...currentHelper, ...profile } })); setView("you"); Alert.alert("Work profile updated", "Your local helper preview profile has been saved."); }} />;
-  else if (view === "application-status" && state.helperApplication) body = <HelperApplicationStatusScreen application={state.helperApplication} onBack={goBack} onPreviewHelper={previewApprovedHelperDemo} />;
+  else if (view === "application-status" && state.helperApplication) body = <HelperApplicationStatusScreen application={state.helperApplication} onBack={goBack} onEdit={() => setView("helper-application-edit")} onPreviewHelper={previewApprovedHelperDemo} />;
+  else if (view === "helper-application-edit" && state.helperApplication) body = <HelperApplicationEditScreen application={state.helperApplication} onBack={() => setView("application-status")} onSave={(application) => { setState((previous) => ({ ...previous, helperApplication: application })); setView("application-status"); Alert.alert("Application updated", "Your changes are saved in this device preview. No reviewer has received them."); }} />;
 
   const isTabView = ["home", "requests", "routines", "inbox", "jobs", "you"].includes(view);
   const tabs: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap; activeIcon: keyof typeof Ionicons.glyphMap }[] = state.mode === "customer"
@@ -602,6 +603,63 @@ function NativeApp() {
 
 
 
+
+
+function HelperApplicationEditScreen({ application, onBack, onSave }: {
+  application: HelperApplicationDraft;
+  onBack: () => void;
+  onSave: (next: HelperApplicationDraft) => void;
+}) {
+  const [fullName, setFullName] = useState(application.fullName);
+  const [email, setEmail] = useState(application.email);
+  const [phone, setPhone] = useState(application.phone);
+  const [services, setServices] = useState(application.services);
+  const [areas, setAreas] = useState(application.areas);
+  const [available, setAvailable] = useState(application.available);
+  const [consent, setConsent] = useState(application.verificationConsent);
+  const toggle = (values: string[], value: string, setter: (items: string[]) => void) => {
+    setter(values.includes(value) ? values.filter((item) => item !== value) : [...values, value]);
+  };
+  return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <BackHeader title="Edit helper application" onBack={onBack} />
+    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
+      <Text style={styles.formTitle}>Update your application.</Text>
+      <Text style={styles.formSubtitle}>Correct your details or update the work you can provide. Your application remains pending in this local preview.</Text>
+      <Text style={styles.inputLabel}>Full name</Text>
+      <TextInput value={fullName} onChangeText={setFullName} autoCapitalize="words" style={styles.textInput} placeholder="Your full name" placeholderTextColor={C.subtle} />
+      <Text style={styles.inputLabel}>Email address</Text>
+      <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={styles.textInput} placeholder="you@example.com" placeholderTextColor={C.subtle} />
+      <Text style={styles.inputLabel}>Phone number</Text>
+      <TextInput value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.textInput} placeholder="+234..." placeholderTextColor={C.subtle} />
+      <Text style={styles.inputLabel}>Services you can provide</Text>
+      <View style={styles.helperChoiceList}>{SERVICES.map((service) => {
+        const selected = services.includes(service.id);
+        return <Pressable key={service.id} onPress={() => toggle(services, service.id, setServices)} style={[styles.helperChoice, selected && styles.helperChoiceActive]}>
+          <ServiceIcon service={service} size={18} /><Text style={[styles.helperChoiceText, selected && styles.helperChoiceTextActive]}>{service.name}</Text>
+          <Ionicons name={selected ? "checkbox" : "square-outline"} size={19} color={selected ? C.primary : C.subtle} />
+        </Pressable>;
+      })}</View>
+      <Text style={styles.inputLabel}>Neighbourhoods you can cover</Text>
+      <View style={styles.helperAreaGrid}>{HELPER_COVERAGE_AREAS.map((area) => {
+        const selected = areas.includes(area);
+        return <Pressable key={area} onPress={() => toggle(areas, area, setAreas)} style={[styles.helperAreaChip, selected && styles.helperAreaChipActive]}>
+          <Text style={[styles.helperAreaText, selected && styles.helperAreaTextActive]}>{area}</Text>
+          {selected ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}
+        </Pressable>;
+      })}</View>
+      <View style={styles.availabilityCard}><View style={{ flex: 1 }}><Text style={styles.valueTitle}>Available for work</Text><Text style={styles.valueDetail}>This is your stated preference, not an approval status.</Text></View><Switch value={available} onValueChange={setAvailable} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={available ? C.primary : "#FFFFFF"} /></View>
+      <Pressable onPress={() => setConsent(!consent)} style={styles.consentRow}><Ionicons name={consent ? "checkbox" : "square-outline"} size={22} color={consent ? C.primary : C.subtle} /><Text style={styles.consentText}>I understand that identity, profile-photo and service checks are required before receiving real customer requests.</Text></Pressable>
+      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Your selected photo and ID image references are kept as they were. Editing this form does not upload documents or notify a real reviewer.</Text></View>
+      <AppButton label="Save application changes" icon="checkmark" onPress={() => {
+        if (!fullName.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || phone.trim().length < 7) { Alert.alert("Check your contact details", "Add your name, a valid email address and a phone number."); return; }
+        if (!services.length || !areas.length) { Alert.alert("Choose your coverage", "Select at least one service and one neighbourhood."); return; }
+        if (!consent) { Alert.alert("Verification consent needed", "Confirm that you understand the required checks."); return; }
+        onSave({ ...application, fullName: fullName.trim(), email: email.trim().toLowerCase(), phone: phone.trim(), services, areas, available, verificationConsent: true, status: "pending", submittedAt: new Date().toISOString() });
+      }} />
+      <Text style={styles.formFootnote}>Saved on this device only. The status remains pending until a real verification workflow exists.</Text>
+    </ScrollView>
+  </KeyboardAvoidingView>;
+}
 
 function NotificationPreferenceRow({ title, detail, value, onChange }: { title: string; detail: string; value: boolean; onChange: (next: boolean) => void }) {
   return <View style={styles.preferenceRow}><View style={{ flex: 1 }}><Text style={styles.preferenceTitle}>{title}</Text><Text style={styles.preferenceDetail}>{detail}</Text></View><Switch value={value} onValueChange={onChange} trackColor={{ false: "#D8DED9", true: "#9DCBB0" }} thumbColor={value ? C.primary : "#FFFFFF"} /></View>;

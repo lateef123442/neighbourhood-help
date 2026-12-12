@@ -265,9 +265,10 @@ export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onH
 }
 
 
-export function HelperApplicationStatusScreen({ application, onBack, onPreviewHelper }: {
+export function HelperApplicationStatusScreen({ application, onBack, onEdit, onPreviewHelper }: {
   application: HelperApplicationDraft;
   onBack: () => void;
+  onEdit: () => void;
   onPreviewHelper: () => void;
 }) {
   return <ScrollView style={s.screen} contentContainerStyle={s.statusScroll} showsVerticalScrollIndicator={false}>
@@ -299,6 +300,7 @@ export function HelperApplicationStatusScreen({ application, onBack, onPreviewHe
         <Text style={s.summaryDetail}>{new Date(application.submittedAt).toLocaleString()}</Text>
       </View>
       <View style={s.reviewStatus}><View style={s.pendingDot} /><View style={{ flex: 1 }}><Text style={s.valueTitle}>Waiting for verification</Text><Text style={s.valueDetail}>Real helpers must be approved and photo-checked before they receive customer requests.</Text></View></View>
+      <PrimaryButton label="Edit application details" secondary icon="create-outline" onPress={onEdit} />
       <PrimaryButton label="Preview the approved helper demo" secondary icon="briefcase-outline" onPress={onPreviewHelper} />
     </View>
   </ScrollView>;
