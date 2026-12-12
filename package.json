@@ -22,7 +22,9 @@
     "react-native-safe-area-context": "*",
     "react-native-maps": "*",
     "expo-image-picker": "*",
-    "@react-native-community/datetimepicker": "9.2.1"
+    "@react-native-community/datetimepicker": "9.2.1",
+    "@supabase/supabase-js": "^2.89.0",
+    "react-native-url-polyfill": "^2.0.0"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",

@@ -20,18 +20,18 @@ export interface CustomerEntryProfile {
 interface Props {
   hasApplication?: HelperApplicationDraft | null;
   localCustomerEmail?: string | null;
-  onCustomerAccess: (profile: CustomerEntryProfile) => void;
+  onCustomerAccess: (profile: CustomerEntryProfile, password: string, intent: "login" | "signup") => Promise<{ verificationRequired: boolean }>;
   onExploreDemo: () => void;
   onOperationsPreview: () => void;
   onHelperDemo: () => void;
   onHelperApplication: (application: HelperApplicationDraft) => void;
 }
-type Route = "welcome" | "login" | "signup" | "forgot" | "forgot-sent" | "onboarding" | "helper-application" | "helper-review";
+type Route = "welcome" | "login" | "signup" | "forgot" | "forgot-sent" | "verification-pending" | "onboarding" | "helper-application" | "helper-review";
 
 const AREAS = ["Yaba", "Surulere", "Gbagada", "Ikeja", "Lekki", "Maryland", "Victoria Island", "Ajah"];
 
-function PrimaryButton({ label, onPress, secondary = false, icon }: { label: string; onPress: () => void; secondary?: boolean; icon?: keyof typeof Ionicons.glyphMap }) {
-  return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.action, secondary && s.actionSecondary, pressed && s.pressed]}>
+function PrimaryButton({ label, onPress, secondary = false, icon, disabled = false }: { label: string; onPress: () => void; secondary?: boolean; icon?: keyof typeof Ionicons.glyphMap; disabled?: boolean }) {
+  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({ pressed }) => [s.action, secondary && s.actionSecondary, disabled && { opacity: 0.55 }, pressed && !disabled && s.pressed]}>
     {icon ? <Ionicons name={icon} size={18} color={secondary ? C.primary : "#FFFFFF"} /> : null}
     <Text style={[s.actionText, secondary && s.actionTextSecondary]}>{label}</Text>
   </Pressable>;
@@ -128,21 +128,38 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   const [identityDocumentFrontUri, setIdentityDocumentFrontUri] = useState<string | undefined>();
   const [identityDocumentBackUri, setIdentityDocumentBackUri] = useState<string | undefined>();
   const [showPassword, setShowPassword] = useState(false);
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [pendingEmail, setPendingEmail] = useState("");
+  const authSubmitLock = useRef(false);
 
-  const toCustomer = () => onCustomerAccess({
-    name: name.trim() || email.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) || "Neighbour",
-    email: email.trim().toLowerCase(), phone: phone.trim(), area, address: address.trim()
-  });
+  const toCustomer = async (intent: "login" | "signup") => {
+    if (authSubmitLock.current) return;
+    authSubmitLock.current = true;
+    setAuthSubmitting(true);
+    try {
+      const profile = {
+        name: name.trim() || email.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) || "Neighbour",
+        email: email.trim().toLowerCase(), phone: phone.trim(), area, address: address.trim()
+      };
+      const result = await onCustomerAccess(profile, password, intent);
+      if (result.verificationRequired) {
+        setPendingEmail(profile.email);
+        setRoute("verification-pending");
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Please check your details and try again.";
+      Alert.alert(intent === "signup" ? "Account could not be created" : "Sign-in failed", message);
+    } finally {
+      authSubmitLock.current = false;
+      setAuthSubmitting(false);
+    }
+  };
   const startSignup = () => { setName(""); setEmail(""); setPhone(""); setPassword(""); setConfirmPassword(""); setRoute("signup"); };
   const submitLogin = () => {
     if (!email.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || !password.trim()) {
       Alert.alert("Check your details", "Enter a valid email address and password to continue."); return;
     }
-    if (localCustomerEmail && localCustomerEmail.trim().toLowerCase() !== email.trim().toLowerCase()) {
-      Alert.alert("Different email", "This device has one saved customer profile. Sign in with " + localCustomerEmail + ", or reset to sample data before starting a new local profile.");
-      return;
-    }
-    toCustomer();
+    void toCustomer("login");
   };
   const submitSignup = () => {
     if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || password.length < 8) {
@@ -232,9 +249,9 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" />
     <View><Field label="Password" value={password} onChangeText={setPassword} placeholder="Enter your password" secureTextEntry={!showPassword} autoCapitalize="none" /><Pressable accessibilityRole="button" accessibilityLabel={showPassword ? "Hide password" : "Show password"} onPress={() => setShowPassword(!showPassword)} style={s.passwordEye}><Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={18} color={C.secondary} /></Pressable></View>
     <Pressable accessibilityRole="button" onPress={() => { setRoute("forgot"); setPassword(""); }} style={s.forgotLink}><Text style={s.forgotText}>Forgot password?</Text></Pressable>
-    <PrimaryButton label="Sign in" icon="arrow-forward" onPress={submitLogin} />
+    <PrimaryButton label={authSubmitting ? "Signing in…" : "Sign in"} icon="arrow-forward" disabled={authSubmitting} onPress={submitLogin} />
     <View style={s.authSwitch}><Text style={s.authSwitchText}>New to Neighbourhood Help?</Text><Pressable accessibilityRole="button" onPress={startSignup}><Text style={s.authSwitchAction}>Create account</Text></Pressable></View>
-    <View style={s.demoNote}><Ionicons name="information-circle-outline" size={17} color={C.primary} /><Text style={s.demoNoteText}>{localCustomerEmail ? "This device has one customer profile. Sign in with " + localCustomerEmail + ". Passwords are not verified by a server in this preview." : "This is the first customer profile on this device. Choose an email you can use again; passwords are not verified by a server in this preview."}</Text></View>
+    <View style={s.demoNote}><Ionicons name="shield-checkmark-outline" size={17} color={C.primary} /><Text style={s.demoNoteText}>Sign-in is secured by Supabase. New accounts must confirm their email before they can sign in.</Text></View>
   </ScrollView></AnimatedKeyboardAvoidingView>;
 
   if (route === "signup") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
@@ -246,7 +263,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     <Field label="Password" value={password} onChangeText={setPassword} placeholder="At least 8 characters" secureTextEntry={!showPassword} autoCapitalize="none" />
     <Field label="Confirm password" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Enter your password again" secureTextEntry={!showPassword} autoCapitalize="none" />
     <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? "Hide passwords" : "Show passwords"} onPress={() => setShowPassword(!showPassword)} style={s.passwordToggle}><Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={16} color={C.secondary} /><Text style={s.passwordToggleText}>{showPassword ? "Hide passwords" : "Show passwords"}</Text></Pressable>
-    <PrimaryButton label="Continue" icon="arrow-forward" onPress={submitSignup} />
+    <PrimaryButton label="Continue" icon="arrow-forward" disabled={authSubmitting} onPress={submitSignup} />
     <View style={s.authSwitch}><Text style={s.authSwitchText}>Already have an account?</Text><Pressable accessibilityRole="button" onPress={() => setRoute("login")}><Text style={s.authSwitchAction}>Sign in</Text></Pressable></View>
     <Text style={s.legalNote}>By continuing, you agree to use this preview responsibly. No payment or real service booking is made.</Text>
   </ScrollView></AnimatedKeyboardAvoidingView>;
@@ -260,6 +277,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   </ScrollView></AnimatedKeyboardAvoidingView>;
 
   if (route === "forgot-sent") return <Animated.View style={[s.centerPage, routeMotionStyle]}><View style={s.successIcon}><Ionicons name="mail-open-outline" size={30} color={C.primary} /></View><Text style={s.formTitle}>Check your inbox.</Text><Text style={s.formDescription}>The password reset flow is ready for backend integration. In this preview, no message has actually been sent.</Text><PrimaryButton label="Back to sign in" onPress={() => setRoute("login")} /></Animated.View>;
+  if (route === "verification-pending") return <Animated.View style={[s.centerPage, routeMotionStyle]}><View style={s.successIcon}><Ionicons name="mail-open-outline" size={30} color={C.primary} /></View><Text style={s.formTitle}>Confirm your email.</Text><Text style={s.formDescription}>We requested a confirmation link for {pendingEmail}. Open that link on this phone to return to Neighbourhood Help and finish signing in. You can also return here and sign in after confirming.</Text><PrimaryButton label="Back to sign in" onPress={() => { setRoute("login"); setPassword(""); }} /></Animated.View>;
 
   if (route === "onboarding") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
     <BackBar onBack={() => onboardingStep === 0 ? setRoute("signup") : setOnboardingStep(onboardingStep - 1)} label="Previous" />
@@ -267,7 +285,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     {onboardingStep === 0 ? <><Text style={s.formTitle}>A little about you.</Text><Text style={s.formDescription}>We'll use these details to personalise your requests.</Text><Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" /><Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" /><Field label="Phone number" value={phone} onChangeText={setPhone} placeholder="+234 800 000 0000" keyboardType="phone-pad" /></> : null}
     {onboardingStep === 1 ? <><Text style={s.formTitle}>Where should we look?</Text><Text style={s.formDescription}>Your neighbourhood helps us match requests to people who cover your area.</Text><Text style={s.fieldLabel}>Choose your area</Text><View style={s.choiceGrid}>{AREAS.map((item) => <Pressable accessibilityRole="radio" accessibilityState={{ selected: area === item }} accessibilityLabel={item} key={item} onPress={() => setArea(item)} style={[s.choiceChip, area === item && s.choiceChipActive]}><Text style={[s.choiceText, area === item && s.choiceTextActive]}>{item}</Text>{area === item ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}</Pressable>)}</View><Field label="Your usual service address (optional)" value={address} onChangeText={setAddress} placeholder="Street, estate, landmark" /></> : null}
     {onboardingStep === 2 ? <><View style={s.largeIcon}><Ionicons name="location-outline" size={28} color={C.primary} /></View><Text style={s.formTitle}>You're all set.</Text><Text style={s.formDescription}>We'll ask for location access only when you choose to use your current location for a request. You stay in control of that permission.</Text><View style={s.summaryCard}><Text style={s.summaryLabel}>YOUR PROFILE</Text><Text style={s.summaryValue}>{name || "Your name"}</Text><Text style={s.summaryDetail}>{email}</Text><Text style={s.summaryDetail}>{phone || "Phone not added"}</Text><View style={s.summaryDivider} /><Text style={s.summaryLabel}>YOUR NEIGHBOURHOOD</Text><Text style={s.summaryValue}>{area}, Lagos</Text><Text style={s.summaryDetail}>{address || "You can add a service address later."}</Text></View></> : null}
-    <PrimaryButton label={onboardingStep === 2 ? "Finish setup" : "Continue"} icon={onboardingStep === 2 ? "checkmark" : "arrow-forward"} onPress={() => { if (onboardingStep === 0 && (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()))) { Alert.alert("Complete your profile", "Name and a valid email are required."); return; } if (onboardingStep < 2) setOnboardingStep(onboardingStep + 1); else toCustomer(); }} />
+    <PrimaryButton label={onboardingStep === 2 ? "Finish setup" : "Continue"} icon={onboardingStep === 2 ? "checkmark" : "arrow-forward"} onPress={() => { if (onboardingStep === 0 && (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()))) { Alert.alert("Complete your profile", "Name and a valid email are required."); return; } if (onboardingStep < 2) setOnboardingStep(onboardingStep + 1); else void toCustomer("signup"); }} disabled={authSubmitting} />
     {onboardingStep < 2 ? <Pressable accessibilityRole="button" onPress={() => onboardingStep === 0 ? setOnboardingStep(1) : setOnboardingStep(2)} style={s.skipLink}><Text style={s.skipText}>Skip for now</Text></Pressable> : null}
   </ScrollView></AnimatedKeyboardAvoidingView>;
 

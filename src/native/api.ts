@@ -1,11 +1,108 @@
+import "react-native-url-polyfill/auto";
+import { AppState, Platform } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { createClient, type User } from "@supabase/supabase-js";
+
+export interface CustomerAuthInput { name: string; email: string; phone: string; area: string; address: string; }
+export interface AuthenticatedProfile { id: string; name: string; email: string; phone: string; area: string; address: string; }
+
+const SUPABASE_URL = "https://czfkfufhpigdxgaooaua.supabase.co";
+// Publishable keys are designed for mobile clients. Never place a service-role key here.
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_rUCY1B342Vz00_SKiVZJeA_3NyZvQXn";
+const AUTH_REDIRECT_URL = "neighbourhoodhelp://auth/callback";
+
+export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  auth: {
+    ...(Platform.OS !== "web" ? { storage: AsyncStorage } : {}),
+    autoRefreshToken: true,
+    persistSession: true,
+    detectSessionInUrl: false,
+    flowType: "pkce",
+  },
+});
+
+if (Platform.OS !== "web") {
+  AppState.addEventListener("change", (state) => {
+    if (state === "active") supabase.auth.startAutoRefresh();
+    else supabase.auth.stopAutoRefresh();
+  });
+}
+
+function mapAuthUser(user: User): AuthenticatedProfile {
+  const metadata = user.user_metadata ?? {};
+  return {
+    id: user.id,
+    name: typeof metadata.display_name === "string" ? metadata.display_name : (user.email?.split("@")[0] ?? "Neighbour"),
+    email: user.email ?? "",
+    phone: typeof metadata.phone_e164 === "string" ? metadata.phone_e164 : "",
+    area: typeof metadata.default_area === "string" ? metadata.default_area : "Yaba",
+    address: typeof metadata.address_line === "string" ? metadata.address_line : "",
+  };
+}
+
+export async function signUpCustomer(profile: CustomerAuthInput, password: string): Promise<{ profile: AuthenticatedProfile | null; verificationRequired: boolean }> {
+  const { data, error } = await supabase.auth.signUp({
+    email: profile.email.trim().toLowerCase(), password,
+    options: { emailRedirectTo: AUTH_REDIRECT_URL, data: {
+      display_name: profile.name.trim(), phone_e164: profile.phone.trim(),
+      default_area: profile.area, address_line: profile.address.trim(),
+    } },
+  });
+  if (error) throw error;
+  if (!data.session || !data.user) return { profile: null, verificationRequired: true };
+  return { profile: mapAuthUser(data.user), verificationRequired: false };
+}
+
+export async function signInCustomer(email: string, password: string): Promise<AuthenticatedProfile> {
+  const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+  if (error) throw error;
+  if (!data.user) throw new Error("Supabase did not return an account. Please try again.");
+  return mapAuthUser(data.user);
+}
+
+export async function getCurrentAuthProfile(): Promise<AuthenticatedProfile | null> {
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  return data.session?.user ? mapAuthUser(data.session.user) : null;
+}
+
+export async function signOutCustomer(): Promise<void> {
+  const { error } = await supabase.auth.signOut();
+  if (error) throw error;
+}
+
+export async function handleAuthRedirect(url: string): Promise<AuthenticatedProfile | null> {
+  const parsed = new URL(url);
+  if (parsed.protocol !== "neighbourhoodhelp:" || parsed.hostname !== "auth" || parsed.pathname !== "/callback") return null;
+  const code = parsed.searchParams.get("code");
+  if (code) {
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    if (error) throw error;
+    return data.user ? mapAuthUser(data.user) : null;
+  }
+  const hash = new URLSearchParams(parsed.hash.replace(/^#/, ""));
+  const accessToken = parsed.searchParams.get("access_token") ?? hash.get("access_token");
+  const refreshToken = parsed.searchParams.get("refresh_token") ?? hash.get("refresh_token");
+  if (accessToken && refreshToken) {
+    const { data, error } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+    if (error) throw error;
+    return data.user ? mapAuthUser(data.user) : null;
+  }
+  const tokenHash = parsed.searchParams.get("token_hash") ?? hash.get("token_hash");
+  const type = parsed.searchParams.get("type") ?? hash.get("type");
+  if (tokenHash && (type === "signup" || type === "email")) {
+    const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
+    if (error) throw error;
+    return data.user ? mapAuthUser(data.user) : null;
+  }
+  throw new Error("The confirmation link is incomplete or expired. Please sign in or request a new link.");
+}
+
 export interface RemoteService { id: string; name: string; description: string; icon: string; }
 export interface RemoteArea { id: string; name: string; }
 interface HealthResponse { status: "ok"; database: "connected"; activeServices: number; }
 export interface BackendSnapshot { health: HealthResponse; services: RemoteService[]; areas: RemoteArea[]; }
 
-const SUPABASE_URL = "https://czfkfufhpigdxgaooaua.supabase.co";
-// This publishable key is intended for client applications. Never place a service-role key here.
-const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_rUCY1B342Vz00_SKiVZJeA_3NyZvQXn";
 const FUNCTION_URL = `${SUPABASE_URL}/functions/v1/neighbourhood-help-api`;
 
 async function readEndpoint<T>(action: "health" | "services" | "areas"): Promise<T> {

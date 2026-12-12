@@ -12,10 +12,10 @@ import MapView, { Marker } from "react-native-maps";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   AppState, GeoPoint, Helper, HELPERS, INITIAL_STATE, HelperAvailabilitySchedule, HelperSupportMessage, NotificationPreferences, RequestStatus, Routine, Service, ServiceReview, SupportCase,
-  ServiceRequest, SERVICES, canUseLocalCustomerProfile, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
+  ServiceRequest, SERVICES, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 
@@ -121,14 +121,35 @@ function NativeApp() {
 
   useEffect(() => {
     let mounted = true;
-    AsyncStorage.getItem(STORAGE_KEY).then((saved) => {
-      if (saved && mounted) {
-        try {
-          const restored = JSON.parse(saved) as Partial<AppState>;
-          setState({ ...INITIAL_STATE, ...restored, requests: (restored.requests ?? INITIAL_STATE.requests).map((request) => ({ ...request, locationSharingActive: false })) });
-        } catch { setState(INITIAL_STATE); }
+    const hydrate = async () => {
+      let restoredState = INITIAL_STATE;
+      try {
+        const saved = await AsyncStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          try {
+            const restored = JSON.parse(saved) as Partial<AppState>;
+            restoredState = { ...INITIAL_STATE, ...restored, requests: (restored.requests ?? INITIAL_STATE.requests).map((request) => ({ ...request, locationSharingActive: false })) };
+          } catch { restoredState = INITIAL_STATE; }
+        }
+        const authProfile = await getCurrentAuthProfile();
+        if (authProfile) {
+          restoredState = {
+            ...restoredState, entryCompleted: true, hasLocalCustomerProfile: true, mode: "customer",
+            customerName: authProfile.name || restoredState.customerName,
+            email: authProfile.email || restoredState.email,
+            phone: authProfile.phone || restoredState.phone,
+            area: authProfile.area || restoredState.area,
+            savedAddresses: authProfile.address && !restoredState.savedAddresses.includes(authProfile.address)
+              ? [authProfile.address, ...restoredState.savedAddresses] : restoredState.savedAddresses,
+          };
+        }
+      } catch {
+        // Keep the local preview available if storage or Auth is temporarily unavailable.
+      } finally {
+        if (mounted) { setState(restoredState); setLoaded(true); }
       }
-    }).catch(() => undefined).finally(() => { if (mounted) setLoaded(true); });
+    };
+    void hydrate();
     return () => { mounted = false; };
   }, []);
   useEffect(() => {
@@ -144,6 +165,32 @@ function NativeApp() {
     });
     return () => { mounted = false; };
   }, []);
+  useEffect(() => {
+    let mounted = true;
+    const finishConfirmation = async (url: string) => {
+      try {
+        const profile = await handleAuthRedirect(url);
+        if (!mounted || !profile) return;
+        setState((previous) => ({
+          ...previous, entryCompleted: true, hasLocalCustomerProfile: true, mode: "customer",
+          customerName: profile.name || previous.customerName,
+          email: profile.email || previous.email,
+          phone: profile.phone || previous.phone,
+          area: profile.area || previous.area,
+          savedAddresses: profile.address && !previous.savedAddresses.includes(profile.address)
+            ? [profile.address, ...previous.savedAddresses] : previous.savedAddresses,
+        }));
+        setReturnTab("home");
+        setView("home");
+      } catch (error) {
+        if (mounted) Alert.alert("Email confirmation failed", error instanceof Error ? error.message : "Please try signing in again.");
+      }
+    };
+    Linking.getInitialURL().then((url) => { if (url) void finishConfirmation(url); }).catch(() => undefined);
+    const subscription = Linking.addEventListener("url", ({ url }) => { void finishConfirmation(url); });
+    return () => { mounted = false; subscription.remove(); };
+  }, []);
+
 
   useEffect(() => {
     let mounted = true;
@@ -183,26 +230,29 @@ function NativeApp() {
     setReturnTab(tab ?? (state.mode === "helper" ? "jobs" : "requests"));
     setView("request-detail");
   };
-  const completeCustomerAccess = (profile: CustomerEntryProfile) => {
-    if (!canUseLocalCustomerProfile(state.hasLocalCustomerProfile, state.email, profile.email)) {
-      Alert.alert("This preview has one customer profile", "Sign in with the email already saved on this device. To start a different demo profile, reset to sample data from Data & Privacy first.");
-      return;
-    }
+  const activateCustomerAccount = (profile: { name: string; email: string; phone: string; area: string; address: string }) => {
     setState((previous) => ({
-      ...previous,
-      entryCompleted: true,
-      hasLocalCustomerProfile: true,
-      mode: "customer",
+      ...previous, entryCompleted: true, hasLocalCustomerProfile: true, mode: "customer",
       customerName: profile.name || previous.customerName,
       email: profile.email || previous.email,
       phone: profile.phone || previous.phone,
       area: profile.area || previous.area,
       savedAddresses: profile.address && !previous.savedAddresses.includes(profile.address)
-        ? [profile.address, ...previous.savedAddresses]
-        : previous.savedAddresses,
+        ? [profile.address, ...previous.savedAddresses] : previous.savedAddresses,
     }));
     setReturnTab("home");
     setView("home");
+  };
+  const completeCustomerAccess = async (profile: CustomerEntryProfile, password: string, intent: "login" | "signup") => {
+    if (intent === "signup") {
+      const result = await signUpCustomer(profile, password);
+      if (result.verificationRequired || !result.profile) return { verificationRequired: true };
+      activateCustomerAccount(result.profile);
+      return { verificationRequired: false };
+    }
+    const authenticated = await signInCustomer(profile.email, password);
+    activateCustomerAccount(authenticated);
+    return { verificationRequired: false };
   };
   const exploreCustomerDemo = () => {
     setState((previous) => ({
@@ -235,6 +285,7 @@ function NativeApp() {
   const signOut = () => Alert.alert("Sign out?", "You'll return to the welcome screen. Your local preview data will stay saved on this device.", [
     { text: "Cancel", style: "cancel" },
     { text: "Sign out", style: "destructive", onPress: () => {
+      void signOutCustomer().catch((error) => console.warn("Supabase sign-out failed", error));
       setState((previous) => ({ ...previous, entryCompleted: false, mode: "customer" }));
       setView("home");
       setTrackingEnabled(false);
@@ -764,7 +815,6 @@ function NativeApp() {
   if (!state.entryCompleted) {
     return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" /><EntryFlow
       hasApplication={state.helperApplication}
-      localCustomerEmail={state.hasLocalCustomerProfile ? state.email : null}
       onCustomerAccess={completeCustomerAccess}
       onExploreDemo={exploreCustomerDemo}
       onOperationsPreview={openOperationsPreview}
