@@ -8,6 +8,8 @@
 - TypeScript
 - Expo Location for foreground device location
 - Expo Image Picker for profile-photo and identity-document image capture/selection (local preview only)
+- React Native DateTimePicker for native request/routine/helper schedule time selection
+- React Native Animated for restrained screen-entry transitions
 - React Native Maps for native customer/helper location views
 - AsyncStorage for local demo persistence (profile, onboarding, helper application and requests)
 - Expo Haptics for interaction feedback
@@ -15,7 +17,7 @@
 
 ## Design direction
 
-The interface is designed for phone use, not adapted from a desktop website: portrait-first screen composition, safe-area aware spacing, compact native headers, a persistent bottom tab bar, stacked cards, native text inputs and keyboard behavior, restrained typography, touch-sized controls and subtle haptic feedback. The visual system uses a deep evergreen primary, warm off-white canvas, white surfaces and quiet status colours.
+The interface is designed for phone use, not adapted from a desktop website: portrait-first screen composition, safe-area aware spacing, compact native headers, a persistent bottom tab bar, stacked cards, native text inputs and keyboard behavior, restrained typography, touch-sized controls and subtle haptic feedback. The visual system uses a deep evergreen primary, warm off-white canvas, white surfaces and quiet status colours. Main and entry routes use short fade/slide transitions; notification indicators are not shown unless backed by read-state data.
 
 ## Product principles
 
@@ -25,6 +27,10 @@ The interface is designed for phone use, not adapted from a desktop website: por
 - Customers see request progress and helper location only when shared.
 - The one-time completion code stays in the customer view; it is not visible in the helper workspace.
 - Routines are schedules; each occurrence follows the normal matching flow.
+
+## Frontend screens now present
+
+Customer screens include the request review-before-submit and native scheduling flow, routines, request detail/cancellation/completion/review/reporting, Inbox, local activity notifications, preferences, addresses, profile, Help Centre, payments placeholder, Trust and Safety, and Data & Privacy. Helper screens include the application, helper profile editing, availability/work-hour schedule, role-specific activity, Requests, Jobs, job maps/location sharing, Help Centre and earnings placeholder. Operations remains a read-only concept preview. See [FRONTEND_AUDIT.md](FRONTEND_AUDIT.md) for the complete inventory and open sign-off gate.
 
 ## Production work still required
 

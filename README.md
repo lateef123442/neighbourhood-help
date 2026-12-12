@@ -9,6 +9,8 @@ Use Node.js 22.13 or newer.
 ```bash
 npm install
 npx expo install --fix
+npm test
+npm run typecheck
 npx expo start
 ```
 
@@ -28,14 +30,19 @@ Authentication, password recovery and helper verification are presentation flows
 - Ten everyday, home-care, repair and delivery services.
 - Request creation with current device location or saved/manual address.
 - Request status, assigned helper and native map-based trip-location preview.
-- Recurring routines, support inbox, notifications, profile and saved addresses.
+- Request review before submission, ASAP or scheduled date/time, cancellation rules and a distinct customer completion-confirmation flow.
+- Recurring routines with first-visit date/time and edit/pause/resume/delete controls.
+- Reviews, request-linked issue reports, role-specific local notifications, Help Centre, Trust and Safety, Data & Privacy and saved addresses.
+- Payments & Receipts placeholder (not connected).
 
 ## Helper experience
 - Online/offline availability.
 - Matching request feed filtered by approved services, coverage area and capacity.
 - Accept or decline requests.
 - Assigned jobs and progression updates.
-- Foreground GPS sharing, native map markers and a clearly labelled simulated route preview.
+- Foreground GPS sharing with explicit stop control, native map markers and a clearly labelled simulated route preview.
+- Preferred working-day/time schedule enforced by local matching preview.
+- Helper-specific activity, Help Centre and Earnings & Payouts placeholder (not connected).
 
 ## Important demo boundary
 
@@ -54,6 +61,8 @@ The completion code appears only in the customer view after the helper marks a j
 
 
 ## Product and engineering documents
+
+- [Frontend audit and completion gate](docs/FRONTEND_AUDIT.md) — screen inventory, tested interactions and remaining UI sign-off.
 
 - [Product roadmap](docs/PRODUCT_ROADMAP.md)
 - [Mobile screen flow](docs/MOBILE_SCREEN_FLOW.md)

@@ -13,7 +13,7 @@ The GitHub Actions workflow `.github/workflows/frontend-build.yml` runs:
 5. Export the Android JavaScript bundle with Expo.
 6. Export the iOS JavaScript bundle with Expo.
 
-The Node test suite currently checks helper eligibility gates (approval, photo-check, availability, service, area and capacity), service lookup fallback, request status labels, and initial review/support data. The current CI exports JavaScript bundles; it does not build installable APK/AAB or IPA artifacts and does not run simulator/device UI automation.
+The Node test suite currently checks helper eligibility gates (approval, photo-check, availability, service, area and capacity), helper working-day/time windows, service lookup fallback, request status labels, customer cancellation boundaries, completion state/code validation and initial review/support data. The current CI exports JavaScript bundles; it does not build installable APK/AAB or IPA artifacts and does not run simulator/device UI automation.
 
 ## 2. Local development setup
 
@@ -43,6 +43,7 @@ Open the project in Expo Go on a physical device by scanning the QR code. Keep t
 ### Request lifecycle
 
 - [ ] Customer can start a new request from Home and Requests.
+- [ ] Request form supports ASAP and a future date/time and the review screen allows edit or confirm before local creation.
 - [ ] Service selection, instructions, address and preferred window validate correctly.
 - [ ] A saved address can be selected and a new address can be saved.
 - [ ] Location is requested only after the user uses the location feature; denial does not block manual address entry.
@@ -57,11 +58,13 @@ Open the project in Expo Go on a physical device by scanning the QR code. Keep t
 
 - [ ] Customer can create, edit, pause, resume and delete a routine.
 - [ ] Routine changes do not silently create a one-off request.
+- [ ] Routine first-visit date/time is a real native picker value and past times are rejected.
 - [ ] Deleting a routine does not delete an already separate request.
 - [ ] Notification settings can be changed and remain saved after a restart.
 - [ ] In-app activity feed reflects local requests and active routines and respects category preferences.
 - [ ] The UI does not claim that remote push, SMS or email has been sent.
-- [ ] Trust and Safety and Data & Privacy screens are reachable.
+- [ ] Help Centre, Payments & Receipts, Trust and Safety and Data & Privacy screens are reachable.
+- [ ] Payments screen shows no fake prices, methods, charges or receipts.
 - [ ] Clear local preview data requires confirmation and returns to the welcome flow.
 
 ## 4. Helper journey checklist
@@ -73,6 +76,10 @@ Open the project in Expo Go on a physical device by scanning the QR code. Keep t
 - [ ] Pending application details can be edited without changing the application to approved.
 - [ ] Helper demo workspace is explicitly a seeded preview; preview access is not approval of the submitted application.
 - [ ] Helper can edit local name, specialty, services and coverage areas.
+- [ ] Helper can set working weekdays and start/end time; local offer eligibility respects the saved window.
+- [ ] Helper Notifications show matching offers and only that helper’s active jobs.
+- [ ] Earnings & Payouts screen shows no invented balances or payout history.
+- [ ] Help Centre answers match the helper journey.
 - [ ] Online/offline switch changes the local preview availability.
 - [ ] Only eligible demo requests appear according to approval, photo-check, availability, service, area and capacity rules.
 - [ ] Helper can accept/decline an eligible demo request and progress a job.
@@ -83,6 +90,8 @@ Open the project in Expo Go on a physical device by scanning the QR code. Keep t
 ## 5. Operations preview checklist
 
 - [ ] Operations preview is reachable from Welcome without entering the customer or helper workspace.
+- [ ] There are no permanent unread dots when read/unread state is not implemented.
+- [ ] Customer and helper notification feeds show role-relevant items only.
 - [ ] Overview, Requests, Helpers and Issues tabs can be selected.
 - [ ] Metrics derive from locally available demo data rather than being presented as live business numbers.
 - [ ] The application list is a local preview only.
@@ -103,7 +112,8 @@ Before any release candidate, test on at least one supported Android phone and o
 - [ ] Network loss/reconnect (the preview is local; record any misleading network-dependent UI).
 - [ ] Rapid repeated taps on submit, accept, cancel, save and delete actions.
 - [ ] App background/foreground during a job screen; confirm no false background-location claim.
-- [ ] Screen reader labels, button roles, contrast and touch target sizes.
+- [ ] Screen reader labels, button roles, selected/checked states, contrast and touch target sizes.
+- [ ] Entry routes and main app routes use restrained transitions; reduced-motion behaviour is still a release check.
 - [ ] App restart after a routine, issue report or review is saved.
 
 ## 7. Production release blockers
