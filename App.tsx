@@ -15,7 +15,7 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 
@@ -299,29 +299,32 @@ function NativeApp() {
   const patchRequest = (id: string, patch: Partial<ServiceRequest>) => {
     setState((previous) => ({ ...previous, requests: previous.requests.map((item) => item.id === id ? { ...item, ...patch } : item) }));
   };
-  const createRequest = (input: { serviceId: string; description: string; address: string; preferredWindow: string; scheduledAt?: string; location?: GeoPoint }) => {
-    const service = serviceFor(input.serviceId);
-    const now = new Date();
-    const request: ServiceRequest = {
-      id: "NH-" + now.getTime().toString(36) + "-" + Math.random().toString(36).slice(2, 6),
-      serviceId: service.id,
-      taskTitle: input.description.trim() ? input.description.trim().slice(0, 54) : service.name,
-      description: input.description.trim() || service.description,
-      area: state.area,
-      address: input.address.trim(),
-      preferredWindow: input.preferredWindow,
-      scheduledAt: input.scheduledAt,
-      requestedOn: "Just now",
-      status: "matching",
-      helperId: null,
-      completionCode: String(Math.floor(100000 + Math.random() * 900000)),
-      customerLocation: input.location,
-      trackingProgress: 0
-    };
+  const createRequest = async (input: { serviceId: string; description: string; address: string; preferredWindow: string; scheduledAt?: string; location?: GeoPoint }) => {
+    const authProfile = await getCurrentAuthProfile();
+    let request: ServiceRequest;
+    if (authProfile) {
+      const saved = await createServiceRequest({ serviceId: input.serviceId, description: input.description, area: state.area, address: input.address, preferredWindow: input.preferredWindow, scheduledAt: input.scheduledAt });
+      request = {
+        id: saved.id, serviceId: saved.service_id, taskTitle: saved.task_title, description: saved.description,
+        area: saved.area, address: saved.address_snapshot.address, preferredWindow: saved.preferred_window,
+        scheduledAt: saved.scheduled_at ?? undefined, requestedOn: "Just now", status: saved.status,
+        helperId: null, completionCode: null, customerLocation: undefined, trackingProgress: 0,
+      };
+    } else {
+      const service = serviceFor(input.serviceId);
+      const now = new Date();
+      request = {
+        id: "NH-" + now.getTime().toString(36) + "-" + Math.random().toString(36).slice(2, 6), serviceId: service.id,
+        taskTitle: input.description.trim() ? input.description.trim().slice(0, 54) : service.name,
+        description: input.description.trim() || service.description, area: state.area, address: input.address.trim(),
+        preferredWindow: input.preferredWindow, scheduledAt: input.scheduledAt, requestedOn: "Just now", status: "matching",
+        helperId: null, completionCode: String(Math.floor(100000 + Math.random() * 900000)),
+        customerLocation: input.location, trackingProgress: 0,
+      };
+      Alert.alert("Demo request", "This request is saved only on this device. Sign in with a verified account to submit it to the live service.");
+    }
     setState((previous) => ({ ...previous, requests: [request, ...previous.requests] }));
-    setSelectedRequestId(request.id);
-    setReturnTab("requests");
-    setView("request-detail");
+    setSelectedRequestId(request.id); setReturnTab("requests"); setView("request-detail");
   };
   const saveRoutine = (input: { serviceId: string; title: string; address: string; frequency: string; nextDate: string; scheduledAt: string }) => {
     if (editingRoutine) {
@@ -1213,7 +1216,7 @@ function SupportComposer({ onSend }: { onSend: (text: string) => void }) {
   return <View style={styles.composerRow}><TextInput accessibilityLabel="Write a support message" value={message} onChangeText={updateMessage} placeholder="Write a message..." placeholderTextColor={C.subtle} style={styles.composerInput} multiline /><Pressable accessibilityRole="button" accessibilityLabel="Send support message" accessibilityState={{ disabled: !message.trim() || sending }} disabled={!message.trim() || sending} onPress={sendMessage} style={[styles.sendButton, (!message.trim() || sending) && styles.buttonDisabled]}><Ionicons name="arrow-up" size={19} color="#FFFFFF" /></Pressable></View>;
 }
 
-function ComposeScreen(props: { initialServiceId: string | null; addresses: string[]; area: string; onBack: () => void; onCreate: (input: { serviceId: string; description: string; address: string; preferredWindow: string; scheduledAt?: string; location?: GeoPoint }) => void }) {
+function ComposeScreen(props: { initialServiceId: string | null; addresses: string[]; area: string; onBack: () => void; onCreate: (input: { serviceId: string; description: string; address: string; preferredWindow: string; scheduledAt?: string; location?: GeoPoint }) => void | Promise<void> }) {
   const [serviceId, setServiceId] = useState(props.initialServiceId ?? SERVICES[0].id);
   const [description, setDescription] = useState("");
   const [address, setAddress] = useState(props.addresses[0] ?? "");
@@ -1227,11 +1230,16 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
   const [location, setLocation] = useState<GeoPoint | undefined>();
   const [locating, setLocating] = useState(false);
   const preferredWindow = scheduleMode === "asap" ? "As soon as available" : scheduledDate.toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
-  const submitRequest = () => {
+  const submitRequest = async () => {
     if (submitLock.current) return;
     submitLock.current = true;
     setSubmitting(true);
-    props.onCreate({ serviceId, description, address, preferredWindow, scheduledAt: scheduleMode === "scheduled" ? scheduledDate.toISOString() : undefined, location });
+    try {
+      await props.onCreate({ serviceId, description, address, preferredWindow, scheduledAt: scheduleMode === "scheduled" ? scheduledDate.toISOString() : undefined, location });
+    } catch (error) {
+      submitLock.current = false; setSubmitting(false);
+      Alert.alert("Request not saved", error instanceof Error ? error.message : "Please check your connection and try again.");
+    }
   };
 
   const useLocation = async () => {

@@ -130,3 +130,31 @@ export async function getBackendSnapshot(): Promise<BackendSnapshot> {
   }
   return { health, services, areas };
 }
+
+
+export interface CreatedServiceRequest {
+  id: string; service_id: string; service_name: string; area_id: string; area: string;
+  task_title: string; description: string; address_snapshot: { address: string; area: string };
+  preferred_window: string; scheduled_at: string | null; status: "matching"; created_at: string;
+}
+
+export async function createServiceRequest(input: {
+  serviceId: string; description: string; area: string; address: string;
+  preferredWindow: string; scheduledAt?: string;
+}): Promise<CreatedServiceRequest> {
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const accessToken = sessionData.session?.access_token;
+  if (!accessToken) throw new Error("Sign in with a verified customer account before submitting a real request.");
+  const idempotencyKey = `nhreq-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 16)}`;
+  const response = await fetch(`${SUPABASE_URL}/functions/v1/neighbourhood-help-requests`, {
+    method: "POST",
+    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey, Accept: "application/json" },
+    body: JSON.stringify(input),
+  });
+  let payload: { data?: CreatedServiceRequest; error?: { code?: string; message?: string } };
+  try { payload = await response.json() as typeof payload; }
+  catch { throw new Error("The request service returned an unreadable response."); }
+  if (!response.ok || payload.error || !payload.data?.id) throw new Error(payload.error?.message ?? `Your request could not be saved (${response.status}).`);
+  return payload.data;
+}

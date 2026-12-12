@@ -1,2 +1,5 @@
 [functions.neighbourhood-help-api]
 verify_jwt = false
+
+[functions.neighbourhood-help-requests]
+verify_jwt = false
