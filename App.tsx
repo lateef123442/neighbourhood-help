@@ -395,14 +395,21 @@ function NativeApp() {
   useEffect(() => {
     if (!trackingEnabled || state.mode !== "helper" || view !== "request-detail"
       || !selectedRequest || trackingRequestId !== selectedRequest.id
-      || !["on_the_way", "in_progress"].includes(selectedRequest.status)) return;
+      || !["assigned", "on_the_way", "in_progress"].includes(selectedRequest.status)) return;
 
     let subscription: Location.LocationSubscription | null = null;
     let cancelled = false;
     (async () => {
       try {
         const permission = await Location.getForegroundPermissionsAsync();
-        if (permission.status !== "granted" || cancelled) return;
+        if (cancelled) return;
+        if (permission.status !== "granted") {
+          setTrackingEnabled(false);
+          setTrackingRequestId(null);
+          patchRequest(selectedRequest.id, { locationSharingActive: false });
+          Alert.alert("Location permission changed", "Live sharing was stopped because location permission is no longer available.");
+          return;
+        }
         const nextSubscription = await Location.watchPositionAsync(
           { accuracy: Location.Accuracy.Balanced, timeInterval: 8000, distanceInterval: 15 },
           (position) => {
@@ -416,7 +423,12 @@ function NativeApp() {
         if (cancelled) nextSubscription.remove();
         else subscription = nextSubscription;
       } catch {
-        if (!cancelled) Alert.alert("Live updates unavailable", "Your last shared position is saved, but continuous foreground updates could not start.");
+        if (!cancelled) {
+          setTrackingEnabled(false);
+          setTrackingRequestId(null);
+          patchRequest(selectedRequest.id, { locationSharingActive: false });
+          Alert.alert("Live updates unavailable", "Your last shared position is saved, but continuous foreground updates could not start.");
+        }
       }
     })();
     return () => { cancelled = true; subscription?.remove(); };
