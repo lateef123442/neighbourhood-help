@@ -1,6 +1,6 @@
 # Neighbourhood Help — Backend, Database and API Blueprint
 
-**Status (12 December 2026):** Partially implemented. A separate Node.js/TypeScript API package and PostgreSQL schema now exist in `backend/`. Two tracked migrations have been applied to the dedicated Neighbourhood Help Supabase project, creating 38 public tables, seeding 10 services and 8 areas. The API foundation currently implements account registration and email verification, session rotation/revocation, safe profile reads, service/area catalogue reads, customer request creation/listing/cancellation, and helper application submission/reviewer decisions. The mobile app is still a local preview and is not yet connected to this API.
+**Status (12 December 2026):** Partially implemented. A separate Node.js/TypeScript API package and PostgreSQL schema now exist in `backend/`. Two tracked migrations have been applied to the dedicated Neighbourhood Help Supabase project, creating 38 public tables, enabling row-level security on all 38 with no direct public API policies, and seeding 10 services and 8 areas. The API foundation currently implements account registration and email verification, session rotation/revocation, safe profile reads, service/area catalogue reads, customer request creation/listing/cancellation, and helper application submission/reviewer decisions. The mobile app is still a local preview and is not yet connected to this API.
 
 ## 1. Purpose and system boundaries
 

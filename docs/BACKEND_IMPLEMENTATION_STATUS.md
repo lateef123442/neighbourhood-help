@@ -6,7 +6,7 @@
 
 - Dedicated Node.js 22+/TypeScript API package under `backend/`, with Express, strict environment validation, security headers, CORS allow-list, request IDs and consistent errors.
 - PostgreSQL database created separately for Neighbourhood Help in Supabase (London, `eu-west-2`). The existing Steth.3 project was not modified.
-- Two tracked migrations applied successfully. Database verification returned 38 public tables, 10 active services and 8 active areas.
+- Three tracked migrations applied successfully. Database verification returned 38 public tables with RLS enabled on all 38, 10 active services and 8 active areas. No anon/authenticated table policies were created; data access is through the private API connection.
 - Identity and access tables for users, customer/helper roles, password hashes and revocable/rotating refresh sessions.
 - Helper application and evidence metadata tables, reviewer decision history and audit trail.
 - Request/offer/assignment/state-event, completion-token hash, routine/occurrence, request-scoped location, review, support, notification, payment/payout, outbox and idempotency tables.
