@@ -15,7 +15,20 @@ export interface ServiceRequest {
 }
 export interface Routine { id: string; serviceId: string; title: string; address: string; frequency: string; nextDate: string; active: boolean; }
 export interface SupportMessage { id: string; author: "customer" | "support"; text: string; time: string; }
+export interface HelperApplicationDraft {
+  fullName: string;
+  email: string;
+  phone: string;
+  services: string[];
+  areas: string[];
+  available: boolean;
+  verificationConsent: boolean;
+  status: "pending";
+  submittedAt: string;
+}
 export interface AppState {
+  entryCompleted: boolean;
+  helperApplication: HelperApplicationDraft | null;
   mode: AppMode; customerName: string; email: string; phone: string; area: string; savedAddresses: string[];
   helperOnline: boolean; requests: ServiceRequest[]; routines: Routine[]; messages: SupportMessage[]; declinedRequestIds: string[];
 }
@@ -42,6 +55,7 @@ export const HELPERS: Helper[] = [
 ];
 
 export const INITIAL_STATE: AppState = {
+  entryCompleted: false, helperApplication: null,
   mode: "customer", customerName: "Sarah Adeyemi", email: "sarah.adeyemi@example.com", phone: "+234 803 555 0192",
   area: "Yaba", savedAddresses: ["14 Borno Way, Alagomeji, Yaba", "8 Herbert Macaulay Way, Yaba"],
   helperOnline: true, declinedRequestIds: [],

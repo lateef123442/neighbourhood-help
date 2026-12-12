@@ -14,9 +14,11 @@ import {
   ServiceRequest, SERVICES, helperCanReceiveRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
+import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
+import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "you";
-type ViewId = TabId | "compose" | "request-detail" | "notifications" | "addresses" | "profile-edit";
+type ViewId = TabId | "compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "application-status";
 const STORAGE_KEY = "neighbourhood-help-native-demo-v1";
 const CURRENT_HELPER_ID = "helper-kemi";
 
@@ -130,6 +132,45 @@ function NativeApp() {
     setReturnTab(tab ?? (state.mode === "helper" ? "jobs" : "requests"));
     setView("request-detail");
   };
+  const completeCustomerAccess = (profile: CustomerEntryProfile) => {
+    setState((previous) => ({
+      ...previous,
+      entryCompleted: true,
+      mode: "customer",
+      customerName: profile.name || previous.customerName,
+      email: profile.email || previous.email,
+      phone: profile.phone || previous.phone,
+      area: profile.area || previous.area,
+      savedAddresses: profile.address && !previous.savedAddresses.includes(profile.address)
+        ? [profile.address, ...previous.savedAddresses]
+        : previous.savedAddresses,
+    }));
+    setReturnTab("home");
+    setView("home");
+  };
+  const exploreCustomerDemo = () => {
+    setState((previous) => ({
+      ...previous,
+      entryCompleted: true,
+      mode: "customer",
+      customerName: previous.helperApplication?.fullName ?? previous.customerName,
+      email: previous.helperApplication?.email ?? previous.email,
+      phone: previous.helperApplication?.phone ?? previous.phone,
+    }));
+    setReturnTab("home");
+    setView("home");
+  };
+  const previewApprovedHelperDemo = () => {
+    setState((previous) => ({ ...previous, entryCompleted: true, mode: "helper" }));
+    setReturnTab("home");
+    setView("home");
+    setTrackingEnabled(false);
+  };
+  const openApplicationStatus = () => {
+    setReturnTab("you");
+    setView("application-status");
+  };
+
   const patchRequest = (id: string, patch: Partial<ServiceRequest>) => {
     setState((previous) => ({ ...previous, requests: previous.requests.map((item) => item.id === id ? { ...item, ...patch } : item) }));
   };
@@ -362,6 +403,7 @@ function NativeApp() {
         <IconButton icon="create-outline" onPress={() => setView("profile-edit")} />
       </View>
       <MenuRow icon="location-outline" title="Saved addresses" detail={state.savedAddresses.length + " saved locations"} onPress={() => setView("addresses")} />
+      {state.helperApplication ? <MenuRow icon="clipboard-check-outline" title="Helper application" detail="Application under review" onPress={openApplicationStatus} /> : null}
       <MenuRow icon="notifications-outline" title="Notifications" detail="Request updates and reminders" onPress={() => setView("notifications")} />
       <MenuRow icon="help-circle-outline" title="Help and support" detail="Talk to our support team" onPress={() => setView("inbox")} />
       <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="How we keep the community safer" onPress={() => Alert.alert("Trust and safety", "Helpers must pass identity, photo and service-area checks before receiving requests.")} />
@@ -423,6 +465,7 @@ function NativeApp() {
       <View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Your demo profile is approved and photo-checked.</Text></View>
       <MenuRow icon="briefcase-outline" title="Services" detail={currentHelper.services.map((id) => serviceFor(id).shortName).join(", ")} onPress={() => Alert.alert("Your services", currentHelper.services.map((id) => serviceFor(id).name).join("\n"))} />
       <MenuRow icon="location-outline" title="Service areas" detail={currentHelper.areas.join(", ")} onPress={() => Alert.alert("Your areas", currentHelper.areas.join("\n"))} />
+      {state.helperApplication ? <MenuRow icon="clipboard-check-outline" title="Application status" detail="Your application is awaiting review" onPress={openApplicationStatus} /> : null}
       <MenuRow icon="settings-outline" title="Availability" detail={state.helperOnline ? "Online and receiving requests" : "Offline"} onPress={() => setState((previous) => ({ ...previous, helperOnline: !previous.helperOnline }))} />
       <View style={styles.modeCard}><View style={styles.modeIcon}><Ionicons name="person-outline" size={21} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.cardTitle}>Customer view</Text><Text style={styles.rowSub}>Return to the customer app.</Text></View><AppButton label="Switch" onPress={() => switchMode("customer")} compact variant="secondary" /></View>
       <Text style={styles.versionText}>Neighbourhood Help · Mobile preview 1.0</Text>
@@ -443,6 +486,7 @@ function NativeApp() {
   else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onOpenRequest={(request) => openDetail(request, returnTab)} requests={state.requests} />;
   else if (view === "addresses") body = <AddressesScreen addresses={state.savedAddresses} onBack={goBack} onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))} onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))} />;
   else if (view === "profile-edit") body = <ProfileEditScreen name={state.customerName} email={state.email} phone={state.phone} onBack={goBack} onSave={(name, email, phone) => { setState((previous) => ({ ...previous, customerName: name, email, phone })); setView("you"); }} />;
+  else if (view === "application-status" && state.helperApplication) body = <HelperApplicationStatusScreen application={state.helperApplication} onBack={goBack} onPreviewHelper={previewApprovedHelperDemo} />;
 
   const isTabView = ["home", "requests", "routines", "inbox", "jobs", "you"].includes(view);
   const tabs: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap; activeIcon: keyof typeof Ionicons.glyphMap }[] = state.mode === "customer"
@@ -459,6 +503,19 @@ function NativeApp() {
       { id: "jobs", label: "Jobs", icon: "briefcase-outline", activeIcon: "briefcase" },
       { id: "you", label: "Profile", icon: "person-outline", activeIcon: "person" }
     ];
+
+  if (!loaded) {
+    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" /><View style={styles.loadingStage}><View style={styles.loadingMark}><Ionicons name="leaf" size={26} color="#FFFFFF" /></View><Text style={styles.loadingTitle}>Neighbourhood Help</Text><Text style={styles.loadingSubtitle}>Getting your space ready…</Text></View></View>;
+  }
+  if (!state.entryCompleted) {
+    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" /><EntryFlow
+      hasApplication={state.helperApplication}
+      onCustomerAccess={completeCustomerAccess}
+      onExploreDemo={exploreCustomerDemo}
+      onHelperDemo={previewApprovedHelperDemo}
+      onHelperApplication={(application: HelperApplicationDraft) => setState((previous) => ({ ...previous, helperApplication: application }))}
+    /></View>;
+  }
 
   if (!isTabView) {
     return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content"  />{body}</View>;
@@ -691,6 +748,10 @@ function ProfileEditScreen(props: { name: string; email: string; phone: string; 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   app: { flex: 1, backgroundColor: C.background },
+  loadingStage: { flex: 1, alignItems: "center", justifyContent: "center", gap: 9 },
+  loadingMark: { width: 54, height: 54, borderRadius: 19, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" },
+  loadingTitle: { color: C.ink, fontSize: 18, fontWeight: "800" },
+  loadingSubtitle: { color: C.secondary, fontSize: 11 },
   scrollContent: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 30 },
   subPageContent: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 36 },
   homeTopRow: { flexDirection: "row", alignItems: "center", marginBottom: 18 },
