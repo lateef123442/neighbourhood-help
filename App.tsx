@@ -452,6 +452,10 @@ function NativeApp() {
   };
 
   const moveDemoRoute = (request: ServiceRequest) => {
+    if (request.locationSharingActive) {
+      setTrackingEnabled(false);
+      setTrackingRequestId(null);
+    }
     const destination = request.customerLocation ?? { latitude: 6.5244, longitude: 3.3792, updatedAt: new Date().toISOString() };
     const start = request.helperLocation ?? { latitude: destination.latitude + 0.006, longitude: destination.longitude - 0.006, updatedAt: new Date().toISOString() };
     const progress = Math.min(100, (request.trackingProgress || 0) + 20);
@@ -460,7 +464,7 @@ function NativeApp() {
       longitude: start.longitude + (destination.longitude - start.longitude) * 0.2,
       updatedAt: new Date().toISOString()
     };
-    patchRequest(request.id, { helperLocation: progress >= 100 ? destination : point, trackingProgress: progress, trackingSource: "simulation" });
+    patchRequest(request.id, { helperLocation: progress >= 100 ? destination : point, trackingProgress: progress, trackingSource: "simulation", locationSharingActive: false });
   };
   const openDirections = (request: ServiceRequest) => {
     const target = request.customerLocation ? request.customerLocation.latitude + "," + request.customerLocation.longitude : encodeURIComponent(request.address);
@@ -1389,7 +1393,7 @@ function HelperJobDetail(props: { request: ServiceRequest; helper: typeof HELPER
               {request.helperLocation ? <Text style={styles.rowSub}>Last position: {request.helperLocation.latitude.toFixed(5)}, {request.helperLocation.longitude.toFixed(5)}</Text> : <Text style={styles.cardSub}>Share your position so the customer can follow your progress.</Text>}
               <Text style={styles.smallMuted}>Updated {formatTime(request.helperLocation?.updatedAt)}</Text>
               <AppButton label={request.locationSharingActive ? "Stop sharing location" : "Share my current GPS"} icon={request.locationSharingActive ? "location-outline" : "navigate-outline"} variant={request.locationSharingActive ? "danger" : "secondary"} onPress={request.locationSharingActive ? props.onStopLocation : props.onShareLocation} />
-              <AppButton label="Move along demo route" icon="trail-sign-outline" variant="quiet" onPress={props.onMoveDemo} />
+              <AppButton label="Move along demo route" icon="trail-sign-outline" variant="quiet" disabled={request.locationSharingActive} onPress={props.onMoveDemo} />
               <AppButton label="Open customer address" icon="map-outline" variant="quiet" onPress={props.onDirections} />
             </View>
             <View style={styles.noticeBox}><Ionicons name="lock-closed-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>The one-time completion code belongs to the customer. It is not visible in your workspace.</Text></View>
