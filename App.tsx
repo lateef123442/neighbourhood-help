@@ -1073,8 +1073,7 @@ function NativeApp() {
     return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
       <ScreenHeading title="Available requests" subtitle="Only requests matching your approved services and service area appear here." />
       {!state.helperOnline ? <EmptyState icon="pause-circle-outline" title="You're offline" detail="Turn your availability on from the Home tab." /> : eligibleRequests.length ? eligibleRequests.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "requests")} />) : <EmptyState icon="search-outline" title="No matching requests yet" detail="New requests appear when your service, area and capacity match." />}
-    </ScrollView>
-    );
+    </ScrollView>;
   };
 
   const helperJobs = () => {
