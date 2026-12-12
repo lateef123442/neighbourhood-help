@@ -20,7 +20,7 @@ A submitted application is saved locally as pending. The application flow can se
 2. **Requests** — all, active and completed requests; each opens a native request-detail screen.
 3. **Routines** — recurring service schedules with pause and resume controls.
 4. **Inbox** — support conversation preview.
-5. **You** — profile, saved addresses, notifications, editable customer details, Trust and Safety guidance and helper-workspace switch.
+5. **You** — profile, saved addresses, notifications, editable customer details, notification preferences, Trust and Safety guidance and helper-workspace switch.
 
 ## Customer request flow
 
