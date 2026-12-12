@@ -582,6 +582,8 @@ function NativeApp() {
       <MenuRow icon="location-outline" title="Service areas" detail={currentHelper.areas.join(", ")} onPress={() => setView("helper-profile-edit")} />
       {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Application status" detail="Your application is awaiting review" onPress={openApplicationStatus} /> : null}
       <MenuRow icon="settings-outline" title="Availability" detail={state.helperOnline ? "Online and receiving requests" : "Offline"} onPress={() => setState((previous) => ({ ...previous, helperOnline: !previous.helperOnline }))} />
+      <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Location, customer privacy and job completion" onPress={() => setView("trust-safety")} />
+      <MenuRow icon="lock-closed-outline" title="Data & privacy" detail="What stays on this device and how to clear it" onPress={() => setView("privacy-data")} />
       <View style={styles.modeCard}><View style={styles.modeIcon}><Ionicons name="person-outline" size={21} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.cardTitle}>Customer view</Text><Text style={styles.rowSub}>Return to the customer app.</Text></View><AppButton label="Switch" onPress={() => switchMode("customer")} compact variant="secondary" /></View>
       <MenuRow icon="log-out-outline" title="Sign out" detail="Return to the welcome screen" onPress={signOut} />
       <Text style={styles.versionText}>Neighbourhood Help · Mobile preview 1.0</Text>
