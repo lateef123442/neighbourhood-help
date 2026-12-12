@@ -10,7 +10,7 @@ import * as Location from "expo-location";
 import MapView, { Marker } from "react-native-maps";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  AppState, GeoPoint, HELPERS, INITIAL_STATE, RequestStatus, Routine, Service,
+  AppState, GeoPoint, HELPERS, INITIAL_STATE, NotificationPreferences, RequestStatus, Routine, Service,
   ServiceRequest, SERVICES, helperCanReceiveRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
@@ -18,7 +18,7 @@ import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "you";
-type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "application-status" | "trust-safety";
+type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "trust-safety";
 const STORAGE_KEY = "neighbourhood-help-native-demo-v1";
 const CURRENT_HELPER_ID = "helper-kemi";
 
@@ -457,6 +457,7 @@ function NativeApp() {
       <MenuRow icon="location-outline" title="Saved addresses" detail={state.savedAddresses.length + " saved locations"} onPress={() => setView("addresses")} />
       {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Helper application" detail="Application under review" onPress={openApplicationStatus} /> : null}
       <MenuRow icon="notifications-outline" title="Notifications" detail="Request updates and reminders" onPress={() => setView("notifications")} />
+      <MenuRow icon="options-outline" title="Notification preferences" detail="Choose which alerts you want" onPress={() => setView("notification-settings")} />
       <MenuRow icon="help-circle-outline" title="Help and support" detail="Talk to our support team" onPress={() => setView("inbox")} />
       <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Safety guidance, location and completion codes" onPress={() => setView("trust-safety")} />
       <View style={styles.modeCard}>
@@ -536,6 +537,7 @@ function NativeApp() {
   else if (view === "you") body = state.mode === "customer" ? customerYou() : helperYou();
   else if (view === "compose") body = <ComposeScreen initialServiceId={selectedServiceId} addresses={state.savedAddresses} area={state.area} onBack={goBack} onCreate={createRequest} />;
   else if (view === "routine-compose") body = <RoutineComposeScreen routine={editingRoutine} addresses={state.savedAddresses} onBack={() => { setEditingRoutine(null); goBack(); }} onSave={saveRoutine} />;
+  else if (view === "notification-settings") body = <NotificationPreferencesScreen preferences={state.notificationPreferences} onBack={goBack} onChange={(preferences) => setState((previous) => ({ ...previous, notificationPreferences: preferences }))} />;
   else if (view === "trust-safety") body = <TrustSafetyScreen onBack={goBack} onContactSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
     ? <CustomerRequestDetail request={selectedRequest} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />
@@ -599,6 +601,29 @@ function NativeApp() {
 }
 
 
+
+
+function NotificationPreferenceRow({ title, detail, value, onChange }: { title: string; detail: string; value: boolean; onChange: (next: boolean) => void }) {
+  return <View style={styles.preferenceRow}><View style={{ flex: 1 }}><Text style={styles.preferenceTitle}>{title}</Text><Text style={styles.preferenceDetail}>{detail}</Text></View><Switch value={value} onValueChange={onChange} trackColor={{ false: "#D8DED9", true: "#9DCBB0" }} thumbColor={value ? C.primary : "#FFFFFF"} /></View>;
+}
+
+function NotificationPreferencesScreen({ preferences, onBack, onChange }: { preferences: NotificationPreferences; onBack: () => void; onChange: (next: NotificationPreferences) => void }) {
+  const update = (key: keyof NotificationPreferences, value: boolean) => onChange({ ...preferences, [key]: value });
+  return <View style={styles.flex}>
+    <BackHeader title="Notification preferences" onBack={onBack} />
+    <ScrollView contentContainerStyle={styles.subPageContent}>
+      <Text style={styles.formTitle}>Choose what reaches you.</Text>
+      <Text style={styles.formSubtitle}>Keep the updates that matter and switch off the ones you don't need.</Text>
+      <View style={styles.preferenceGroup}>
+        <NotificationPreferenceRow title="Request updates" detail="When a helper is assigned, travelling, working or ready for confirmation." value={preferences.requestUpdates} onChange={(value) => update("requestUpdates", value)} />
+        <NotificationPreferenceRow title="Routine reminders" detail="A reminder before a recurring service is due." value={preferences.routineReminders} onChange={(value) => update("routineReminders", value)} />
+        <NotificationPreferenceRow title="Community news" detail="Optional product updates and neighbourhood announcements." value={preferences.communityNews} onChange={(value) => update("communityNews", value)} />
+      </View>
+      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Your choices are saved on this device. Push notifications, SMS and email delivery will be connected when the notification backend is built.</Text></View>
+      <Text style={styles.formFootnote}>You can return here and change these settings at any time.</Text>
+    </ScrollView>
+  </View>;
+}
 
 const HELPER_COVERAGE_AREAS = ["Yaba", "Surulere", "Gbagada", "Ikeja", "Maryland", "Lekki", "Victoria Island", "Agege", "Festac", "Ikorodu", "Ajah"];
 
@@ -1109,6 +1134,10 @@ const styles = StyleSheet.create({
   notificationAction: { paddingVertical: 16 },
   addressRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line },
   addressText: { flex: 1, color: C.ink, fontSize: 12, lineHeight: 17 },
+  preferenceGroup: { borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, paddingHorizontal: 14 },
+  preferenceRow: { minHeight: 82, flexDirection: "row", alignItems: "center", gap: 16, borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 12 },
+  preferenceTitle: { color: C.ink, fontSize: 13, fontWeight: "800" },
+  preferenceDetail: { color: C.secondary, fontSize: 10, lineHeight: 15, marginTop: 4 },
   helperChoiceList: { gap: 7 },
   helperChoice: { minHeight: 52, borderWidth: 1, borderColor: C.line, borderRadius: 13, backgroundColor: C.surface, paddingHorizontal: 11, flexDirection: "row", alignItems: "center", gap: 10 },
   helperChoiceActive: { borderColor: C.primary, backgroundColor: C.primarySoft },
