@@ -457,7 +457,7 @@ function NativeApp() {
             </Pressable>
           </View>
           <View style={styles.homeActions}>
-            <IconButton icon="notifications-outline" badge label="Open notifications" onPress={() => { setReturnTab("home"); setView("notifications"); }} />
+            <IconButton icon="notifications-outline" label="Open notifications" onPress={() => { setReturnTab("home"); setView("notifications"); }} />
             <Avatar initials={state.customerName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} />
           </View>
         </View>
@@ -645,6 +645,7 @@ function NativeApp() {
       <MenuRow icon="location-outline" title="Service areas" detail={currentHelper.areas.join(", ")} onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
       {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Application status" detail="Your application is awaiting review" onPress={openApplicationStatus} /> : null}
       <MenuRow icon="settings-outline" title="Availability" detail={state.helperOnline ? "Online and receiving requests" : "Offline"} onPress={() => setState((previous) => ({ ...previous, helperOnline: !previous.helperOnline }))} />
+      <MenuRow icon="notifications-outline" title="Notifications" detail="Matching offers and your active job updates" onPress={() => { setReturnTab("you"); setView("notifications"); }} />
       <MenuRow icon="calendar-outline" title="Working hours" detail={state.helperAvailabilitySchedule.days.length ? state.helperAvailabilitySchedule.days.map((day) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day]).join(" · ") + " · " + state.helperAvailabilitySchedule.startTime + "–" + state.helperAvailabilitySchedule.endTime : "No working days selected"} onPress={() => { setReturnTab("you"); setView("helper-schedule"); }} />
       <MenuRow icon="wallet-outline" title="Earnings & payouts" detail="Payouts are not connected yet" onPress={() => { setReturnTab("you"); setView("earnings"); }} />
       <MenuRow icon="help-circle-outline" title="Help Centre" detail="Helper guidance and common questions" onPress={() => { setReturnTab("you"); setView("help-centre"); }} />
@@ -672,7 +673,9 @@ function NativeApp() {
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
     ? <CustomerRequestDetail request={selectedRequest} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onStopLocation={() => stopLocationSharing(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} />;
-  else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onPreferences={() => { setReturnTab("notifications"); setView("notification-settings"); }} onOpenRequest={(request) => openDetail(request, "notifications")} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} />;
+  else if (view === "notifications") body = state.mode === "customer"
+    ? <NotificationsScreen onBack={goBack} onPreferences={() => { setReturnTab("notifications"); setView("notification-settings"); }} onOpenRequest={(request) => openDetail(request, "notifications")} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} />
+    : <HelperNotificationsScreen onBack={goBack} onOpenRequest={(request) => openDetail(request, "notifications")} offers={eligibleRequests} requests={state.requests.filter((request) => request.helperId === currentHelper.id)} helperName={currentHelper.name} />;
   else if (view === "addresses") body = <AddressesScreen addresses={state.savedAddresses} onBack={goBack} onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))} onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))} />;
   else if (view === "profile-edit") body = <ProfileEditScreen name={state.customerName} email={state.email} phone={state.phone} onBack={goBack} onSave={(name, email, phone) => { setState((previous) => ({ ...previous, customerName: name, email, phone })); setView("you"); }} />;
   else if (view === "helper-profile-edit") body = <HelperProfileEditScreen helper={currentHelper} onBack={goBack} onSave={(profile) => { setState((previous) => ({ ...previous, helperProfile: { ...currentHelper, ...profile } })); setView("you"); Alert.alert("Work profile updated", "Your local helper preview profile has been saved."); }} />;
@@ -729,7 +732,7 @@ function NativeApp() {
             <Pressable key={tab.id} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => setView(tab.id)} style={({ pressed }) => [styles.tabItem, pressed && styles.pressed]}>
               <View style={[styles.tabIconWrap, active && styles.tabIconActive]}><Ionicons name={active ? tab.activeIcon : tab.icon} size={20} color={active ? C.primary : C.subtle} /></View>
               <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{tab.label}</Text>
-              {tab.id === "inbox" && state.mode === "customer" ? <View style={styles.tabUnreadDot} /> : null}
+
             </Pressable>
           );
         })}
@@ -1450,6 +1453,36 @@ function NotificationsScreen(props: {
     </ScrollView>
   </View>;
 }
+
+function HelperNotificationsScreen({ onBack, onOpenRequest, offers, requests, helperName }: {
+  onBack: () => void;
+  onOpenRequest: (request: ServiceRequest) => void;
+  offers: ServiceRequest[];
+  requests: ServiceRequest[];
+  helperName: string;
+}) {
+  const activeJobs = requests.filter((request) => !["completed", "cancelled"].includes(request.status));
+  return <View style={styles.flex}>
+    <BackHeader title="Notifications" onBack={onBack} />
+    <ScrollView contentContainerStyle={styles.subPageContent}>
+      <Text style={styles.formSubtitle}>Hello {helperName.split(" ")[0]}. This activity list is based on matching demo requests and your own assigned jobs.</Text>
+      <SectionHeading title="New matching offers" />
+      {offers.length ? offers.map((request) => <Pressable accessibilityRole="button" key={request.id} onPress={() => onOpenRequest(request)} style={({ pressed }) => [styles.notificationRow, pressed && styles.pressed]}>
+        <View style={styles.notificationIcon}><Ionicons name="briefcase-outline" size={20} color={C.primary} /></View>
+        <View style={{ flex: 1 }}><Text style={styles.rowTitle}>A request matches your profile</Text><Text style={styles.rowSub}>{request.taskTitle} · {request.area}</Text><Text style={styles.smallMuted}>{request.preferredWindow}</Text></View>
+        <Ionicons name="chevron-forward" size={16} color={C.subtle} />
+      </Pressable>) : <Text style={styles.notificationEmpty}>No new matching offers at the moment.</Text>}
+      <SectionHeading title="Your active jobs" />
+      {activeJobs.length ? activeJobs.map((request) => <Pressable accessibilityRole="button" key={request.id} onPress={() => onOpenRequest(request)} style={({ pressed }) => [styles.notificationRow, pressed && styles.pressed]}>
+        <View style={styles.notificationIcon}><Ionicons name="construct-outline" size={20} color={C.primary} /></View>
+        <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{request.taskTitle}</Text><Text style={styles.rowSub}>{request.id} · {statusLabel(request.status)}</Text><Text style={styles.smallMuted}>{request.address}</Text></View>
+        <Ionicons name="chevron-forward" size={16} color={C.subtle} />
+      </Pressable>) : <Text style={styles.notificationEmpty}>Accepted jobs and status updates will appear here.</Text>}
+      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>This is local in-app activity. Push notifications and remote offer delivery are not connected in this preview.</Text></View>
+    </ScrollView>
+  </View>;
+}
+
 function AddressesScreen(props: { addresses: string[]; onBack: () => void; onAdd: (address: string) => void; onRemove: (address: string) => void }) {
   const [address, setAddress] = useState("");
   return <View style={styles.flex}><BackHeader title="Saved addresses" onBack={props.onBack} /><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.subPageContent}>
@@ -1642,6 +1675,7 @@ const styles = StyleSheet.create({
   composerInput: { flex: 1, minHeight: 45, maxHeight: 100, borderRadius: 15, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, paddingHorizontal: 13, paddingVertical: 10, color: C.ink, fontSize: 12 },
   sendButton: { width: 43, height: 43, borderRadius: 15, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" },
   actionRow: { flexDirection: "row", gap: 9 },
+  notificationEmpty: { color: C.secondary, fontSize: 11, lineHeight: 16, paddingVertical: 12 },
   notificationRow: { flexDirection: "row", gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: C.line },
   notificationIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   notificationAction: { paddingVertical: 16 },
@@ -1762,7 +1796,7 @@ const styles = StyleSheet.create({
   tabIconActive: { backgroundColor: C.primarySoft },
   tabLabel: { color: C.subtle, fontSize: 9, fontWeight: "600", marginTop: 3 },
   tabLabelActive: { color: C.primary, fontWeight: "800" },
-  tabUnreadDot: { position: "absolute", top: 1, right: 22, width: 6, height: 6, borderRadius: 3, backgroundColor: "#D56D58" }
+
 });
 
 export default function App() {
