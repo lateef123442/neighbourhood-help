@@ -7,6 +7,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
+import DateTimePicker from "@react-native-community/datetimepicker";
 import MapView, { Marker } from "react-native-maps";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -205,7 +206,7 @@ function NativeApp() {
   const patchRequest = (id: string, patch: Partial<ServiceRequest>) => {
     setState((previous) => ({ ...previous, requests: previous.requests.map((item) => item.id === id ? { ...item, ...patch } : item) }));
   };
-  const createRequest = (input: { serviceId: string; description: string; address: string; preferredWindow: string; location?: GeoPoint }) => {
+  const createRequest = (input: { serviceId: string; description: string; address: string; preferredWindow: string; scheduledAt?: string; location?: GeoPoint }) => {
     const service = serviceFor(input.serviceId);
     const now = new Date();
     const request: ServiceRequest = {
@@ -216,6 +217,7 @@ function NativeApp() {
       area: state.area,
       address: input.address.trim(),
       preferredWindow: input.preferredWindow,
+      scheduledAt: input.scheduledAt,
       requestedOn: "Just now",
       status: "matching",
       helperId: null,
@@ -228,7 +230,7 @@ function NativeApp() {
     setReturnTab("requests");
     setView("request-detail");
   };
-  const saveRoutine = (input: { serviceId: string; title: string; address: string; frequency: string; nextDate: string }) => {
+  const saveRoutine = (input: { serviceId: string; title: string; address: string; frequency: string; nextDate: string; scheduledAt: string }) => {
     if (editingRoutine) {
       setState((previous) => ({ ...previous, routines: previous.routines.map((item) => item.id === editingRoutine.id ? { ...item, ...input, title: input.title.trim(), address: input.address.trim() } : item) }));
       setEditingRoutine(null);
@@ -239,7 +241,7 @@ function NativeApp() {
     const routine: Routine = {
       id: "RT-" + String(Date.now()).slice(-6), serviceId: input.serviceId,
       title: input.title.trim(), address: input.address.trim(), frequency: input.frequency,
-      nextDate: input.nextDate, active: true,
+      nextDate: input.nextDate, scheduledAt: input.scheduledAt, active: true,
     };
     setState((previous) => ({ ...previous, routines: [routine, ...previous.routines] }));
     setView("routines");
@@ -961,13 +963,19 @@ function SupportComposer({ onSend }: { onSend: (text: string) => void }) {
   return <View style={styles.composerRow}><TextInput value={message} onChangeText={setMessage} placeholder="Write a message..." placeholderTextColor={C.subtle} style={styles.composerInput} multiline /><Pressable accessibilityRole="button" disabled={!message.trim()} onPress={() => { onSend(message.trim()); setMessage(""); }} style={[styles.sendButton, !message.trim() && styles.buttonDisabled]}><Ionicons name="arrow-up" size={19} color="#FFFFFF" /></Pressable></View>;
 }
 
-function ComposeScreen(props: { initialServiceId: string | null; addresses: string[]; area: string; onBack: () => void; onCreate: (input: { serviceId: string; description: string; address: string; preferredWindow: string; location?: GeoPoint }) => void }) {
+function ComposeScreen(props: { initialServiceId: string | null; addresses: string[]; area: string; onBack: () => void; onCreate: (input: { serviceId: string; description: string; address: string; preferredWindow: string; scheduledAt?: string; location?: GeoPoint }) => void }) {
   const [serviceId, setServiceId] = useState(props.initialServiceId ?? SERVICES[0].id);
   const [description, setDescription] = useState("");
   const [address, setAddress] = useState(props.addresses[0] ?? "");
-  const [preferredWindow, setPreferredWindow] = useState("As soon as available");
+  const [scheduleMode, setScheduleMode] = useState<"asap" | "scheduled">("asap");
+  const [scheduledDate, setScheduledDate] = useState(() => { const value = new Date(); value.setHours(value.getHours() + 1, 0, 0, 0); return value; });
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showTimePicker, setShowTimePicker] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const [location, setLocation] = useState<GeoPoint | undefined>();
   const [locating, setLocating] = useState(false);
+  const preferredWindow = scheduleMode === "asap" ? "As soon as available" : scheduledDate.toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
+  const submitRequest = () => props.onCreate({ serviceId, description, address, preferredWindow, scheduledAt: scheduleMode === "scheduled" ? scheduledDate.toISOString() : undefined, location });
 
   const useLocation = async () => {
     setLocating(true);
@@ -993,6 +1001,19 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
     } finally { setLocating(false); }
   };
 
+  if (reviewing) return <View style={styles.flex}>
+    <BackHeader title="Review your request" onBack={() => setReviewing(false)} />
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
+      <View style={styles.requestReviewHero}><View style={styles.reviewAvatar}><Ionicons name="clipboard-check-outline" size={24} color={C.primary} /></View><Text style={styles.reviewHeadline}>Check everything before you send.</Text><Text style={styles.reviewSub}>You can still go back and make changes.</Text></View>
+      <View style={styles.detailCard}><Text style={styles.sectionTitle}>Service</Text><DetailRow label="Selected service" value={serviceFor(serviceId).name} /><DetailRow label="Instructions" value={description.trim() || serviceFor(serviceId).description} /></View>
+      <View style={styles.detailCard}><Text style={styles.sectionTitle}>Location and time</Text><DetailRow label="Service address" value={address} /><DetailRow label="Neighbourhood" value={props.area + ", Lagos"} /><DetailRow label="Preferred time" value={preferredWindow} /></View>
+      <View style={styles.noticeBox}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>You are not choosing a provider or bidding on a price. The platform matches this request to an eligible helper.</Text></View>
+      <AppButton label="Edit request details" variant="secondary" icon="create-outline" onPress={() => setReviewing(false)} />
+      <AppButton label="Confirm and send request" icon="send-outline" onPress={submitRequest} />
+      <Text style={styles.formFootnote}>Local preview only. No helper will receive this request on another device.</Text>
+    </ScrollView>
+  </View>;
+
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <BackHeader title="New request" onBack={props.onBack} />
@@ -1015,9 +1036,18 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
         <TextInput value={address} onChangeText={(value) => { setAddress(value); setLocation(undefined); }} placeholder="Enter street address and area" placeholderTextColor={C.subtle} style={styles.textInput} />
         {props.addresses.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedAddressChips}>{props.addresses.map((saved) => <Pressable key={saved} onPress={() => { setAddress(saved); setLocation(undefined); }} style={styles.savedAddressChip}><Ionicons name="bookmark-outline" size={13} color={C.primary} /><Text numberOfLines={1} style={styles.savedAddressText}>{saved}</Text></Pressable>)}</ScrollView> : null}
         <Text style={styles.inputLabel}>When do you need it?</Text>
-        <View style={styles.windowOptions}>{["As soon as available", "Today · Morning", "Today · Afternoon", "Tomorrow"].map((option) => <Pressable key={option} onPress={() => setPreferredWindow(option)} style={[styles.windowOption, preferredWindow === option && styles.windowOptionActive]}><Text style={[styles.windowOptionText, preferredWindow === option && styles.windowOptionTextActive]}>{option}</Text></Pressable>)}</View>
+        <View style={styles.windowOptions}>
+          <Pressable onPress={() => setScheduleMode("asap")} style={[styles.windowOption, scheduleMode === "asap" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "asap" && styles.windowOptionTextActive]}>As soon as possible</Text></Pressable>
+          <Pressable onPress={() => setScheduleMode("scheduled")} style={[styles.windowOption, scheduleMode === "scheduled" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "scheduled" && styles.windowOptionTextActive]}>Choose date & time</Text></Pressable>
+        </View>
+        {scheduleMode === "scheduled" ? <View style={styles.dateTimeCard}>
+          <Pressable accessibilityRole="button" onPress={() => { setShowTimePicker(false); setShowDatePicker(true); }} style={styles.dateTimeAction}><Ionicons name="calendar-outline" size={19} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.dateTimeLabel}>Date</Text><Text style={styles.dateTimeValue}>{scheduledDate.toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "long", year: "numeric" })}</Text></View><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => { setShowDatePicker(false); setShowTimePicker(true); }} style={styles.dateTimeAction}><Ionicons name="time-outline" size={19} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.dateTimeLabel}>Time</Text><Text style={styles.dateTimeValue}>{scheduledDate.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit" })}</Text></View><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
+          {showDatePicker ? <DateTimePicker value={scheduledDate} mode="date" minimumDate={new Date()} display="default" onChange={(event, value) => { setShowDatePicker(false); if (event.type !== "dismissed" && value) { const next = new Date(scheduledDate); next.setFullYear(value.getFullYear(), value.getMonth(), value.getDate()); setScheduledDate(next); } }} /> : null}
+          {showTimePicker ? <DateTimePicker value={scheduledDate} mode="time" display="default" onChange={(event, value) => { setShowTimePicker(false); if (event.type !== "dismissed" && value) { const next = new Date(scheduledDate); next.setHours(value.getHours(), value.getMinutes(), 0, 0); setScheduledDate(next); } }} /> : null}
+        </View> : null}
         <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>You won't compare helper bids. We'll match the request to an approved, available helper.</Text></View>
-        <AppButton label="Send request" icon="arrow-forward" onPress={() => { if (!address.trim()) { Alert.alert("Add an address", "Enter the service address or use your current location."); return; } props.onCreate({ serviceId, description, address, preferredWindow, location }); }} />
+        <AppButton label="Review request" icon="arrow-forward" onPress={() => { if (!address.trim()) { Alert.alert("Add an address", "Enter the service address or use your current location."); return; } if (scheduleMode === "scheduled" && scheduledDate.getTime() <= Date.now()) { Alert.alert("Choose a future time", "Your scheduled service time must be in the future."); return; } setReviewing(true); }} />
         <Text style={styles.formFootnote}>This is a local app preview. Requests are saved on this device only.</Text>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -1029,13 +1059,16 @@ function RoutineComposeScreen(props: {
   routine: Routine | null;
   addresses: string[];
   onBack: () => void;
-  onSave: (input: { serviceId: string; title: string; address: string; frequency: string; nextDate: string }) => void;
+  onSave: (input: { serviceId: string; title: string; address: string; frequency: string; nextDate: string; scheduledAt: string }) => void;
 }) {
   const [serviceId, setServiceId] = useState(props.routine?.serviceId ?? SERVICES[0].id);
   const [title, setTitle] = useState(props.routine?.title ?? "");
   const [address, setAddress] = useState(props.routine?.address ?? props.addresses[0] ?? "");
   const [frequency, setFrequency] = useState(props.routine?.frequency ?? "Weekly");
-  const [nextDate, setNextDate] = useState(props.routine?.nextDate ?? "Tomorrow");
+  const [firstRun, setFirstRun] = useState(() => { const current = props.routine?.scheduledAt ? new Date(props.routine.scheduledAt) : new Date(); if (!props.routine?.scheduledAt || Number.isNaN(current.getTime())) current.setDate(current.getDate() + 1); if (!props.routine?.scheduledAt) current.setHours(9, 0, 0, 0); return current; });
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showTimePicker, setShowTimePicker] = useState(false);
+  const nextDate = firstRun.toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -1061,12 +1094,18 @@ function RoutineComposeScreen(props: {
         <Text style={styles.inputLabel}>How often?</Text>
         <View style={styles.windowOptions}>{["Weekly", "Every 2 weeks", "Monthly"].map((option) => <Pressable key={option} onPress={() => setFrequency(option)} style={[styles.windowOption, frequency === option && styles.windowOptionActive]}><Text style={[styles.windowOptionText, frequency === option && styles.windowOptionTextActive]}>{option}</Text></Pressable>)}</View>
         <Text style={styles.inputLabel}>First visit</Text>
-        <View style={styles.windowOptions}>{["Tomorrow", "In 3 days", "Next week"].map((option) => <Pressable key={option} onPress={() => setNextDate(option)} style={[styles.windowOption, nextDate === option && styles.windowOptionActive]}><Text style={[styles.windowOptionText, nextDate === option && styles.windowOptionTextActive]}>{option}</Text></Pressable>)}</View>
+        <View style={styles.dateTimeCard}>
+          <Pressable accessibilityRole="button" onPress={() => { setShowTimePicker(false); setShowDatePicker(true); }} style={styles.dateTimeAction}><Ionicons name="calendar-outline" size={19} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.dateTimeLabel}>Date</Text><Text style={styles.dateTimeValue}>{firstRun.toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "long", year: "numeric" })}</Text></View><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => { setShowDatePicker(false); setShowTimePicker(true); }} style={styles.dateTimeAction}><Ionicons name="time-outline" size={19} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.dateTimeLabel}>Time</Text><Text style={styles.dateTimeValue}>{firstRun.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit" })}</Text></View><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
+          {showDatePicker ? <DateTimePicker value={firstRun} mode="date" minimumDate={new Date()} display="default" onChange={(event, value) => { setShowDatePicker(false); if (event.type !== "dismissed" && value) { const next = new Date(firstRun); next.setFullYear(value.getFullYear(), value.getMonth(), value.getDate()); setFirstRun(next); } }} /> : null}
+          {showTimePicker ? <DateTimePicker value={firstRun} mode="time" display="default" onChange={(event, value) => { setShowTimePicker(false); if (event.type !== "dismissed" && value) { const next = new Date(firstRun); next.setHours(value.getHours(), value.getMinutes(), 0, 0); setFirstRun(next); } }} /> : null}
+        </View>
         <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>A routine is a schedule, not a standing booking. We'll still confirm each visit through the usual request and helper-matching process.</Text></View>
         <AppButton label={props.routine ? "Save changes" : "Save routine"} icon="checkmark" onPress={() => {
           if (!title.trim()) { Alert.alert("Add a routine name", "Give this schedule a short name so you can recognise it later."); return; }
           if (!address.trim()) { Alert.alert("Add an address", "Enter or choose where the service should happen."); return; }
-          props.onSave({ serviceId, title, address, frequency, nextDate });
+          if (firstRun.getTime() <= Date.now()) { Alert.alert("Choose a future visit", "The first visit must be scheduled in the future."); return; }
+          props.onSave({ serviceId, title, address, frequency, nextDate, scheduledAt: firstRun.toISOString() });
         }} />
         <Text style={styles.formFootnote}>Saved on this device in the current frontend preview.</Text>
       </ScrollView>
@@ -1486,6 +1525,11 @@ const styles = StyleSheet.create({
   notificationAction: { paddingVertical: 16 },
   addressRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line },
   addressText: { flex: 1, color: C.ink, fontSize: 12, lineHeight: 17 },
+  dateTimeCard: { borderWidth: 1, borderColor: C.line, borderRadius: 14, backgroundColor: C.surface, paddingHorizontal: 12, marginTop: 8, marginBottom: 12 },
+  dateTimeAction: { minHeight: 61, flexDirection: "row", alignItems: "center", gap: 11, borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 9 },
+  dateTimeLabel: { color: C.secondary, fontSize: 9, fontWeight: "700" },
+  dateTimeValue: { color: C.ink, fontSize: 12, fontWeight: "800", marginTop: 3 },
+  requestReviewHero: { alignItems: "center", backgroundColor: C.primarySoft, borderRadius: 18, padding: 18, marginBottom: 14 },
   issueRequestSummary: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 14, padding: 13, marginBottom: 12 },
   issueCategoryList: { gap: 7, marginBottom: 15 },
   issueCategory: { minHeight: 46, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, paddingHorizontal: 13 },

@@ -10,10 +10,10 @@ export interface Helper {
 }
 export interface ServiceRequest {
   id: string; serviceId: string; taskTitle: string; description: string; area: string; address: string;
-  preferredWindow: string; requestedOn: string; status: RequestStatus; helperId: string | null; completionCode: string | null;
+  preferredWindow: string; scheduledAt?: string; requestedOn: string; status: RequestStatus; helperId: string | null; completionCode: string | null;
   customerLocation?: GeoPoint; helperLocation?: GeoPoint; trackingSource?: TrackingSource; locationSharingActive?: boolean; trackingProgress: number;
 }
-export interface Routine { id: string; serviceId: string; title: string; address: string; frequency: string; nextDate: string; active: boolean; }
+export interface Routine { id: string; serviceId: string; title: string; address: string; frequency: string; nextDate: string; scheduledAt?: string; active: boolean; }
 export interface SupportMessage { id: string; author: "customer" | "support"; text: string; time: string; }
 export interface NotificationPreferences { requestUpdates: boolean; routineReminders: boolean; communityNews: boolean; }
 export interface ServiceReview { id: string; requestId: string; helperId: string; rating: number; comment: string; submittedAt: string; }
