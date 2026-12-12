@@ -367,7 +367,7 @@ function NativeApp() {
               status: item.status, createdAt: item.created_at,
             }));
             restoredState = { ...restoredState, routines: remoteRoutines, reviews: remoteReviews, supportCases: remoteCases,
-              notificationPreferences: { requestUpdates: workflows.notification_preferences.request_updates, routineReminders: workflows.notification_preferences.routine_reminders, communityNews: workflows.notification_preferences.community_news } };
+              notificationPreferences: { requestUpdates: workflows.notification_preferences.request_updates, routineReminders: workflows.notification_preferences.routine_reminders, communityNews: workflows.notification_preferences.community_news, smsRequestUpdates: workflows.notification_preferences.sms_request_updates ?? false, smsRoutineReminders: workflows.notification_preferences.sms_routine_reminders ?? false } };
             setRemoteSupportMessages(workflows.support_messages);
           } catch (error) {
             console.warn("Could not refresh customer workflows", error);
@@ -599,7 +599,7 @@ function NativeApp() {
     const profile = await getCurrentAuthProfile();
     if (profile) {
       try {
-        await updateCustomerNotificationPreferences({ requestUpdates: preferences.requestUpdates, routineReminders: preferences.routineReminders, communityNews: preferences.communityNews });
+        await updateCustomerNotificationPreferences({ requestUpdates: preferences.requestUpdates, routineReminders: preferences.routineReminders, communityNews: preferences.communityNews, smsRequestUpdates: preferences.smsRequestUpdates, smsRoutineReminders: preferences.smsRoutineReminders });
       } catch (error) {
         Alert.alert("Preferences not saved", error instanceof Error ? error.message : "Could not save notification preferences.");
         return;
@@ -1763,7 +1763,12 @@ function NotificationPreferencesScreen({ preferences, onBack, onChange }: { pref
         <NotificationPreferenceRow title="Routine reminders" detail="A reminder before a recurring service is due." value={preferences.routineReminders} onChange={(value) => update("routineReminders", value)} />
         <NotificationPreferenceRow title="Community news" detail="Optional product updates and neighbourhood announcements." value={preferences.communityNews} onChange={(value) => update("communityNews", value)} />
       </View>
-      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Your choices are saved on this device. Push notifications, SMS and email delivery will be connected when the notification backend is built.</Text></View>
+      <Text style={styles.opsSectionTitle}>SMS messages</Text>
+      <View style={styles.preferenceGroup}>
+        <NotificationPreferenceRow title="Service updates by SMS" detail="Text messages about your request status and helper updates." value={preferences.smsRequestUpdates} onChange={(value) => update("smsRequestUpdates", value)} />
+        <NotificationPreferenceRow title="Routine reminders by SMS" detail="Text reminders for recurring services. Only sent to a verified phone number." value={preferences.smsRoutineReminders} onChange={(value) => update("smsRoutineReminders", value)} />
+      </View>
+      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>SMS consent is saved to your account. Messages are sent only when you opt in and your phone number is verified. SMS delivery is not active until the Twilio connection is fixed.</Text></View>
       <Text style={styles.formFootnote}>You can return here and change these settings at any time.</Text>
     </ScrollView>
   </View>;

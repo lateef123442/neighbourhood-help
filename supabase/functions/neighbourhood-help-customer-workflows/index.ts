@@ -61,7 +61,7 @@ Deno.serve(async (request: Request) => {
       db.from("reviews").select("id,request_id,helper_id,rating,comment,moderation_state,created_at").eq("customer_id", userId).order("created_at", { ascending: false }).limit(100),
       db.from("support_cases").select("id,request_id,category,priority,status,assigned_agent_id,created_at,updated_at").eq("customer_id", userId).order("created_at", { ascending: false }).limit(100),
       db.from("routine_schedules").select("id,service_id,area_id,title,address_snapshot,frequency_rule,timezone,next_run_at,status,created_at,updated_at").eq("customer_id", userId).order("next_run_at", { ascending: true }).limit(100),
-      db.from("notification_preferences").select("request_updates,routine_reminders,community_news").eq("user_id", userId).maybeSingle(),
+      db.from("notification_preferences").select("request_updates,routine_reminders,community_news,sms_request_updates,sms_routine_reminders").eq("user_id", userId).maybeSingle(),
     ]);
     if (reviews.error || cases.error || routines.error || prefs.error) {
       console.error("Customer workflow list failed", { reviews: reviews.error?.code, cases: cases.error?.code, routines: routines.error?.code, prefs: prefs.error?.code });
@@ -95,7 +95,7 @@ Deno.serve(async (request: Request) => {
       support_cases: cases.data ?? [],
       support_messages: messages,
       routines: mappedRoutines,
-      notification_preferences: prefs.data ?? { request_updates: true, routine_reminders: true, community_news: false },
+      notification_preferences: prefs.data ?? { request_updates: true, routine_reminders: true, community_news: false, sms_request_updates: false, sms_routine_reminders: false },
     } });
   }
 
@@ -200,14 +200,16 @@ Deno.serve(async (request: Request) => {
   }
 
   if (input.action === "update_notification_preferences") {
-    if (!bool(input.requestUpdates) || !bool(input.routineReminders) || !bool(input.communityNews)) return json({ error: { code: "INVALID_NOTIFICATION_PREFERENCES", message: "Choose valid notification preferences." } }, 400);
+    if (!bool(input.requestUpdates) || !bool(input.routineReminders) || !bool(input.communityNews) || !bool(input.smsRequestUpdates) || !bool(input.smsRoutineReminders)) return json({ error: { code: "INVALID_NOTIFICATION_PREFERENCES", message: "Choose valid notification preferences." } }, 400);
     const { data, error } = await db.from("notification_preferences").upsert({
       user_id: userId,
       request_updates: input.requestUpdates,
       routine_reminders: input.routineReminders,
       community_news: input.communityNews,
+      sms_request_updates: input.smsRequestUpdates,
+      sms_routine_reminders: input.smsRoutineReminders,
       updated_at: new Date().toISOString(),
-    }, { onConflict: "user_id" }).select("request_updates,routine_reminders,community_news,updated_at").single();
+    }, { onConflict: "user_id" }).select("request_updates,routine_reminders,community_news,sms_request_updates,sms_routine_reminders,updated_at").single();
     if (error) {
       console.error("Notification preference update failed", { code: error.code, message: error.message });
       return json({ error: { code: "NOTIFICATION_PREFERENCES_FAILED", message: "Your notification preferences could not be saved." } }, 503);

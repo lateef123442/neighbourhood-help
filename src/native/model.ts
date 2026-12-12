@@ -17,7 +17,7 @@ export interface ServiceRequest {
 export interface Routine { id: string; serviceId: string; title: string; address: string; frequency: string; nextDate: string; scheduledAt?: string; active: boolean; }
 export interface SupportMessage { id: string; author: "customer" | "support"; text: string; time: string; }
 export interface HelperSupportMessage { id: string; author: "helper" | "support"; text: string; time: string; }
-export interface NotificationPreferences { requestUpdates: boolean; routineReminders: boolean; communityNews: boolean; }
+export interface NotificationPreferences { requestUpdates: boolean; routineReminders: boolean; communityNews: boolean; smsRequestUpdates: boolean; smsRoutineReminders: boolean; }
 export interface HelperAvailabilitySchedule { days: number[]; startTime: string; endTime: string; }
 export interface ServiceReview { id: string; requestId: string; helperId: string; rating: number; comment: string; submittedAt: string; }
 export interface SupportCase { id: string; requestId: string; category: string; description: string; status: string; createdAt: string; }
@@ -104,7 +104,7 @@ export const INITIAL_STATE: AppState = {
   entryCompleted: false, hasLocalCustomerProfile: false, helperApplication: null,
   mode: "customer", customerName: "Sarah Adeyemi", email: "sarah.adeyemi@example.com", phone: "+234 803 555 0192",
   area: "Yaba", savedAddresses: ["14 Borno Way, Alagomeji, Yaba", "8 Herbert Macaulay Way, Yaba"],
-  helperOnline: true, helperProfile: null, helperAvailabilitySchedule: { days: [1, 2, 3, 4, 5, 6], startTime: "09:00", endTime: "17:00" }, notificationPreferences: { requestUpdates: true, routineReminders: true, communityNews: false }, helperMessages: [{ id: "helper-msg-1", author: "support", text: "Welcome to the helper workspace. Keep service-related updates in the app and contact support here when you need assistance.", time: "Welcome" }], reviews: [], supportCases: [], declinedRequestIds: [],
+  helperOnline: true, helperProfile: null, helperAvailabilitySchedule: { days: [1, 2, 3, 4, 5, 6], startTime: "09:00", endTime: "17:00" }, notificationPreferences: { requestUpdates: true, routineReminders: true, communityNews: false, smsRequestUpdates: false, smsRoutineReminders: false }, helperMessages: [{ id: "helper-msg-1", author: "support", text: "Welcome to the helper workspace. Keep service-related updates in the app and contact support here when you need assistance.", time: "Welcome" }], reviews: [], supportCases: [], declinedRequestIds: [],
   requests: [
     {
       id: "NH-2048", serviceId: "waste", taskTitle: "Household waste pickup",

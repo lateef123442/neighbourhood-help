@@ -474,7 +474,7 @@ export interface RemoteCustomerWorkflows {
   support_cases: RemoteSupportCase[];
   support_messages: RemoteSupportMessage[];
   routines: RemoteCustomerRoutine[];
-  notification_preferences: { request_updates: boolean; routine_reminders: boolean; community_news: boolean };
+  notification_preferences: { request_updates: boolean; routine_reminders: boolean; community_news: boolean; sms_request_updates: boolean; sms_routine_reminders: boolean };
 }
 
 export async function getMyCustomerWorkflows(): Promise<RemoteCustomerWorkflows> {
@@ -495,7 +495,7 @@ export async function saveCustomerRoutine(input: { routineId?: string | null; se
 export async function setCustomerRoutineStatus(routineId: string, status: "active" | "paused" | "cancelled"): Promise<{ id: string; status: string; next_run_at: string }> {
   return authenticatedFunctionFetch("neighbourhood-help-customer-workflows", "POST", { action: "set_routine_status", routineId, status });
 }
-export async function updateCustomerNotificationPreferences(preferences: { requestUpdates: boolean; routineReminders: boolean; communityNews: boolean }): Promise<{ request_updates: boolean; routine_reminders: boolean; community_news: boolean; updated_at: string }> {
+export async function updateCustomerNotificationPreferences(preferences: { requestUpdates: boolean; routineReminders: boolean; communityNews: boolean; smsRequestUpdates: boolean; smsRoutineReminders: boolean }): Promise<{ request_updates: boolean; routine_reminders: boolean; community_news: boolean; sms_request_updates: boolean; sms_routine_reminders: boolean; updated_at: string }> {
   return authenticatedFunctionFetch("neighbourhood-help-customer-workflows", "POST", { action: "update_notification_preferences", ...preferences });
 }
 
