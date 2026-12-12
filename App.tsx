@@ -7,6 +7,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
+import MapView, { Marker } from "react-native-maps";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   AppState, GeoPoint, HELPERS, INITIAL_STATE, RequestStatus, Routine, Service,
@@ -24,6 +25,21 @@ function formatTime(value?: string) {
   if (!value) return "Not shared yet";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "Recently" : date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function trackingRegion(customer?: GeoPoint, helper?: GeoPoint) {
+  const points = [customer, helper].filter((point): point is GeoPoint => Boolean(point));
+  if (!points.length) return { latitude: 6.5244, longitude: 3.3792, latitudeDelta: 0.012, longitudeDelta: 0.012 };
+  const latitudes = points.map((point) => point.latitude);
+  const longitudes = points.map((point) => point.longitude);
+  const latitudeSpan = Math.max(...latitudes) - Math.min(...latitudes);
+  const longitudeSpan = Math.max(...longitudes) - Math.min(...longitudes);
+  return {
+    latitude: (Math.max(...latitudes) + Math.min(...latitudes)) / 2,
+    longitude: (Math.max(...longitudes) + Math.min(...longitudes)) / 2,
+    latitudeDelta: Math.max(0.008, latitudeSpan * 2.2),
+    longitudeDelta: Math.max(0.008, longitudeSpan * 2.2),
+  };
 }
 
 function AppButton(props: { label: string; onPress: () => void; variant?: "primary" | "secondary" | "quiet" | "danger"; icon?: keyof typeof Ionicons.glyphMap; disabled?: boolean; compact?: boolean }) {
@@ -572,6 +588,14 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
         {request.helperId ? (
           <View style={styles.detailCard}>
             <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Helper location</Text><View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveBadgeText}>{request.trackingSource === "device" ? "GPS" : request.trackingSource === "simulation" ? "Preview" : "Waiting"}</Text></View></View>
+            {(request.customerLocation || request.helperLocation) ? (
+              <View style={styles.nativeMapWrap}>
+                <MapView style={styles.nativeMap} region={trackingRegion(request.customerLocation, request.helperLocation)}>
+                  {request.customerLocation ? <Marker coordinate={{ latitude: request.customerLocation.latitude, longitude: request.customerLocation.longitude }} title="Service address" description={request.address} pinColor="#20684F" /> : null}
+                  {request.helperLocation ? <Marker coordinate={{ latitude: request.helperLocation.latitude, longitude: request.helperLocation.longitude }} title={request.trackingSource === "device" ? "Helper GPS location" : "Demo helper location"} description={"Updated " + formatTime(request.helperLocation.updatedAt)} pinColor="#D48B3C" /> : null}
+                </MapView>
+              </View>
+            ) : null}
             {request.helperLocation ? <View style={styles.locationSummary}><View style={styles.locationMapIcon}><Ionicons name="navigate" size={23} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{request.trackingSource === "device" ? "Latest shared position" : "Demo route preview"}</Text><Text style={styles.rowSub}>{request.helperLocation.latitude.toFixed(5)}, {request.helperLocation.longitude.toFixed(5)}</Text><Text style={styles.smallMuted}>Updated {formatTime(request.helperLocation.updatedAt)}</Text></View></View> : <Text style={styles.cardSub}>Your helper hasn't shared a location yet.</Text>}
             <View style={styles.progressTrack}><View style={[styles.progressFill, { width: (request.trackingProgress || 0) + "%" }]} /></View>
             <Text style={styles.smallMuted}>Trip preview progress · {request.trackingProgress || 0}%</Text>
@@ -612,6 +636,14 @@ function HelperJobDetail(props: { request: ServiceRequest; helper: typeof HELPER
             <View style={styles.detailCard}><Text style={styles.sectionTitle}>Job progress</Text><ProgressSteps status={request.status} /></View>
             <View style={styles.detailCard}>
               <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Your location</Text><View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveBadgeText}>{request.trackingSource === "device" ? "GPS" : request.trackingSource === "simulation" ? "Demo" : "Not shared"}</Text></View></View>
+              {(request.customerLocation || request.helperLocation) ? (
+                <View style={styles.nativeMapWrap}>
+                  <MapView style={styles.nativeMap} region={trackingRegion(request.customerLocation, request.helperLocation)}>
+                    {request.customerLocation ? <Marker coordinate={{ latitude: request.customerLocation.latitude, longitude: request.customerLocation.longitude }} title="Customer destination" description={request.address} pinColor="#20684F" /> : null}
+                    {request.helperLocation ? <Marker coordinate={{ latitude: request.helperLocation.latitude, longitude: request.helperLocation.longitude }} title="Your shared location" description={request.trackingSource === "device" ? "Device GPS" : "Simulated preview"} pinColor="#D48B3C" /> : null}
+                  </MapView>
+                </View>
+              ) : null}
               {request.helperLocation ? <Text style={styles.rowSub}>Last position: {request.helperLocation.latitude.toFixed(5)}, {request.helperLocation.longitude.toFixed(5)}</Text> : <Text style={styles.cardSub}>Share your position so the customer can follow your progress.</Text>}
               <Text style={styles.smallMuted}>Updated {formatTime(request.helperLocation?.updatedAt)}</Text>
               <AppButton label="Share my current GPS" icon="navigate-outline" variant="secondary" onPress={props.onShareLocation} />
@@ -795,6 +827,8 @@ const styles = StyleSheet.create({
   liveBadge: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 20, backgroundColor: C.primarySoft },
   liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.primary },
   liveBadgeText: { fontSize: 9, color: C.primary, fontWeight: "800" },
+  nativeMapWrap: { height: 190, borderRadius: 15, overflow: "hidden", marginTop: 12, marginBottom: 12, borderWidth: 1, borderColor: C.line },
+  nativeMap: { width: "100%", height: "100%" },
   locationSummary: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12 },
   locationMapIcon: { width: 43, height: 43, borderRadius: 14, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   codeCard: { padding: 18, borderRadius: 18, backgroundColor: C.primaryDark, marginBottom: 13 },
