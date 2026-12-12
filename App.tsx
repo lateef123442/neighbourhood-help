@@ -219,7 +219,7 @@ function HelperPhoneVerificationScreen(props: { phone: string; onBack: () => voi
       <Text style={styles.formTitle}>Confirm your phone number.</Text>
       <Text style={styles.formSubtitle}>A helper must verify their phone before going online or receiving customer requests. The number must match the one on the helper application.</Text>
       <Text style={styles.inputLabel}>Phone number (international format)</Text>
-      <TextInput accessibilityLabel="Phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoCapitalize="none" style={styles.textInput} placeholder="+2348012345678" placeholderTextColor={C.subtle} />
+      <TextInput accessibilityLabel="Phone number" value={phone} onChangeText={(value) => { setPhone(value); if (sent) { setSent(false); setCode(""); } }} keyboardType="phone-pad" autoCapitalize="none" style={styles.textInput} placeholder="+2348012345678" placeholderTextColor={C.subtle} />
       <AppButton label={sent ? "Resend SMS code" : "Send SMS code"} icon="send-outline" loading={sending} onPress={() => { void sendCode(); }} />
       {sent ? <>
         <Text style={styles.inputLabel}>Six-digit verification code</Text>
@@ -1863,22 +1863,33 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
   const [profilePhotoUri, setProfilePhotoUri] = useState(application.profilePhotoUri);
   const [identityDocumentFrontUri, setIdentityDocumentFrontUri] = useState(application.identityDocumentFrontUri);
   const [identityDocumentBackUri, setIdentityDocumentBackUri] = useState(application.identityDocumentBackUri);
+  const [pendingEvidence, setPendingEvidence] = useState<Record<string, boolean>>({});
   const evidenceStatus = application.evidenceStatus ?? [];
-  const pickEvidenceImage = async (setter: (uri: string) => void) => {
+  const pickEvidenceImage = async (kind: "profile_photo" | "identity_front" | "identity_back", setter: (uri: string) => void) => {
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) { Alert.alert("Photo access needed", "Allow photo-library access to choose your verification image."); return; }
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 0.85 });
-      if (!result.canceled && result.assets?.[0]?.uri) setter(result.assets[0].uri);
+      if (!result.canceled && result.assets?.[0]?.uri) { setter(result.assets[0].uri); setPendingEvidence((previous) => ({ ...previous, [kind]: true })); }
     } catch { Alert.alert("Couldn't open images", "Check your device permissions and try again."); }
   };
   const evidenceText = (kind: "profile_photo" | "identity_front" | "identity_back", localUri?: string) => {
     const item = evidenceStatus.find((evidence) => evidence.kind === kind);
+    if (pendingEvidence[kind]) return "New image selected · not uploaded yet";
     if (item?.scan_state === "rejected" || item?.review_state === "rejected") return "Rejected · choose a replacement";
     if (item?.scan_state === "clean" && item.review_state === "accepted") return "Security scan cleared · accepted by reviewer";
     if (item?.scan_state === "clean") return "Security scan cleared · awaiting reviewer";
     if (item) return "Uploaded privately · quarantined for malware scanning";
     return localUri ? "Selected on this device · not uploaded yet" : "Required · not uploaded";
+  };
+  const canChooseEvidence = (kind: "profile_photo" | "identity_front" | "identity_back") => {
+    const status = application.remoteStatus ?? "";
+    if (["approved", "rejected", "closed"].includes(status)) return false;
+    if (["submitted", "under_review"].includes(status)) {
+      const item = evidenceStatus.find((evidence) => evidence.kind === kind);
+      return !item || item.scan_state === "rejected" || item.review_state === "rejected";
+    }
+    return true;
   };
   const toggle = (values: string[], value: string, setter: (items: string[]) => void) => {
     setter(values.includes(value) ? values.filter((item) => item !== value) : [...values, value]);
@@ -1923,7 +1934,7 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
               <Text style={styles.cardTitle}>{document.title}</Text>
               <Text style={styles.rowSub}>{evidenceText(document.key, document.local)}</Text>
             </View>
-            <AppButton label={document.local ? "Change" : evidenceStatus.some((item) => item.kind === document.key && item.scan_state !== "rejected" && item.review_state !== "rejected") ? "Uploaded" : "Choose image"} onPress={() => { void pickEvidenceImage((uri) => document.setter(uri)); }} compact variant="secondary" />
+            <AppButton label={!canChooseEvidence(document.key) ? "Locked" : document.local ? "Change" : evidenceStatus.some((item) => item.kind === document.key && item.scan_state !== "rejected" && item.review_state !== "rejected") ? "Uploaded" : "Choose image"} disabled={!canChooseEvidence(document.key)} onPress={() => { void pickEvidenceImage(document.key, (uri) => document.setter(uri)); }} compact variant="secondary" />
           </View>
         ))}
       </View>
@@ -2171,8 +2182,8 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
         {props.addresses.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedAddressChips}>{props.addresses.map((saved) => <Pressable accessibilityRole="button" key={saved} onPress={() => { setAddress(saved); setLocation(undefined); }} style={styles.savedAddressChip}><Ionicons name="bookmark-outline" size={13} color={C.primary} /><Text numberOfLines={1} style={styles.savedAddressText}>{saved}</Text></Pressable>)}</ScrollView> : null}
         <Text style={styles.inputLabel}>When do you need it?</Text>
         <View style={styles.windowOptions}>
-          <Pressable accessibilityRole="button" onPress={() => setScheduleMode("asap")} style={[styles.windowOption, scheduleMode === "asap" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "asap" && styles.windowOptionTextActive]}>As soon as possible</Text></Pressable>
-          <Pressable accessibilityRole="button" onPress={() => setScheduleMode("scheduled")} style={[styles.windowOption, scheduleMode === "scheduled" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "scheduled" && styles.windowOptionTextActive]}>Choose date & time</Text></Pressable>
+          <Pressable accessibilityRole="radio" accessibilityState={{ selected: scheduleMode === "asap" }} onPress={() => setScheduleMode("asap")} style={[styles.windowOption, scheduleMode === "asap" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "asap" && styles.windowOptionTextActive]}>As soon as possible</Text></Pressable>
+          <Pressable accessibilityRole="radio" accessibilityState={{ selected: scheduleMode === "scheduled" }} onPress={() => setScheduleMode("scheduled")} style={[styles.windowOption, scheduleMode === "scheduled" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "scheduled" && styles.windowOptionTextActive]}>Choose date & time</Text></Pressable>
         </View>
         {scheduleMode === "scheduled" ? <View style={styles.dateTimeCard}>
           <Pressable accessibilityRole="button" onPress={() => { setShowTimePicker(false); setShowDatePicker(true); }} style={styles.dateTimeAction}><Ionicons name="calendar-outline" size={19} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.dateTimeLabel}>Date</Text><Text style={styles.dateTimeValue}>{scheduledDate.toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "long", year: "numeric" })}</Text></View><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
@@ -2228,7 +2239,7 @@ function RoutineComposeScreen(props: {
         <TextInput accessibilityLabel="Routine service address" value={address} onChangeText={setAddress} placeholder="Enter the service address" placeholderTextColor={C.subtle} style={styles.textInput} />
         {props.addresses.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedAddressChips}>{props.addresses.map((saved) => <Pressable accessibilityRole="button" key={saved} onPress={() => setAddress(saved)} style={styles.savedAddressChip}><Ionicons name="bookmark-outline" size={13} color={C.primary} /><Text numberOfLines={1} style={styles.savedAddressText}>{saved}</Text></Pressable>)}</ScrollView> : null}
         <Text style={styles.inputLabel}>How often?</Text>
-        <View style={styles.windowOptions}>{["Weekly", "Every 2 weeks", "Monthly"].map((option) => <Pressable accessibilityRole="button" key={option} onPress={() => setFrequency(option)} style={[styles.windowOption, frequency === option && styles.windowOptionActive]}><Text style={[styles.windowOptionText, frequency === option && styles.windowOptionTextActive]}>{option}</Text></Pressable>)}</View>
+        <View style={styles.windowOptions}>{["Weekly", "Every 2 weeks", "Monthly"].map((option) => <Pressable accessibilityRole="radio" accessibilityState={{ selected: frequency === option }} key={option} onPress={() => setFrequency(option)} style={[styles.windowOption, frequency === option && styles.windowOptionActive]}><Text style={[styles.windowOptionText, frequency === option && styles.windowOptionTextActive]}>{option}</Text></Pressable>)}</View>
         <Text style={styles.inputLabel}>First visit</Text>
         <View style={styles.dateTimeCard}>
           <Pressable accessibilityRole="button" onPress={() => { setShowTimePicker(false); setShowDatePicker(true); }} style={styles.dateTimeAction}><Ionicons name="calendar-outline" size={19} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.dateTimeLabel}>Date</Text><Text style={styles.dateTimeValue}>{firstRun.toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "long", year: "numeric" })}</Text></View><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
@@ -2435,7 +2446,7 @@ function CustomerReviewScreen({ request, helper, existingReview, onBack, onSave 
         <Text style={styles.reviewSub}>{helper?.name ?? "Your helper"} · {serviceFor(request.serviceId).shortName} · {request.id}</Text>
       </View>
       <Text style={styles.inputLabel}>Your rating</Text>
-      <View style={styles.ratingPicker}>{[1,2,3,4,5].map((star) => <Pressable key={star} accessibilityRole="button" accessibilityLabel={star + " star"} onPress={() => setRating(star)} style={styles.ratingStarButton}><Ionicons name={star <= rating ? "star" : "star-outline"} size={35} color="#C58B37" /></Pressable>)}</View>
+      <View style={styles.ratingPicker}>{[1,2,3,4,5].map((star) => <Pressable key={star} accessibilityRole="radio" accessibilityState={{ selected: rating === star }} accessibilityLabel={star + " star"} onPress={() => setRating(star)} style={styles.ratingStarButton}><Ionicons name={star <= rating ? "star" : "star-outline"} size={35} color="#C58B37" /></Pressable>)}</View>
       <Text style={styles.ratingLabel}>{labels[rating]}</Text>
       <Text style={styles.inputLabel}>Tell us a little more (optional)</Text>
       <TextInput accessibilityLabel="Review comment" value={comment} onChangeText={setComment} style={[styles.textInput, styles.reviewComment]} multiline textAlignVertical="top" maxLength={500} placeholder="What went well? Is there anything we should improve?" placeholderTextColor={C.subtle} />
