@@ -115,6 +115,27 @@ export function customerCanConfirmCompletion(request: Pick<ServiceRequest, "stat
     && typeof request.completionCode === "string"
     && /^\d{6}$/.test(request.completionCode);
 }
+
+export function helperScheduleAllowsRequest(
+  schedule: HelperAvailabilitySchedule,
+  request: Pick<ServiceRequest, "scheduledAt">,
+  now: Date = new Date(),
+): boolean {
+  const target = request.scheduledAt ? new Date(request.scheduledAt) : now;
+  if (Number.isNaN(target.getTime()) || !schedule.days.includes(target.getDay())) return false;
+  const toMinutes = (value: string) => {
+    const match = /^(\d{2}):(\d{2})$/.exec(value);
+    if (!match) return Number.NaN;
+    const hours = Number(match[1]);
+    const minutes = Number(match[2]);
+    return hours < 24 && minutes < 60 ? hours * 60 + minutes : Number.NaN;
+  };
+  const start = toMinutes(schedule.startTime);
+  const end = toMinutes(schedule.endTime);
+  const requested = target.getHours() * 60 + target.getMinutes();
+  return Number.isFinite(start) && Number.isFinite(end) && start < end && requested >= start && requested < end;
+}
+
 export function serviceFor(id: string): Service { return SERVICES.find((service) => service.id === id) ?? SERVICES[0]; }
 export function statusLabel(status: RequestStatus): string {
   const labels: Record<RequestStatus, string> = {

@@ -7,6 +7,7 @@ import {
   helperCanReceiveRequest,
   customerCanCancelRequest,
   customerCanConfirmCompletion,
+  helperScheduleAllowsRequest,
   serviceFor,
   statusLabel,
 } from "../src/native/model.ts";
@@ -80,4 +81,25 @@ test("completion requires awaiting confirmation and a six-digit code", () => {
   assert.equal(customerCanConfirmCompletion({ status: "awaiting_confirmation", completionCode: null }), false);
   assert.equal(customerCanConfirmCompletion({ status: "in_progress", completionCode: "482916" }), false);
   assert.equal(customerCanConfirmCompletion({ status: "awaiting_confirmation", completionCode: "123" }), false);
+});
+
+
+test("helper work schedule accepts a booked request inside a selected weekday and time range", () => {
+  const schedule = { days: [1, 2, 3, 4, 5], startTime: "09:00", endTime: "17:00" };
+  const mondayTen = new Date(2026, 11, 14, 10, 0, 0, 0);
+  assert.equal(helperScheduleAllowsRequest(schedule, { scheduledAt: mondayTen.toISOString() }), true);
+});
+
+test("helper work schedule rejects requests outside selected days and time window", () => {
+  const schedule = { days: [1, 2, 3, 4, 5], startTime: "09:00", endTime: "17:00" };
+  const saturdayTen = new Date(2026, 11, 12, 10, 0, 0, 0);
+  const mondayEvening = new Date(2026, 11, 14, 18, 0, 0, 0);
+  assert.equal(helperScheduleAllowsRequest(schedule, { scheduledAt: saturdayTen.toISOString() }), false);
+  assert.equal(helperScheduleAllowsRequest(schedule, { scheduledAt: mondayEvening.toISOString() }), false);
+});
+
+test("as-soon-as-available requests use the current local day and time for schedule eligibility", () => {
+  const schedule = { days: [1], startTime: "09:00", endTime: "17:00" };
+  const mondayTen = new Date(2026, 11, 14, 10, 0, 0, 0);
+  assert.equal(helperScheduleAllowsRequest(schedule, {}, mondayTen), true);
 });

@@ -12,7 +12,7 @@ import MapView, { Marker } from "react-native-maps";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   AppState, GeoPoint, Helper, HELPERS, INITIAL_STATE, HelperAvailabilitySchedule, NotificationPreferences, RequestStatus, Routine, Service, ServiceReview, SupportCase,
-  ServiceRequest, SERVICES, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, serviceFor, statusLabel
+  ServiceRequest, SERVICES, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
@@ -84,7 +84,7 @@ function ScreenHeading(props: { title: string; subtitle?: string; right?: React.
   return <View style={styles.screenHeading}><View style={{ flex: 1 }}><Text style={styles.screenTitle}>{props.title}</Text>{props.subtitle ? <Text style={styles.screenSubtitle}>{props.subtitle}</Text> : null}</View>{props.right}</View>;
 }
 function BackHeader({ title, onBack }: { title: string; onBack: () => void }) {
-  return <View style={styles.backHeader}><Pressable accessibilityRole="button" onPress={onBack} style={styles.backButton}><Ionicons name="chevron-back" size={23} color={C.ink} /></Pressable><Text style={styles.backTitle}>{title}</Text><View style={styles.backRight} /></View>;
+  return <View style={styles.backHeader}><Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={onBack} style={styles.backButton}><Ionicons name="chevron-back" size={23} color={C.ink} /></Pressable><Text style={styles.backTitle}>{title}</Text><View style={styles.backRight} /></View>;
 }
 function EmptyState(props: { icon: keyof typeof Ionicons.glyphMap; title: string; detail: string; action?: string; onAction?: () => void }) {
   return <View style={styles.emptyState}><View style={styles.emptyIcon}><Ionicons name={props.icon} size={27} color={C.primary} /></View><Text style={styles.emptyTitle}>{props.title}</Text><Text style={styles.emptyDetail}>{props.detail}</Text>{props.action && props.onAction ? <AppButton label={props.action} onPress={props.onAction} compact /> : null}</View>;
@@ -114,7 +114,8 @@ function NativeApp() {
   const eligibleRequests = useMemo(() => state.requests.filter((request) =>
     request.status === "matching" && !state.declinedRequestIds.includes(request.id)
     && helperCanReceiveRequest({ ...currentHelper, available: state.helperOnline }, request, currentHelperJobs)
-  ), [state.requests, state.declinedRequestIds, state.helperOnline, currentHelper, currentHelperJobs]);
+    && helperScheduleAllowsRequest(state.helperAvailabilitySchedule, request)
+  ), [state.requests, state.declinedRequestIds, state.helperOnline, state.helperAvailabilitySchedule, currentHelper, currentHelperJobs]);
 
   useEffect(() => {
     let mounted = true;
@@ -637,7 +638,7 @@ function NativeApp() {
   const helperYou = () => (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
       <ScreenHeading title="Helper profile" subtitle="Your work profile and availability." />
-      <View style={styles.profileCard}><Avatar initials={currentHelper.initials} /><View style={{ flex: 1 }}><Text style={styles.profileName}>{currentHelper.name}</Text><Text style={styles.rowSub}>{currentHelper.specialty}</Text><Text style={styles.memberLabel}>VERIFIED HELPER · {currentHelper.rating.toFixed(1)} ★</Text></View></View>
+      <View style={styles.profileCard}><Avatar initials={currentHelper.initials} /><View style={{ flex: 1 }}><Text style={styles.profileName}>{currentHelper.name}</Text><Text style={styles.rowSub}>{currentHelper.specialty}</Text><Text style={styles.memberLabel}>APPROVED DEMO PROFILE · {currentHelper.rating.toFixed(1)} ★</Text></View></View>
       <View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Your demo profile is approved and photo-checked.</Text></View>
       <MenuRow icon="create-outline" title="Edit work profile" detail="Update your name, skills and service areas" onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
       <MenuRow icon="briefcase-outline" title="Services" detail={currentHelper.services.map((id) => serviceFor(id).shortName).join(", ")} onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
@@ -928,7 +929,7 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
       <Text style={styles.formTitle}>Update your application.</Text>
       <Text style={styles.formSubtitle}>Correct your details or update the work you can provide. Your application remains pending in this local preview.</Text>
       <Text style={styles.inputLabel}>Full name</Text>
-      <TextInput value={fullName} onChangeText={setFullName} autoCapitalize="words" style={styles.textInput} placeholder="Your full name" placeholderTextColor={C.subtle} />
+      <TextInput accessibilityLabel="Full name" value={fullName} onChangeText={setFullName} autoCapitalize="words" style={styles.textInput} placeholder="Your full name" placeholderTextColor={C.subtle} />
       <Text style={styles.inputLabel}>Email address</Text>
       <TextInput accessibilityLabel="Email address" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={styles.textInput} placeholder="you@example.com" placeholderTextColor={C.subtle} />
       <Text style={styles.inputLabel}>Phone number</Text>
@@ -1005,9 +1006,9 @@ function HelperProfileEditScreen({ helper, onBack, onSave }: {
       <Text style={styles.formTitle}>Keep your work profile up to date.</Text>
       <Text style={styles.formSubtitle}>Customers see an accurate description when you're assigned. Changes here are stored only in this device preview.</Text>
       <Text style={styles.inputLabel}>Full name</Text>
-      <TextInput value={name} onChangeText={setName} autoCapitalize="words" placeholder="Your full name" placeholderTextColor={C.subtle} style={styles.textInput} />
+      <TextInput accessibilityLabel="Helper full name" value={name} onChangeText={setName} autoCapitalize="words" placeholder="Your full name" placeholderTextColor={C.subtle} style={styles.textInput} />
       <Text style={styles.inputLabel}>What best describes your work?</Text>
-      <TextInput value={specialty} onChangeText={setSpecialty} placeholder="e.g. Home and errands helper" placeholderTextColor={C.subtle} style={styles.textInput} />
+      <TextInput accessibilityLabel="Work description" value={specialty} onChangeText={setSpecialty} placeholder="e.g. Home and errands helper" placeholderTextColor={C.subtle} style={styles.textInput} />
       <Text style={styles.inputLabel}>Services you provide</Text>
       <View style={styles.helperChoiceList}>{SERVICES.map((service) => {
         const selected = services.includes(service.id);
@@ -1154,7 +1155,7 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
         <TextInput accessibilityLabel="Describe the service you need" value={description} onChangeText={setDescription} placeholder="Describe what you need done..." placeholderTextColor={C.subtle} multiline style={[styles.textInput, styles.multilineInput]} textAlignVertical="top" />
         <View style={styles.inputHeading}><Text style={styles.inputLabel}>Where should the helper go?</Text><Text style={styles.smallMuted}>{props.area}, Lagos</Text></View>
         <Pressable accessibilityRole="button" onPress={useLocation} style={styles.locationAction}><Ionicons name="locate-outline" size={18} color={C.primary} /><Text style={styles.locationActionText}>{locating ? "Finding your location..." : "Use my current location"}</Text><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
-        <TextInput value={address} onChangeText={(value) => { setAddress(value); setLocation(undefined); }} placeholder="Enter street address and area" placeholderTextColor={C.subtle} style={styles.textInput} />
+        <TextInput accessibilityLabel="Service address" value={address} onChangeText={(value) => { setAddress(value); setLocation(undefined); }} placeholder="Enter street address and area" placeholderTextColor={C.subtle} style={styles.textInput} />
         {props.addresses.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedAddressChips}>{props.addresses.map((saved) => <Pressable accessibilityRole="button" key={saved} onPress={() => { setAddress(saved); setLocation(undefined); }} style={styles.savedAddressChip}><Ionicons name="bookmark-outline" size={13} color={C.primary} /><Text numberOfLines={1} style={styles.savedAddressText}>{saved}</Text></Pressable>)}</ScrollView> : null}
         <Text style={styles.inputLabel}>When do you need it?</Text>
         <View style={styles.windowOptions}>
@@ -1255,7 +1256,7 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
         {props.helper ? <View style={styles.detailCard}><Text style={styles.sectionTitle}>Your helper</Text><View style={styles.helperIdentity}><Avatar initials={props.helper.initials} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{props.helper.name}</Text><Text style={styles.rowSub}>{props.helper.specialty}</Text><Text style={styles.ratingLine}>★ {props.helper.rating.toFixed(1)} · {props.helper.completedJobs} completed jobs</Text></View><View style={styles.verifiedMark}><Ionicons name="shield-checkmark" size={16} color={C.primary} /></View></View></View> : null}
         {request.helperId ? (
           <View style={styles.detailCard}>
-            <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Helper location</Text><View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveBadgeText}>{request.trackingSource === "device" ? "GPS" : request.trackingSource === "simulation" ? "Preview" : "Waiting"}</Text></View></View>
+            <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Helper location</Text><View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveBadgeText}>{request.trackingSource === "device" ? (request.locationSharingActive ? "GPS live" : "Last shared") : request.trackingSource === "simulation" ? "Preview" : "Waiting"}</Text></View></View>
             {(request.customerLocation || request.helperLocation) ? (
               <View style={styles.nativeMapWrap}>
                 <MapView style={styles.nativeMap} region={trackingRegion(request.customerLocation, request.helperLocation)}>
