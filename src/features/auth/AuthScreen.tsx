@@ -259,7 +259,7 @@ export function AuthScreen({ onContinueDemo, onOpenHelper }: AuthScreenProps) {
             <span>JUST LOOKING AROUND?</span>
             <p>Explore the app with sample neighbourhood data. No account needed.</p>
           </div>
-          <button type="button" onClick={onContinueDemo}>Continue with demo <ArrowRight size={16} /></button>
+          <button type="button" onClick={() => onContinueDemo()}>Continue with demo <ArrowRight size={16} /></button>
           <button className="auth-helper-entry" type="button" onClick={onOpenHelper}>I provide local services <ArrowRight size={15} /></button>
           <small>Local preview only. Sign-in and sign-up open a sample profile; credentials are not sent to a server.</small>
         </footer>
