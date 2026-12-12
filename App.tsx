@@ -8,14 +8,15 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
 import DateTimePicker from "@react-native-community/datetimepicker";
+import * as ImagePicker from "expo-image-picker";
 import MapView, { Marker } from "react-native-maps";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   AppState, GeoPoint, Helper, HELPERS, INITIAL_STATE, HelperAvailabilitySchedule, HelperSupportMessage, NotificationPreferences, RequestStatus, Routine, Service, ServiceReview, SupportCase,
-  ServiceRequest, SERVICES, SERVICE_AREAS, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
+  ServiceRequest, SERVICES, SERVICE_AREAS, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getMyHelperApplication, submitHelperApplication } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 
@@ -25,11 +26,12 @@ const STORAGE_KEY = "neighbourhood-help-native-demo-v1";
 const CURRENT_HELPER_ID = "helper-kemi";
 
 
-function mapRemoteHelperApplication(remote: { full_name: string; phone_e164: string; services: string[]; areas: string[]; availability_preference: boolean; submitted_at?: string | null; status: string }, email: string): HelperApplicationDraft {
+function mapRemoteHelperApplication(remote: { full_name: string; phone_e164: string; services: string[]; areas: string[]; availability_preference: boolean; submitted_at?: string | null; status: string }, email: string, evidence: HelperEvidenceStatus[] = []): HelperApplicationDraft {
   return {
     fullName: remote.full_name, email, phone: remote.phone_e164, services: remote.services ?? [],
     areas: remote.areas ?? [], available: remote.availability_preference, verificationConsent: true,
     status: "pending", submittedAt: remote.submitted_at ?? new Date().toISOString(), remoteStatus: remote.status,
+    evidenceStatus: evidence,
   };
 }
 
@@ -168,7 +170,10 @@ function NativeApp() {
           }
           try {
             const remoteApplication = await getMyHelperApplication();
-            if (remoteApplication) restoredState = { ...restoredState, helperApplication: mapRemoteHelperApplication(remoteApplication, authProfile.email) };
+            if (remoteApplication) {
+              const evidence = await getMyHelperEvidence();
+              restoredState = { ...restoredState, helperApplication: mapRemoteHelperApplication(remoteApplication, authProfile.email, evidence) };
+            }
           } catch (error) {
             console.warn("Could not refresh helper application", error);
           }
@@ -321,12 +326,57 @@ function NativeApp() {
     if (profile.email.trim().toLowerCase() !== application.email.trim().toLowerCase()) {
       throw new Error("The application email must match the signed-in account email.");
     }
-    const saved = await submitHelperApplication({
-      fullName: application.fullName, phone: application.phone, services: application.services,
-      areas: application.areas, available: application.available, verificationConsent: true,
-      consentVersion: "helper-verification-v1",
-    });
-    const next = mapRemoteHelperApplication(saved, profile.email);
+
+    const existingApplication = await getMyHelperApplication();
+    let evidence = await getMyHelperEvidence();
+    const documents = [
+      { kind: "profile_photo" as const, uri: application.profilePhotoUri, label: "profile photo" },
+      { kind: "identity_front" as const, uri: application.identityDocumentFrontUri, label: "front of your identity document" },
+      { kind: "identity_back" as const, uri: application.identityDocumentBackUri, label: "back of your identity document" },
+    ];
+    const hasUsableEvidence = (kind: string) => evidence.some((item) => item.kind === kind && item.scan_state !== "rejected" && item.review_state !== "rejected");
+    for (const document of documents) {
+      if (!hasUsableEvidence(document.kind) && !document.uri) {
+        throw new Error(`Please select the ${document.label}. All three verification images are required before submission.`);
+      }
+    }
+
+    let saved = existingApplication;
+    if (!existingApplication || existingApplication.status === "more_information_required") {
+      saved = await submitHelperApplication({
+        fullName: application.fullName, phone: application.phone, services: application.services,
+        areas: application.areas, available: application.available, verificationConsent: true,
+        consentVersion: "helper-verification-v1",
+      });
+    } else if (["submitted", "under_review"].includes(existingApplication.status)) {
+      const same = existingApplication.full_name.trim() === application.fullName.trim()
+        && existingApplication.phone_e164 === application.phone
+        && [...existingApplication.services].sort().join("|") === [...application.services].sort().join("|")
+        && [...existingApplication.areas].sort().join("|") === [...application.areas].sort().join("|");
+      if (!same) throw new Error("Your application is already with the review team. You can upload missing evidence, but details cannot be changed until the reviewer requests more information.");
+    } else {
+      throw new Error("This application is closed. Contact support before submitting another application.");
+    }
+    if (!saved) throw new Error("The server did not return your helper application.");
+
+    try {
+      for (const document of documents) {
+        const current = evidence.find((item) => item.kind === document.kind && item.scan_state !== "rejected" && item.review_state !== "rejected");
+        const shouldReplaceForResubmission = existingApplication?.status === "more_information_required" && Boolean(document.uri);
+        if ((!current || shouldReplaceForResubmission) && document.uri) {
+          await uploadHelperEvidence(saved.id, document.kind, document.uri);
+          evidence = await getMyHelperEvidence();
+        }
+      }
+    } catch (error) {
+      const latestEvidence = await getMyHelperEvidence().catch(() => evidence);
+      const next = { ...mapRemoteHelperApplication(saved, profile.email, latestEvidence), profilePhotoUri: application.profilePhotoUri, identityDocumentFrontUri: application.identityDocumentFrontUri, identityDocumentBackUri: application.identityDocumentBackUri };
+      setState((previous) => ({ ...previous, helperApplication: next }));
+      throw new Error("Your application is saved in Supabase, but a verification image did not finish uploading. Open your Helper application and retry the missing image. " + (error instanceof Error ? error.message : ""));
+    }
+
+    const latestEvidence = await getMyHelperEvidence();
+    const next = { ...mapRemoteHelperApplication(saved, profile.email, latestEvidence), profilePhotoUri: application.profilePhotoUri, identityDocumentFrontUri: application.identityDocumentFrontUri, identityDocumentBackUri: application.identityDocumentBackUri };
     setState((previous) => ({ ...previous, helperApplication: next }));
   };
   const signOut = () => Alert.alert("Sign out?", "You'll return to the welcome screen. Your local preview data will stay saved on this device.", [
@@ -843,7 +893,7 @@ function NativeApp() {
   else if (view === "profile-edit") body = <ProfileEditScreen name={state.customerName} email={state.email} phone={state.phone} onBack={goBack} onSave={(name, email, phone) => { setState((previous) => ({ ...previous, customerName: name, email, phone })); setView("you"); }} />;
   else if (view === "helper-profile-edit") body = <HelperProfileEditScreen helper={currentHelper} onBack={goBack} onSave={(profile) => { setState((previous) => ({ ...previous, helperProfile: { ...currentHelper, ...profile } })); setView("you"); Alert.alert("Work profile updated", "Your local helper preview profile has been saved."); }} />;
   else if (view === "application-status" && state.helperApplication) body = <HelperApplicationStatusScreen application={state.helperApplication} onBack={goBack} onEdit={() => setView("helper-application-edit")} onPreviewHelper={previewApprovedHelperDemo} />;
-  else if (view === "helper-application-edit") body = <HelperApplicationEditScreen application={state.helperApplication ?? { fullName: state.customerName, email: state.email, phone: state.phone, services: [], areas: [], available: true, verificationConsent: false, status: "pending", submittedAt: new Date().toISOString() }} onBack={goBack} onSave={(application) => { void (async () => { try { await saveHelperApplication(application); setView("application-status"); Alert.alert("Application submitted", "Your application has been saved to Supabase. It is awaiting a real verification review. Identity documents have not been uploaded."); } catch (error) { Alert.alert("Application not submitted", error instanceof Error ? error.message : "Please check your connection and try again."); } })(); }} />;
+  else if (view === "helper-application-edit") body = <HelperApplicationEditScreen application={state.helperApplication ?? { fullName: state.customerName, email: state.email, phone: state.phone, services: [], areas: [], available: true, verificationConsent: false, status: "pending", submittedAt: new Date().toISOString() }} onBack={goBack} onSave={(application) => { void (async () => { try { await saveHelperApplication(application); setView("application-status"); Alert.alert("Application submitted", "Your application and the three verification images are saved in private Supabase storage. The documents remain quarantined until a malware scan is completed and a reviewer accepts them."); } catch (error) { const message = error instanceof Error ? error.message : "Please check your connection and try again."; Alert.alert(message.includes("Your application is saved") ? "Application saved · upload needs attention" : "Application not submitted", message); } })(); }} />;
   else if (view === "review-compose" && reviewingRequest) body = <CustomerReviewScreen request={reviewingRequest} helper={HELPERS.find((item) => item.id === reviewingRequest.helperId)} existingReview={state.reviews.find((item) => item.requestId === reviewingRequest.id)} onBack={() => setView("request-detail")} onSave={saveReview} />;
   else if (view === "issue-report" && reportingRequest) body = <IssueReportScreen request={reportingRequest} existingCase={state.supportCases.find((item) => item.requestId === reportingRequest.id)} onBack={() => setView("request-detail")} onSave={saveIssueReport} />;
   else if (view === "helper-schedule") body = <HelperScheduleScreen schedule={state.helperAvailabilitySchedule} onBack={goBack} onSave={(schedule) => { setState((previous) => ({ ...previous, helperAvailabilitySchedule: schedule })); setView("you"); Alert.alert("Working hours saved", "Your preferred hours are saved in this device preview. They are not shared with a live matching service."); }} />;
@@ -1086,6 +1136,26 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
   const [areas, setAreas] = useState(application.areas);
   const [available, setAvailable] = useState(application.available);
   const [consent, setConsent] = useState(application.verificationConsent);
+  const [profilePhotoUri, setProfilePhotoUri] = useState(application.profilePhotoUri);
+  const [identityDocumentFrontUri, setIdentityDocumentFrontUri] = useState(application.identityDocumentFrontUri);
+  const [identityDocumentBackUri, setIdentityDocumentBackUri] = useState(application.identityDocumentBackUri);
+  const evidenceStatus = application.evidenceStatus ?? [];
+  const pickEvidenceImage = async (setter: (uri: string) => void) => {
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) { Alert.alert("Photo access needed", "Allow photo-library access to choose your verification image."); return; }
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 0.85 });
+      if (!result.canceled && result.assets?.[0]?.uri) setter(result.assets[0].uri);
+    } catch { Alert.alert("Couldn't open images", "Check your device permissions and try again."); }
+  };
+  const evidenceText = (kind: "profile_photo" | "identity_front" | "identity_back", localUri?: string) => {
+    const item = evidenceStatus.find((evidence) => evidence.kind === kind);
+    if (item?.scan_state === "rejected" || item?.review_state === "rejected") return "Rejected · choose a replacement";
+    if (item?.scan_state === "clean" && item.review_state === "accepted") return "Security scan cleared · accepted by reviewer";
+    if (item?.scan_state === "clean") return "Security scan cleared · awaiting reviewer";
+    if (item) return "Uploaded privately · quarantined for malware scanning";
+    return localUri ? "Selected on this device · not uploaded yet" : "Required · not uploaded";
+  };
   const toggle = (values: string[], value: string, setter: (items: string[]) => void) => {
     setter(values.includes(value) ? values.filter((item) => item !== value) : [...values, value]);
   };
@@ -1116,14 +1186,31 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
           {selected ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}
         </Pressable>;
       })}</View>
+      <Text style={styles.inputLabel}>Verification documents</Text>
+      <Text style={styles.formSubtitle}>Choose clear images of all three items. They upload to a private bucket and remain quarantined until security scanning and manual review are complete.</Text>
+      <View style={{ borderWidth: 1, borderColor: C.line, borderRadius: 16, backgroundColor: C.surface, padding: 12, marginBottom: 15, gap: 10 }}>
+        {[
+          { key: "profile_photo" as const, title: "Profile photo", local: profilePhotoUri, setter: setProfilePhotoUri },
+          { key: "identity_front" as const, title: "Identity document · Front", local: identityDocumentFrontUri, setter: setIdentityDocumentFrontUri },
+          { key: "identity_back" as const, title: "Identity document · Back", local: identityDocumentBackUri, setter: setIdentityDocumentBackUri },
+        ].map((document) => (
+          <View key={document.key} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardTitle}>{document.title}</Text>
+              <Text style={styles.rowSub}>{evidenceText(document.key, document.local)}</Text>
+            </View>
+            <AppButton label={document.local ? "Change" : evidenceStatus.some((item) => item.kind === document.key && item.scan_state !== "rejected" && item.review_state !== "rejected") ? "Uploaded" : "Choose image"} onPress={() => { void pickEvidenceImage((uri) => document.setter(uri)); }} compact variant="secondary" />
+          </View>
+        ))}
+      </View>
       <View style={styles.helperApplicationAvailabilityCard}><View style={{ flex: 1 }}><Text style={styles.helperApplicationValueTitle}>Available for work</Text><Text style={styles.helperApplicationValueDetail}>This is your stated preference, not an approval status.</Text></View><Switch accessibilityLabel="Available for work" value={available} onValueChange={setAvailable} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={available ? C.primary : "#FFFFFF"} /></View>
       <Pressable accessibilityRole="button" onPress={() => setConsent(!consent)} style={styles.helperApplicationConsentRow}><Ionicons name={consent ? "checkbox" : "square-outline"} size={22} color={consent ? C.primary : C.subtle} /><Text style={styles.helperApplicationConsentText}>I understand that identity, profile-photo and service checks are required before receiving real customer requests.</Text></Pressable>
-      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>This form saves your application details to Supabase. Private identity-document uploads are not enabled yet, so no photo or ID image will be uploaded or reviewed here.</Text></View>
+      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Identity images are sent directly to private Supabase storage using a short-lived upload permission. File type and checksum are verified by the server. All new files remain quarantined until a malware scanner clears them; reviewers cannot approve an application before the required evidence is clean and accepted.</Text></View>
       <AppButton label="Submit helper application" icon="checkmark" onPress={() => {
         if (!fullName.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || phone.trim().length < 7) { Alert.alert("Check your contact details", "Add your name, a valid email address and a phone number."); return; }
         if (!services.length || !areas.length) { Alert.alert("Choose your coverage", "Select at least one service and one neighbourhood."); return; }
         if (!consent) { Alert.alert("Verification consent needed", "Confirm that you understand the required checks."); return; }
-        onSave({ ...application, fullName: fullName.trim(), email: email.trim().toLowerCase(), phone: phone.trim(), services, areas, available, verificationConsent: true, status: "pending", submittedAt: new Date().toISOString() });
+        onSave({ ...application, fullName: fullName.trim(), email: email.trim().toLowerCase(), phone: phone.trim(), services, areas, available, verificationConsent: true, profilePhotoUri, identityDocumentFrontUri, identityDocumentBackUri, status: "pending", submittedAt: new Date().toISOString() });
       }} />
       <Text style={styles.formFootnote}>Your application is saved after the server confirms submission. Identity checks and helper approval are separate review steps.</Text>
     </ScrollView>

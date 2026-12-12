@@ -20,6 +20,16 @@ export interface NotificationPreferences { requestUpdates: boolean; routineRemin
 export interface HelperAvailabilitySchedule { days: number[]; startTime: string; endTime: string; }
 export interface ServiceReview { id: string; requestId: string; helperId: string; rating: number; comment: string; submittedAt: string; }
 export interface SupportCase { id: string; requestId: string; category: string; description: string; status: "open"; createdAt: string; }
+export interface HelperEvidenceStatus {
+  id: string;
+  kind: "profile_photo" | "identity_front" | "identity_back" | "qualification";
+  mime_type: string;
+  byte_size: number;
+  scan_state: "quarantined" | "clean" | "rejected";
+  review_state: "pending" | "accepted" | "rejected";
+  created_at: string;
+}
+
 export interface HelperApplicationDraft {
   fullName: string;
   email: string;
@@ -34,6 +44,7 @@ export interface HelperApplicationDraft {
   status: "pending";
   submittedAt: string;
   remoteStatus?: string;
+  evidenceStatus?: HelperEvidenceStatus[];
 }
 export interface AppState {
   entryCompleted: boolean;

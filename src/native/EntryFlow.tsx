@@ -80,6 +80,22 @@ function EvidenceRow({ title, uri }: { title: string; uri?: string }) {
   </View>;
 }
 
+function EvidenceStatusRow({ title, uri, evidence }: { title: string; uri?: string; evidence?: { scan_state: string; review_state: string } }) {
+  const rejected = evidence?.scan_state === "rejected" || evidence?.review_state === "rejected";
+  const accepted = evidence?.scan_state === "clean" && evidence?.review_state === "accepted";
+  const clean = evidence?.scan_state === "clean";
+  const detail = rejected ? "Rejected · replacement required"
+    : accepted ? "Security scan cleared · accepted by reviewer"
+    : clean ? "Security scan cleared · waiting for reviewer"
+    : evidence ? "Uploaded privately · quarantined for malware scanning"
+    : uri ? "Selected on this device · not uploaded yet" : "Required · not uploaded";
+  const icon = rejected ? "alert-circle-outline" : accepted ? "shield-checkmark" : evidence ? "time-outline" : uri ? "image-outline" : "ellipse-outline";
+  return <View style={s.evidenceRow}>
+    <View style={s.evidenceThumb}><Ionicons name={icon as keyof typeof Ionicons.glyphMap} size={18} color={accepted ? C.primary : rejected ? C.danger : C.subtle} /></View>
+    <View style={{ flex: 1 }}><Text style={s.evidenceTitle}>{title}</Text><Text style={s.evidenceStatus}>{detail}</Text></View>
+  </View>;
+}
+
 const AnimatedKeyboardAvoidingView = Animated.createAnimatedComponent(KeyboardAvoidingView);
 
 export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess, onExploreDemo, onOperationsPreview, onHelperDemo, onHelperApplication }: Props) {
@@ -346,12 +362,10 @@ export function HelperApplicationStatusScreen({ application, onBack, onEdit, onP
         <Text style={s.summaryDetail}>{application.phone}</Text>
         <View style={s.summaryDivider} />
         <Text style={s.summaryLabel}>APPLICATION EVIDENCE</Text>
-        {application.profilePhotoUri || application.identityDocumentFrontUri || application.identityDocumentBackUri ? <>
-          <EvidenceRow title="Profile photo" uri={application.profilePhotoUri} />
-          <EvidenceRow title="ID document · Front" uri={application.identityDocumentFrontUri} />
-          <EvidenceRow title="ID document · Back" uri={application.identityDocumentBackUri} />
-          <Text style={s.mediaStatusNote}>These are local image references only. They have not been uploaded or reviewed.</Text>
-        </> : <Text style={s.mediaStatusNote}>Private identity-document uploads are not enabled yet. Do not send identity documents through chat or email.</Text>}
+        <EvidenceStatusRow title="Profile photo" uri={application.profilePhotoUri} evidence={application.evidenceStatus?.find((item) => item.kind === "profile_photo")} />
+        <EvidenceStatusRow title="ID document · Front" uri={application.identityDocumentFrontUri} evidence={application.evidenceStatus?.find((item) => item.kind === "identity_front")} />
+        <EvidenceStatusRow title="ID document · Back" uri={application.identityDocumentBackUri} evidence={application.evidenceStatus?.find((item) => item.kind === "identity_back")} />
+        <Text style={s.mediaStatusNote}>Uploaded files are private. Uploading does not mean they are safe or approved. A malware scan and human verification must both pass before helper access is granted.</Text>
         <View style={s.summaryDivider} />
         <Text style={s.summaryLabel}>SERVICES</Text>
         <Text style={s.summaryDetail}>{application.services.map((id) => SERVICES.find((item) => item.id === id)?.shortName ?? id).join(" · ")}</Text>

@@ -229,3 +229,76 @@ export async function submitHelperApplication(input: {
   if (!data || typeof data !== "object" || !("id" in data)) throw new Error("The server did not confirm your helper application.");
   return data as RemoteHelperApplication;
 }
+
+
+export type HelperEvidenceKind = "profile_photo" | "identity_front" | "identity_back";
+export interface RemoteHelperEvidence {
+  id: string;
+  kind: HelperEvidenceKind;
+  mime_type: string;
+  byte_size: number;
+  scan_state: "quarantined" | "clean" | "rejected";
+  review_state: "pending" | "accepted" | "rejected";
+  created_at: string;
+}
+
+async function authenticatedHelperEvidenceFetch(method: "GET" | "POST", body?: unknown): Promise<unknown> {
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Sign in with a verified customer account to upload verification documents.");
+  const response = await fetch(SUPABASE_URL + "/functions/v1/neighbourhood-help-helper-evidence", {
+    method,
+    headers: {
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+      Authorization: "Bearer " + token,
+      Accept: "application/json",
+      ...(body ? { "Content-Type": "application/json" } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  let payload: { data?: unknown; error?: { code?: string; message?: string } };
+  try { payload = await response.json() as typeof payload; }
+  catch { throw new Error("The private evidence service returned an unreadable response."); }
+  if (!response.ok || payload.error) throw new Error(payload.error?.message ?? "The private evidence service is unavailable.");
+  return payload.data;
+}
+
+export async function getMyHelperEvidence(): Promise<RemoteHelperEvidence[]> {
+  const data = await authenticatedHelperEvidenceFetch("GET");
+  if (!data || typeof data !== "object" || !("evidence" in data)) return [];
+  return (data as { evidence: RemoteHelperEvidence[] }).evidence ?? [];
+}
+
+export async function uploadHelperEvidence(
+  applicationId: string,
+  kind: HelperEvidenceKind,
+  localUri: string,
+): Promise<RemoteHelperEvidence> {
+  const fileResponse = await fetch(localUri);
+  if (!fileResponse.ok) throw new Error("Could not open the selected image on this device.");
+  const file = await fileResponse.blob();
+  if (!file.size || file.size > 8 * 1024 * 1024) throw new Error("Each verification image must be smaller than 8 MB.");
+  const uriWithoutQuery = localUri.split("?")[0].toLowerCase();
+  const mimeType = file.type || (uriWithoutQuery.endsWith(".png") ? "image/png" : uriWithoutQuery.endsWith(".webp") ? "image/webp" : "image/jpeg");
+  if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) throw new Error("Choose a JPG, PNG or WebP image for verification.");
+
+  const prepared = await authenticatedHelperEvidenceFetch("POST", { action: "prepare", applicationId, kind, mimeType });
+  if (!prepared || typeof prepared !== "object" || !("path" in prepared) || !("token" in prepared)) {
+    throw new Error("The server did not prepare a private upload.");
+  }
+  const upload = prepared as { bucket: string; path: string; token: string };
+  const { error: uploadError } = await supabase.storage.from(upload.bucket).uploadToSignedUrl(
+    upload.path,
+    upload.token,
+    file,
+    { contentType: mimeType, upsert: false },
+  );
+  if (uploadError) throw new Error("The private document upload failed. Please retry on a stable connection.");
+
+  const finalized = await authenticatedHelperEvidenceFetch("POST", { action: "finalize", applicationId, kind, path: upload.path, mimeType });
+  if (!finalized || typeof finalized !== "object" || !("id" in finalized)) {
+    throw new Error("The file is private, but the server could not finish its verification record. Contact support before retrying.");
+  }
+  return finalized as RemoteHelperEvidence;
+}
