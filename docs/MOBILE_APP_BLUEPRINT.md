@@ -8,7 +8,7 @@
 - TypeScript
 - Expo Location for foreground device location
 - React Native Maps for native customer/helper location views
-- AsyncStorage for local demo persistence
+- AsyncStorage for local demo persistence (profile, onboarding, helper application and requests)
 - Expo Haptics for interaction feedback
 - Expo Vector Icons and React Native Safe Area Context
 
@@ -37,4 +37,4 @@ The interface is designed for phone use, not adapted from a desktop website: por
 - Payment authorisation, webhooks, refunds and helper payouts.
 - Data retention, privacy, security controls, monitoring and audit history.
 
-The repository currently contains a local mobile preview, not a production backend. Native map tiles are available in Expo Go; app-store builds require the applicable Google Maps configuration and API credentials.
+The repository currently contains a local mobile preview, not a production backend. Welcome, sign-in, signup, password reset, customer onboarding and helper-application screens are native UI flows only; no passwords are persisted and no real email/phone verification or approval is performed. Native map tiles are available in Expo Go; app-store builds require the applicable Google Maps configuration and API credentials.

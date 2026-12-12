@@ -14,6 +14,15 @@ npx expo start
 
 Install Expo Go on a compatible phone and scan the QR code, or run `npm run android` / `npm run ios` with the relevant native toolchain available.
 
+## Entry and account screens
+- Native welcome screen with customer, helper and demo entry paths.
+- Sign-in, create-account and password-recovery screen previews.
+- Three-step customer onboarding for profile, neighbourhood and location preferences.
+- Three-step helper application for contact details, service selection, coverage areas, availability and verification consent.
+- Saved helper application review status, accessible later from the profile.
+
+Authentication and password recovery are presentation flows only in this frontend stage. No password is stored and no email or phone verification is sent.
+
 ## Customer experience
 - Home and nearby service discovery.
 - Ten everyday, home-care, repair and delivery services.
@@ -30,7 +39,7 @@ Install Expo Go on a compatible phone and scan the QR code, or run `npm run andr
 
 ## Important demo boundary
 
-This repository now starts as an Expo React Native app. The included data layer is a **single-device preview**: accounts are sample profiles, requests are persisted locally with AsyncStorage, and customer/helper changes do not sync between separate phones. GPS updates work while the app is open and the operating system grants location permission. Secure multi-device tracking, background tracking, production authentication, server-side matching, identity checks, push notifications, payments and payouts require the backend stage.
+This repository now starts as an Expo React Native app. The included data layer is a **single-device preview**: accounts are demo profiles, passwords are not stored, profile/onboarding/application data and requests are persisted locally with AsyncStorage, and customer/helper changes do not sync between separate phones. GPS updates work while the app is open and the operating system grants location permission. Secure multi-device tracking, background tracking, production authentication, server-side matching, identity checks, push notifications, payments and payouts require the backend stage.
 
 The tracking map uses native map tiles and shows helper and service-destination markers when coordinates are available. Expo Go includes the map library for preview; store-distributed native binaries need the applicable map-provider configuration and API key.
 

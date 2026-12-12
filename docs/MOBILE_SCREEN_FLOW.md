@@ -2,6 +2,18 @@
 
 The application entry point is Expo React Native. The previous browser/Vite entry point is being retired.
 
+## First launch and customer entry
+
+Welcome → sign in or create account → customer onboarding (profile → neighbourhood → location preferences) → customer Home.
+
+Returning users can use the sign-in preview. Password recovery has its own confirmation screen, but no email is sent until an email service and backend are connected. The Explore preview action opens sample data without credentials.
+
+## Helper application
+
+Welcome → become a helper → contact details → service selection → service areas, availability and verification consent → application received/review status.
+
+A submitted application is saved locally as pending. The application status can be opened later from the customer or helper profile. The separate approved-helper preview uses seeded demo helper data and does not approve the submitted application.
+
 ## Customer tabs
 
 1. **Home** — greeting, neighbourhood selector, popular services, active request and upcoming routines.
