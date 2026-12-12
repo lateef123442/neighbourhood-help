@@ -16,12 +16,13 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
+import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence } from "./src/native/api";
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "you";
-type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre";
+type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre";
 const STORAGE_KEY = "neighbourhood-help-native-demo-v1";
 const CURRENT_HELPER_ID = "helper-kemi";
 
@@ -110,6 +111,125 @@ function mapRemoteCustomerRequest(row: import("./src/native/api").RemoteCustomer
   };
 }
 
+function LiveHelperWorkspaceScreen(props: {
+  section: "all" | "offers" | "jobs";
+  work: RemoteHelperWork;
+  onRefresh: () => void;
+  onAvailability: (available: boolean) => void;
+  onRespond: (offerId: string, accept: boolean) => void;
+  onAdvance: (requestId: string, status: HelperJobStage) => void;
+  onConfirm: (requestId: string, code: string) => void;
+}) {
+  const [codes, setCodes] = useState<Record<string, string>>({});
+  const { work, section } = props;
+  const showOffers = section !== "jobs";
+  const showJobs = section !== "offers";
+  const nextStage = (status: RemoteHelperJob["status"]): HelperJobStage | null => {
+    if (status === "assigned") return "on_the_way";
+    if (status === "on_the_way") return "in_progress";
+    if (status === "in_progress") return "awaiting_confirmation";
+    return null;
+  };
+  const offerLabel = (offer: RemoteHelperOffer) => `${offer.service_name} · ${offer.area}`;
+  return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+    <View style={styles.homeTopRow}>
+      <View style={{ flex: 1 }}><Text style={styles.eyebrow}>LIVE HELPER WORKSPACE</Text><Text style={styles.homeTitle}>Your work</Text><Text style={styles.homeSub}>Offers and assigned jobs from Supabase.</Text></View>
+      <IconButton icon="refresh-outline" label="Refresh helper work" onPress={props.onRefresh} />
+    </View>
+    <View style={styles.helperStatusCard}>
+      <View style={styles.helperStatusTop}>
+        <View style={{ flex: 1 }}><Text style={styles.helperStatusTitle}>{work.availability_state === "online" ? "You're online" : work.availability_state === "busy" ? "You're at capacity" : "You're offline"}</Text><Text style={styles.helperStatusSub}>{work.availability_state === "online" ? "You can receive requests that match your approved services and area." : work.availability_state === "busy" ? "You have reached your active job limit." : "Turn on availability when you're ready to receive work."}</Text></View>
+        <Switch accessibilityLabel="Live helper availability" value={work.availability_state === "online"} disabled={work.availability_state === "busy"} onValueChange={props.onAvailability} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={work.availability_state === "online" ? C.primary : "#FFFFFF"} />
+      </View>
+      <View style={styles.helperStats}>
+        <View><Text style={styles.helperStatValue}>{work.offers.length}</Text><Text style={styles.helperStatLabel}>Open offers</Text></View><View style={styles.statDivider} />
+        <View><Text style={styles.helperStatValue}>{work.jobs.length}</Text><Text style={styles.helperStatLabel}>Active jobs</Text></View>
+      </View>
+    </View>
+    {showOffers ? <>
+      <SectionHeading title="New offers" />
+      {work.offers.length ? work.offers.map((offer) => <View key={offer.offer_id} style={styles.requestCard}>
+        <View style={styles.requestCardTop}><ServiceIcon service={serviceFor(offer.service_id)} size={21} /><Text style={styles.smallMuted}>Expires {new Date(offer.expires_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</Text></View>
+        <Text style={styles.cardTitle}>{offer.task_title}</Text><Text style={styles.cardSub}>{offerLabel(offer)}</Text><Text style={styles.cardSub}>{offer.description}</Text><Text style={styles.smallMuted}>{offer.preferred_window}{offer.scheduled_at ? ` · ${new Date(offer.scheduled_at).toLocaleString()}` : ""}</Text>
+        <Text style={styles.formFootnote}>The exact service address is shared only after you accept the offer.</Text>
+        <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}><View style={{ flex: 1 }}><AppButton label="Decline" variant="secondary" onPress={() => props.onRespond(offer.offer_id, false)} /></View><View style={{ flex: 1 }}><AppButton label="Accept job" icon="checkmark" onPress={() => props.onRespond(offer.offer_id, true)} /></View></View>
+      </View>) : <EmptyState icon="mail-open-outline" title="No open offers" detail="New requests will appear here only when they match your verified services and neighbourhood." />}
+    </> : null}
+    {showJobs ? <>
+      <SectionHeading title="Assigned jobs" />
+      {work.jobs.length ? work.jobs.map((job) => {
+        const next = nextStage(job.status);
+        return <View key={job.assignment_id} style={styles.requestCard}>
+          <View style={styles.requestCardTop}><ServiceIcon service={serviceFor(job.service_id)} size={21} /><Text style={styles.smallMuted}>{job.status.replaceAll("_", " ").toUpperCase()}</Text></View>
+          <Text style={styles.cardTitle}>{job.task_title}</Text><Text style={styles.cardSub}>{job.service_name} · {job.area}</Text><Text style={styles.cardSub}>{job.address_snapshot.address ?? "Customer address unavailable"}</Text><Text style={styles.cardSub}>{job.description}</Text><Text style={styles.smallMuted}>{job.preferred_window}{job.scheduled_at ? ` · ${new Date(job.scheduled_at).toLocaleString()}` : ""}</Text>
+          {next ? <AppButton label={next === "on_the_way" ? "I'm on my way" : next === "in_progress" ? "Start job" : "Mark work ready"} icon="arrow-forward" onPress={() => props.onAdvance(job.request_id, next)} /> : null}
+          {job.status === "awaiting_confirmation" ? <View style={{ marginTop: 10, gap: 8 }}>
+            <Text style={styles.sectionTitle}>Customer completion code</Text><Text style={styles.cardSub}>Ask the customer to open their app and share the six-digit code. Do not mark the work complete without the code.</Text>
+            <TextInput accessibilityLabel="Customer six-digit completion code" value={codes[job.request_id] ?? ""} onChangeText={(value) => setCodes((previous) => ({ ...previous, [job.request_id]: value.replace(/[^0-9]/g, "").slice(0, 6) }))} keyboardType="number-pad" maxLength={6} placeholder="Enter 6-digit code" placeholderTextColor={C.subtle} style={styles.textInput} />
+            <AppButton label="Confirm completion" icon="shield-checkmark-outline" disabled={(codes[job.request_id] ?? "").length !== 6} onPress={() => props.onConfirm(job.request_id, codes[job.request_id] ?? "")} />
+          </View> : null}
+        </View>;
+      }) : <EmptyState icon="briefcase-outline" title="No active jobs" detail="An accepted offer will appear here with the customer's service address." />}
+    </> : null}
+    <Text style={styles.formFootnote}>Last refreshed {new Date(work.generated_at).toLocaleTimeString()} · Job changes are validated and recorded by the server.</Text>
+  </ScrollView>;
+}
+
+function OperationsReviewDashboardScreen(props: {
+  queue: RemoteReviewQueue | null;
+  loading: boolean;
+  error: string;
+  onBack: () => void;
+  onRefresh: () => void;
+  onOpenEvidence: (evidenceId: string) => void;
+  onReviewEvidence: (evidenceId: string, decision: "accepted" | "rejected") => void;
+  onDecideApplication: (applicationId: string, decision: "approved" | "rejected" | "more_information_required") => void;
+}) {
+  const applications = props.queue?.applications ?? [];
+  const requiredKinds = ["profile_photo", "identity_front", "identity_back"];
+  const evidenceLabel = (evidence: RemoteReviewEvidence) => `${evidence.kind.replaceAll("_", " ")} · ${evidence.scan_state} · ${evidence.review_state}`;
+  return <View style={styles.flex}>
+    <BackHeader title="Verification operations" onBack={props.onBack} />
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
+      <View style={styles.opsPreviewBanner}><View style={styles.opsPreviewTag}><Ionicons name="shield-checkmark-outline" size={13} color="#FFFFFF" /><Text style={styles.opsPreviewTagText}>ROLE-PROTECTED WORKSPACE</Text></View><Text style={styles.opsPreviewTitle}>Helper verification</Text><Text style={styles.opsPreviewSub}>Live applications and evidence status from Supabase. Access is checked on the server.</Text></View>
+      <AppButton label="Refresh review queue" icon="refresh-outline" variant="secondary" loading={props.loading} onPress={props.onRefresh} />
+      {props.error ? <View style={styles.noticeBox}><Ionicons name="lock-closed-outline" size={18} color={C.danger} /><Text style={styles.noticeText}>{props.error}</Text></View> : null}
+      {props.queue ? <View style={styles.infoStrip}><Ionicons name="time-outline" size={17} color={C.primary} /><Text style={styles.infoStripText}>{applications.length} applications waiting · refreshed {new Date(props.queue.generated_at).toLocaleTimeString()}</Text></View> : null}
+      {props.loading && !props.queue ? <View style={styles.centerPage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading protected review queue…</Text></View> : null}
+      {!props.loading && !props.error && props.queue && !applications.length ? <EmptyState icon="checkmark-done-outline" title="No applications awaiting review" detail="New helper applications will appear here after secure submission." /> : null}
+      {applications.map((application) => {
+        const requiredAccepted = requiredKinds.every((kind) => application.evidence.some((item) => item.kind === kind && item.scan_state === "clean" && item.review_state === "accepted"));
+        return <View key={application.id} style={styles.opsSectionCard}>
+          <Text style={styles.opsCardTitle}>{application.full_name}</Text>
+          <Text style={styles.opsCardDetail}>{application.email} · {application.phone_e164 ?? "No phone number"}</Text>
+          <Text style={styles.opsCardDetail}>Status: {application.status.replaceAll("_", " ")} · {application.availability_preference ? "Available" : "Not currently available"}</Text>
+          <Text style={styles.opsCardDetail}>Services: {application.services.map((item) => item.name).join(" · ") || "None"}</Text>
+          <Text style={styles.opsCardDetail}>Areas: {application.areas.join(" · ") || "None"}</Text>
+          <View style={{ height: 1, backgroundColor: C.line, marginVertical: 10 }} />
+          <Text style={styles.sectionTitle}>Verification evidence</Text>
+          {application.evidence.length ? application.evidence.map((evidence) => <View key={evidence.id} style={{ borderTopWidth: 1, borderTopColor: C.line, paddingTop: 9, marginTop: 8, gap: 5 }}>
+            <Text style={styles.cardTitle}>{evidenceLabel(evidence)}</Text>
+            <Text style={styles.smallMuted}>{evidence.mime_type} · {(evidence.byte_size / 1024).toFixed(0)} KB · {new Date(evidence.created_at).toLocaleDateString()}</Text>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <View style={{ flex: 1 }}><AppButton label="Open file" compact variant="secondary" disabled={evidence.scan_state !== "clean" || evidence.review_state !== "pending"} onPress={() => props.onOpenEvidence(evidence.id)} /></View>
+              <View style={{ flex: 1 }}><AppButton label="Accept" compact disabled={evidence.scan_state !== "clean" || evidence.review_state !== "pending"} onPress={() => props.onReviewEvidence(evidence.id, "accepted")} /></View>
+              <View style={{ flex: 1 }}><AppButton label="Reject" compact variant="danger" disabled={evidence.scan_state !== "clean" || evidence.review_state !== "pending"} onPress={() => props.onReviewEvidence(evidence.id, "rejected")} /></View>
+            </View>
+            {evidence.scan_state === "quarantined" ? <Text style={styles.formFootnote}>Locked: waiting for malware scanner clearance.</Text> : null}
+          </View>) : <Text style={styles.cardSub}>No verification documents uploaded.</Text>}
+          <View style={{ height: 1, backgroundColor: C.line, marginVertical: 10 }} />
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <View style={{ flex: 1 }}><AppButton label="More info" compact variant="secondary" onPress={() => props.onDecideApplication(application.id, "more_information_required")} /></View>
+            <View style={{ flex: 1 }}><AppButton label="Reject application" compact variant="danger" onPress={() => props.onDecideApplication(application.id, "rejected")} /></View>
+            <View style={{ flex: 1 }}><AppButton label="Approve" compact disabled={!requiredAccepted} onPress={() => props.onDecideApplication(application.id, "approved")} /></View>
+          </View>
+          {!requiredAccepted ? <Text style={styles.formFootnote}>Approval stays locked until profile photo and both ID sides are scan-clean and accepted.</Text> : null}
+        </View>;
+      })}
+    </ScrollView>
+  </View>;
+}
+
 function NativeApp() {
   const insets = useSafeAreaInsets();
   const [state, setState] = useState<AppState>(INITIAL_STATE);
@@ -129,6 +249,14 @@ function NativeApp() {
   const [reportingRequest, setReportingRequest] = useState<ServiceRequest | null>(null);
   const [operationsSection, setOperationsSection] = useState<"overview" | "requests" | "helpers" | "issues">("overview");
   const [requestFilter, setRequestFilter] = useState<"all" | "active" | "completed" | "cancelled">("all");
+  const [remoteHelperWork, setRemoteHelperWork] = useState<RemoteHelperWork | null>(null);
+  const [helperSessionStatus, setHelperSessionStatus] = useState<"unknown" | "signed_out" | "loading" | "ready" | "blocked">("unknown");
+  const [helperSessionMessage, setHelperSessionMessage] = useState("");
+  const [completionCodes, setCompletionCodes] = useState<Record<string, { code: string; expiresAt: string }>>({});
+  const [completionCodeLoading, setCompletionCodeLoading] = useState(false);
+  const [reviewQueue, setReviewQueue] = useState<RemoteReviewQueue | null>(null);
+  const [reviewQueueLoading, setReviewQueueLoading] = useState(false);
+  const [reviewQueueError, setReviewQueueError] = useState("");
 
   const currentHelper = state.helperProfile ?? HELPERS.find((item) => item.id === CURRENT_HELPER_ID) ?? HELPERS[0];
   const selectedRequest = state.requests.find((item) => item.id === selectedRequestId) ?? null;
@@ -203,6 +331,37 @@ function NativeApp() {
     });
     return () => { mounted = false; };
   }, []);
+  const refreshLiveHelperWork = async () => {
+    setHelperSessionStatus("loading");
+    try {
+      const profile = await getCurrentAuthProfile();
+      if (!profile) { setRemoteHelperWork(null); setHelperSessionStatus("signed_out"); setHelperSessionMessage(""); return; }
+      const work = await getHelperWork();
+      setRemoteHelperWork(work); setHelperSessionStatus("ready"); setHelperSessionMessage("");
+    } catch (error) {
+      setRemoteHelperWork(null); setHelperSessionStatus("blocked");
+      setHelperSessionMessage(error instanceof Error ? error.message : "This account cannot access live helper jobs yet.");
+    }
+  };
+  useEffect(() => {
+    if (!loaded || state.mode !== "helper") return;
+    let mounted = true;
+    const load = async () => {
+      setHelperSessionStatus("loading");
+      try {
+        const profile = await getCurrentAuthProfile();
+        if (!mounted) return;
+        if (!profile) { setRemoteHelperWork(null); setHelperSessionStatus("signed_out"); setHelperSessionMessage(""); return; }
+        const work = await getHelperWork();
+        if (mounted) { setRemoteHelperWork(work); setHelperSessionStatus("ready"); setHelperSessionMessage(""); }
+      } catch (error) {
+        if (mounted) { setRemoteHelperWork(null); setHelperSessionStatus("blocked"); setHelperSessionMessage(error instanceof Error ? error.message : "Live helper access is not available."); }
+      }
+    };
+    void load();
+    return () => { mounted = false; };
+  }, [loaded, state.mode]);
+
   useEffect(() => {
     let mounted = true;
     const finishConfirmation = async (url: string) => {
@@ -320,6 +479,33 @@ function NativeApp() {
     setReturnTab("you");
     setView("application-status");
   };
+  const loadReviewQueue = async () => {
+    setReviewQueueLoading(true); setReviewQueueError("");
+    try { setReviewQueue(await getVerificationReviewQueue()); }
+    catch (error) { setReviewQueue(null); setReviewQueueError(error instanceof Error ? error.message : "This account does not have reviewer access."); }
+    finally { setReviewQueueLoading(false); }
+  };
+  const openOperationsDashboard = async () => {
+    const profile = await getCurrentAuthProfile();
+    if (!profile) { Alert.alert("Reviewer sign-in required", "Sign in with an authorised verification reviewer or operations administrator account to open the live dashboard."); return; }
+    setState((previous) => ({ ...previous, entryCompleted: true, mode: "customer" }));
+    setView("operations-dashboard"); setReviewQueue(null);
+    void loadReviewQueue();
+  };
+  const openReviewerEvidence = async (evidenceId: string) => {
+    try { const result = await getReviewerEvidenceLink(evidenceId); await Linking.openURL(result.signedUrl); }
+    catch (error) { Alert.alert("Document not opened", error instanceof Error ? error.message : "The file is not available for review."); }
+  };
+  const decideEvidence = async (evidenceId: string, decision: "accepted" | "rejected") => {
+    try { await reviewHelperEvidence(evidenceId, decision, decision === "accepted" ? "evidence_verified" : "evidence_not_acceptable"); await loadReviewQueue(); }
+    catch (error) { Alert.alert("Evidence decision not saved", error instanceof Error ? error.message : "Please refresh and try again."); }
+  };
+  const decideApplication = async (applicationId: string, decision: "approved" | "rejected" | "more_information_required") => {
+    const reasonCode = decision === "approved" ? "verification_completed" : decision === "rejected" ? "verification_failed" : "additional_information_required";
+    try { await decideHelperApplication(applicationId, decision, reasonCode); await loadReviewQueue(); Alert.alert("Decision recorded", "The helper application decision has been saved and audited."); }
+    catch (error) { Alert.alert("Decision not saved", error instanceof Error ? error.message : "The server rejected this decision."); }
+  };
+
   const saveHelperApplication = async (application: HelperApplicationDraft) => {
     const profile = await getCurrentAuthProfile();
     if (!profile) throw new Error("Sign in or create a customer account and verify your email before applying. Your application has not been saved.");
@@ -379,6 +565,26 @@ function NativeApp() {
     const next = { ...mapRemoteHelperApplication(saved, profile.email, latestEvidence), profilePhotoUri: application.profilePhotoUri, identityDocumentFrontUri: application.identityDocumentFrontUri, identityDocumentBackUri: application.identityDocumentBackUri };
     setState((previous) => ({ ...previous, helperApplication: next }));
   };
+  const changeHelperAvailability = async (available: boolean) => {
+    try { await setHelperAvailability(available); await refreshLiveHelperWork(); }
+    catch (error) { Alert.alert("Availability not changed", error instanceof Error ? error.message : "You cannot go online until verification is complete."); }
+  };
+  const handleHelperOffer = async (offerId: string, accept: boolean) => {
+    try {
+      await respondToHelperOffer(offerId, accept);
+      await refreshLiveHelperWork();
+      Alert.alert(accept ? "Offer accepted" : "Offer declined", accept ? "The job is now assigned to you. The customer's address is available in your assigned jobs." : "You declined this offer.");
+    } catch (error) { Alert.alert("Offer response not saved", error instanceof Error ? error.message : "Refresh your offers and try again."); }
+  };
+  const handleHelperAdvance = async (requestId: string, status: HelperJobStage) => {
+    try { await updateHelperJobStatus(requestId, status); await refreshLiveHelperWork(); }
+    catch (error) { Alert.alert("Job update not saved", error instanceof Error ? error.message : "The server rejected this job transition."); }
+  };
+  const handleHelperCompletion = async (requestId: string, code: string) => {
+    try { await confirmHelperJobCompletion(requestId, code); await refreshLiveHelperWork(); Alert.alert("Job completed", "The customer's code was accepted. The job has been marked completed on the server."); }
+    catch (error) { Alert.alert("Completion not confirmed", error instanceof Error ? error.message : "Check the code with the customer and try again."); }
+  };
+
   const signOut = () => Alert.alert("Sign out?", "You'll return to the welcome screen. Your local preview data will stay saved on this device.", [
     { text: "Cancel", style: "cancel" },
     { text: "Sign out", style: "destructive", onPress: () => {
@@ -461,6 +667,28 @@ function NativeApp() {
     setReturnTab("requests");
     setView("request-detail");
   };
+  const refreshCustomerRequestStatus = async (request: ServiceRequest) => {
+    try {
+      const rows = await getCustomerRequests();
+      const latest = rows.find((row) => row.id === request.id);
+      if (!latest) throw new Error("This request could not be found in your customer account.");
+      patchRequest(request.id, mapRemoteCustomerRequest(latest));
+      Alert.alert("Request updated", "The latest status has been loaded from Supabase.");
+    } catch (error) { Alert.alert("Status not refreshed", error instanceof Error ? error.message : "Please try again."); }
+  };
+
+  const issueCompletionCode = async (request: ServiceRequest) => {
+    const profile = await getCurrentAuthProfile();
+    if (!profile) { Alert.alert("Sign in required", "Completion codes are available only for live service requests in your signed-in account."); return; }
+    setCompletionCodeLoading(true);
+    try {
+      const result = await issueCustomerCompletionCode(request.id);
+      setCompletionCodes((previous) => ({ ...previous, [request.id]: { code: result.code, expiresAt: result.expiresAt } }));
+    } catch (error) {
+      Alert.alert("Code not generated", error instanceof Error ? error.message : "Please try again after a short wait.");
+    } finally { setCompletionCodeLoading(false); }
+  };
+
   const cancelRequest = (request: ServiceRequest) => {
     if (!customerCanCancelRequest(request)) {
       Alert.alert("Contact support", "This request has progressed too far to cancel here. Please contact support for help.");
@@ -809,11 +1037,15 @@ function NativeApp() {
   );
 
   const helperHome = () => {
+    if (helperSessionStatus === "loading" || helperSessionStatus === "unknown") return <View style={styles.flex}><BackHeader title="Helper workspace" onBack={goBack} /><View style={styles.centerPage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Checking your helper approval and live job access…</Text></View></View>;
+    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
+    if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="Helper workspace" onBack={goBack} /><View style={styles.subPageContent}><View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Live helper access is protected by identity, profile and phone verification.</Text></View><Text style={styles.formTitle}>Not ready for live jobs yet</Text><Text style={styles.formSubtitle}>{helperSessionMessage || "Your helper account has not passed all required checks."}</Text><AppButton label="Check again" icon="refresh-outline" onPress={() => { void refreshLiveHelperWork(); }} /><AppButton label="View helper application" variant="secondary" onPress={() => setView(state.helperApplication ? "application-status" : "helper-application-edit")} /></View></View>;
     const jobs = state.requests.filter((item) => item.helperId === currentHelper.id && !["completed", "cancelled"].includes(item.status));
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>DEMO PREVIEW · This sample helper is not a real approved account and cannot receive live jobs.</Text></View>
         <View style={styles.homeTopRow}>
-          <View style={{ flex: 1 }}><Text style={styles.eyebrow}>HELPER WORKSPACE</Text><Text style={styles.homeTitle}>Hello, {currentHelper.name.split(" ")[0]}</Text><Text style={styles.homeSub}>Ready to help your neighbourhood?</Text></View>
+          <View style={{ flex: 1 }}><Text style={styles.eyebrow}>HELPER WORKSPACE · PREVIEW</Text><Text style={styles.homeTitle}>Hello, {currentHelper.name.split(" ")[0]}</Text><Text style={styles.homeSub}>Ready to help your neighbourhood?</Text></View>
           <Avatar initials={currentHelper.initials} />
         </View>
         <View style={styles.helperStatusCard}>
@@ -835,40 +1067,51 @@ function NativeApp() {
     );
   };
 
-  const helperRequests = () => (
-    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+  const helperRequests = () => {
+    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="offers" work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
+    if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="Available requests" onBack={goBack} /><View style={styles.subPageContent}><Text style={styles.formTitle}>Live offers unavailable</Text><Text style={styles.formSubtitle}>{helperSessionMessage}</Text><AppButton label="Refresh eligibility" onPress={() => { void refreshLiveHelperWork(); }} /></View></View>;
+    return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
       <ScreenHeading title="Available requests" subtitle="Only requests matching your approved services and service area appear here." />
       {!state.helperOnline ? <EmptyState icon="pause-circle-outline" title="You're offline" detail="Turn your availability on from the Home tab." /> : eligibleRequests.length ? eligibleRequests.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "requests")} />) : <EmptyState icon="search-outline" title="No matching requests yet" detail="New requests appear when your service, area and capacity match." />}
     </ScrollView>
-  );
-
-  const helperJobs = () => {
-    const jobs = state.requests.filter((item) => item.helperId === currentHelper.id && item.status !== "cancelled");
-    return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}><ScreenHeading title="My jobs" subtitle="Manage accepted jobs and keep customers updated." />{jobs.length ? jobs.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="briefcase-outline" title="No jobs assigned" detail="Accepted requests will appear here." />}</ScrollView>;
+    );
   };
 
-  const helperYou = () => (
-    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-      <ScreenHeading title="Helper profile" subtitle="Your work profile and availability." />
-      <View style={styles.profileCard}><Avatar initials={currentHelper.initials} /><View style={{ flex: 1 }}><Text style={styles.profileName}>{currentHelper.name}</Text><Text style={styles.rowSub}>{currentHelper.specialty}</Text><Text style={styles.memberLabel}>APPROVED DEMO PROFILE · {currentHelper.rating.toFixed(1)} ★</Text></View></View>
-      <View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Your demo profile is approved and photo-checked.</Text></View>
-      <MenuRow icon="create-outline" title="Edit work profile" detail="Update your name, skills and service areas" onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
-      <MenuRow icon="briefcase-outline" title="Services" detail={currentHelper.services.map((id) => serviceFor(id).shortName).join(", ")} onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
-      <MenuRow icon="location-outline" title="Service areas" detail={currentHelper.areas.join(", ")} onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
-      {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Application status" detail="Your application is awaiting review" onPress={openApplicationStatus} /> : null}
-      <MenuRow icon="settings-outline" title="Availability" detail={state.helperOnline ? "Online and receiving requests" : "Offline"} onPress={() => setState((previous) => ({ ...previous, helperOnline: !previous.helperOnline }))} />
-      <MenuRow icon="notifications-outline" title="Notifications" detail="Matching offers and your active job updates" onPress={() => { setReturnTab("you"); setView("notifications"); }} />
-      <MenuRow icon="calendar-outline" title="Working hours" detail={state.helperAvailabilitySchedule.days.length ? state.helperAvailabilitySchedule.days.map((day) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day]).join(" · ") + " · " + state.helperAvailabilitySchedule.startTime + "–" + state.helperAvailabilitySchedule.endTime : "No working days selected"} onPress={() => { setReturnTab("you"); setView("helper-schedule"); }} />
-      <MenuRow icon="wallet-outline" title="Earnings & payouts" detail="Payouts are not connected yet" onPress={() => { setReturnTab("you"); setView("earnings"); }} />
-      <MenuRow icon="help-circle-outline" title="Help Centre" detail="Helper guidance and common questions" onPress={() => { setReturnTab("you"); setView("help-centre"); }} />
-      <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Location, customer privacy and job completion" onPress={() => { setReturnTab("you"); setView("trust-safety"); }} />
-      <MenuRow icon="lock-closed-outline" title="Data & privacy" detail="What stays on this device and how to clear it" onPress={() => { setReturnTab("you"); setView("privacy-data"); }} />
-      <View style={styles.modeCard}><View style={styles.modeIcon}><Ionicons name="person-outline" size={21} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.cardTitle}>Customer view</Text><Text style={styles.rowSub}>Return to the customer app.</Text></View><AppButton label="Switch" onPress={() => switchMode("customer")} compact variant="secondary" /></View>
-      <MenuRow icon="log-out-outline" title="Sign out" detail="Return to the welcome screen" onPress={signOut} />
-      <Text style={styles.versionText}>Neighbourhood Help · Mobile preview 1.0</Text>
-      <Text style={[styles.versionText, { marginTop: 5 }]}>{backendConnection.status === "connected" ? `Supabase connected · ${backendConnection.serviceCount} services · ${backendConnection.areaCount} areas` : backendConnection.status === "checking" ? "Checking Supabase connection…" : "Supabase unavailable · preview data remains on this device"}</Text>
-    </ScrollView>
-  );
+  const helperJobs = () => {
+    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="jobs" work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
+    if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="My jobs" onBack={goBack} /><View style={styles.subPageContent}><Text style={styles.formTitle}>Live jobs unavailable</Text><Text style={styles.formSubtitle}>{helperSessionMessage}</Text><AppButton label="Refresh eligibility" onPress={() => { void refreshLiveHelperWork(); }} /></View></View>;
+    const jobs = state.requests.filter((item) => item.helperId === currentHelper.id && item.status !== "cancelled");
+    return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}><View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>DEMO PREVIEW · Sample jobs are stored only on this device.</Text></View><ScreenHeading title="My jobs" subtitle="Manage sample jobs in the preview." />{jobs.length ? jobs.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="briefcase-outline" title="No jobs assigned" detail="Accepted requests will appear here." />}</ScrollView>;
+  };
+
+  const helperYou = () => {
+    const isLiveApproved = helperSessionStatus === "ready" && Boolean(remoteHelperWork);
+    const isLiveBlocked = helperSessionStatus === "blocked";
+    const displayName = isLiveApproved ? (state.helperApplication?.fullName || state.customerName) : currentHelper.name;
+    const liveAvailability = remoteHelperWork?.availability_state;
+    const availabilityLabel = isLiveApproved ? (liveAvailability === "online" ? "Online and receiving eligible offers" : liveAvailability === "busy" ? "At active job capacity" : "Offline") : isLiveBlocked ? "Unavailable until verification is complete" : state.helperOnline ? "Demo preview · online" : "Demo preview · offline";
+    return (
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <ScreenHeading title="Helper profile" subtitle="Your work profile and verification status." />
+        <View style={styles.profileCard}><Avatar initials={displayName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} /><View style={{ flex: 1 }}><Text style={styles.profileName}>{displayName}</Text><Text style={styles.rowSub}>{isLiveApproved ? (state.helperApplication?.services.map((id) => serviceFor(id).shortName).join(", ") || "Approved helper") : currentHelper.specialty}</Text><Text style={styles.memberLabel}>{isLiveApproved ? "LIVE VERIFIED HELPER" : isLiveBlocked ? "VERIFICATION REQUIRED" : "DEMO PROFILE ONLY"}</Text></View></View>
+        {isLiveApproved ? <View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Your live helper access has passed the server's approval, photo and phone checks.</Text></View> : <View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>{isLiveBlocked ? helperSessionMessage : "This is sample helper data only. It is not approved for real work."}</Text></View>}
+        {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Application status" detail={state.helperApplication.remoteStatus?.replaceAll("_", " ") ?? "Local preview application"} onPress={openApplicationStatus} /> : null}
+        <MenuRow icon="create-outline" title="Edit work profile" detail="The live helper profile is managed after reviewer approval." onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
+        <MenuRow icon="briefcase-outline" title="Services" detail={isLiveApproved ? (state.helperApplication?.services.map((id) => serviceFor(id).shortName).join(", ") || "Approved services") : currentHelper.services.map((id) => serviceFor(id).shortName).join(", ")} onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
+        <MenuRow icon="location-outline" title="Service areas" detail={isLiveApproved ? (state.helperApplication?.areas.join(", ") || "Approved areas") : currentHelper.areas.join(", ")} onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
+        <MenuRow icon="settings-outline" title="Availability" detail={availabilityLabel} onPress={() => { if (isLiveApproved) void changeHelperAvailability(liveAvailability !== "online"); else if (!isLiveBlocked) setState((previous) => ({ ...previous, helperOnline: !previous.helperOnline })); else Alert.alert("Verification required", helperSessionMessage); }} />
+        <MenuRow icon="notifications-outline" title="Notifications" detail="Matching offers and active job updates" onPress={() => { setReturnTab("you"); setView("notifications"); }} />
+        <MenuRow icon="calendar-outline" title="Working hours" detail={state.helperAvailabilitySchedule.days.length ? state.helperAvailabilitySchedule.days.map((day) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day]).join(" · ") + " · " + state.helperAvailabilitySchedule.startTime + "–" + state.helperAvailabilitySchedule.endTime : "No working days selected"} onPress={() => { setReturnTab("you"); setView("helper-schedule"); }} />
+        <MenuRow icon="wallet-outline" title="Earnings & payouts" detail="Payouts are not connected yet" onPress={() => { setReturnTab("you"); setView("earnings"); }} />
+        <MenuRow icon="help-circle-outline" title="Help Centre" detail="Helper guidance and common questions" onPress={() => { setReturnTab("you"); setView("help-centre"); }} />
+        <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Location, customer privacy and job completion" onPress={() => { setReturnTab("you"); setView("trust-safety"); }} />
+        <MenuRow icon="lock-closed-outline" title="Data & privacy" detail="What stays on this device and how to clear it" onPress={() => { setReturnTab("you"); setView("privacy-data"); }} />
+        <View style={styles.modeCard}><View style={styles.modeIcon}><Ionicons name="person-outline" size={21} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.cardTitle}>Customer view</Text><Text style={styles.rowSub}>Return to the customer app.</Text></View><AppButton label="Switch" onPress={() => switchMode("customer")} compact variant="secondary" /></View>
+        <MenuRow icon="log-out-outline" title="Sign out" detail="Return to the welcome screen" onPress={signOut} />
+        <Text style={styles.versionText}>Neighbourhood Help · Mobile preview 1.0</Text>
+      </ScrollView>
+    );
+  };
 
   let body: React.ReactNode = null;
   if (view === "home") body = state.mode === "customer" ? customerHome() : helperHome();
@@ -881,10 +1124,11 @@ function NativeApp() {
   else if (view === "routine-compose") body = <RoutineComposeScreen routine={editingRoutine} addresses={state.savedAddresses} onBack={() => { setEditingRoutine(null); goBack(); }} onSave={saveRoutine} />;
   else if (view === "notification-settings") body = <NotificationPreferencesScreen preferences={state.notificationPreferences} onBack={goBack} onChange={(preferences) => setState((previous) => ({ ...previous, notificationPreferences: preferences }))} />;
   else if (view === "trust-safety") body = <TrustSafetyScreen onBack={goBack} onContactSupport={openSupport} />;
+  else if (view === "operations-dashboard") body = <OperationsReviewDashboardScreen queue={reviewQueue} loading={reviewQueueLoading} error={reviewQueueError} onBack={goBack} onRefresh={() => { void loadReviewQueue(); }} onOpenEvidence={openReviewerEvidence} onReviewEvidence={(id, decision) => { void decideEvidence(id, decision); }} onDecideApplication={(id, decision) => { void decideApplication(id, decision); }} />;
   else if (view === "operations-preview") body = <OperationsPreviewScreen section={operationsSection} onSectionChange={setOperationsSection} requests={state.requests} application={state.helperApplication} supportCases={state.supportCases} onBack={() => { setState((previous) => ({ ...previous, entryCompleted: false })); setView("home"); }} />;
   else if (view === "privacy-data") body = <PrivacyDataScreen onBack={goBack} onClear={() => Alert.alert("Reset to sample data?", "This restores the original sample profile, requests and routines on this device and discards your local demo edits. No online account is affected because this preview has no backend account.", [{ text: "Keep my changes", style: "cancel" }, { text: "Reset preview", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setTrackingRequestId(null); setSelectedRequestId(null); } }])} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
-    ? <CustomerRequestDetail request={selectedRequest} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} />
+    ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={() => { void refreshCustomerRequestStatus(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onStopLocation={() => stopLocationSharing(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} onSupport={openSupport} />;
   else if (view === "notifications") body = state.mode === "customer"
     ? <NotificationsScreen onBack={goBack} onPreferences={() => { setReturnTab("notifications"); setView("notification-settings"); }} onOpenRequest={(request) => openDetail(request, "notifications")} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} />
@@ -925,7 +1169,7 @@ function NativeApp() {
       hasApplication={state.helperApplication}
       onCustomerAccess={completeCustomerAccess}
       onExploreDemo={exploreCustomerDemo}
-      onOperationsPreview={openOperationsPreview}
+      onOperationsPreview={openOperationsDashboard}
       onHelperDemo={previewApprovedHelperDemo}
       onHelperApplication={saveHelperApplication}
     /></View>;
@@ -1531,7 +1775,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   return <View style={styles.detailRow}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>;
 }
 
-function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; supportCase?: SupportCase; onReportIssue: () => void; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void }) {
+function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; supportCase?: SupportCase; remote?: boolean; completionCode?: string; completionCodeExpiresAt?: string; completionCodeLoading?: boolean; onIssueCompletionCode?: () => void; onRefreshStatus?: () => void; onReportIssue: () => void; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void }) {
   const request = props.request;
   return (
     <View style={styles.flex}>
@@ -1562,9 +1806,20 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
         {request.status === "awaiting_confirmation" ? (
           <View style={styles.codeCard}>
             <Text style={styles.codeEyebrow}>YOUR PRIVATE COMPLETION CODE</Text>
-            <Text style={styles.codeValue}>{request.completionCode ? request.completionCode.slice(0, 3) + " " + request.completionCode.slice(3) : "Unavailable"}</Text>
-            <Text style={styles.codeHelp}>Keep this code in your customer app. The helper workspace cannot view it. Confirm only after you have checked that the work is finished.</Text>
-            <AppButton label="Confirm completion" icon="checkmark-circle-outline" disabled={!customerCanConfirmCompletion(request)} onPress={props.onConfirm} />
+            {props.remote ? <>
+              <AppButton label="Refresh request status" icon="refresh-outline" variant="secondary" compact onPress={props.onRefreshStatus ?? (() => undefined)} />
+              {props.completionCode ? <>
+              <Text style={styles.codeValue}>{props.completionCode.slice(0, 3) + " " + props.completionCode.slice(3)}</Text>
+              <Text style={styles.codeHelp}>Give this code directly to your helper so they can confirm the job. It expires {props.completionCodeExpiresAt ? new Date(props.completionCodeExpiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "soon"}. Do not share it with anyone else.</Text>
+            </> : <>
+              <Text style={styles.cardSub}>Your helper has marked the work ready. Check the service first, then generate a code to give to the helper.</Text>
+              <AppButton label="Generate completion code" icon="key-outline" loading={props.completionCodeLoading} onPress={props.onIssueCompletionCode ?? (() => undefined)} />
+              </>}
+            </> : <>
+              <Text style={styles.codeValue}>{request.completionCode ? request.completionCode.slice(0, 3) + " " + request.completionCode.slice(3) : "Demo code unavailable"}</Text>
+              <Text style={styles.codeHelp}>This is a local demo preview. A real customer code is generated securely by the server and verified by the helper.</Text>
+            </>}
+            {!props.remote && <AppButton label="Confirm demo completion" icon="checkmark-circle-outline" disabled={!customerCanConfirmCompletion(request)} onPress={props.onConfirm} />}
           </View>
         ) : null}
         {request.status === "completed" && request.helperId ? <View style={styles.detailCard}>
