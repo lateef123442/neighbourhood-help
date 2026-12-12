@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, BadgeCheck, Bell, BriefcaseBusiness, CalendarDays, Check, CheckCircle2, CircleAlert, Clock3, FileCheck2, Headphones, Home, MapPin, Navigation, Phone, Plus, ShieldCheck, Star, Wallet } from "lucide-react";
-import type { ChangeEvent, FormEvent } from "react";
+import { ArrowLeft, ArrowRight, BadgeCheck, Bell, BriefcaseBusiness, CalendarDays, Check, CheckCircle2, CircleAlert, Clock3, FileCheck2, Headphones, Home, LogOut, MapPin, Navigation, Phone, Plus, ShieldCheck, Star, Wallet } from "lucide-react";
+import type { ChangeEvent } from "react";
 import type { Helper, RequestStatus, ServiceRequest } from "../../app/types";
 import { SERVICES } from "../../data/demoData";
 import { helperCanReceiveRequest } from "../../lib/helperMatching";
@@ -70,11 +70,6 @@ export function HelperWorkspace({ requests, helpers, customerName, onExit, onAcc
     const files = Array.from(event.target.files ?? []);
     setDocumentNames((current) => [...current, ...files.map((file) => file.name)]);
   };
-  const submitApplication = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setView("review");
-  };
-
   if (view === "welcome" || view === "sign-in") {
     return (
       <div className="helper-auth-world">
