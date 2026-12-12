@@ -42,7 +42,7 @@ export interface AppState {
   helperOnline: boolean; helperProfile: Helper | null; helperAvailabilitySchedule: HelperAvailabilitySchedule; notificationPreferences: NotificationPreferences; requests: ServiceRequest[]; routines: Routine[]; messages: SupportMessage[]; helperMessages: HelperSupportMessage[]; reviews: ServiceReview[]; supportCases: SupportCase[]; declinedRequestIds: string[];
 }
 
-export const SERVICES: Service[] = [
+export let SERVICES: Service[] = [
   { id: "waste", name: "Waste collection", shortName: "Waste", description: "Household waste pickup, regular or one-off.", icon: "trash-outline", color: "#26765E", background: "#E5F2EC" },
   { id: "water", name: "Water delivery", shortName: "Water", description: "Drinking and household water delivered.", icon: "water-outline", color: "#337AA8", background: "#E6F1F8" },
   { id: "market", name: "Market shopping", shortName: "Market", description: "A trusted shopper handles your list.", icon: "basket-outline", color: "#A86B35", background: "#F8EEE2" },
@@ -54,6 +54,30 @@ export const SERVICES: Service[] = [
   { id: "parcel", name: "Parcel pickup", shortName: "Parcel", description: "Collect and deliver a parcel locally.", icon: "cube-outline", color: "#26765E", background: "#E5F2EC" },
   { id: "moving", name: "Lifting & moving", shortName: "Moving", description: "A helping hand with bulky items.", icon: "car-outline", color: "#A86B35", background: "#F8EEE2" }
 ];
+
+export let SERVICE_AREAS: string[] = ["Yaba", "Surulere", "Gbagada", "Ikeja", "Lekki", "Maryland", "Victoria Island", "Ajah"];
+
+export function applyRemoteCatalogue(
+  remoteServices: Array<{ id: string; name: string; description: string; icon: string }>,
+  remoteAreas: string[],
+): void {
+  const existing = new Map(SERVICES.map((service) => [service.id, service]));
+  const nextServices = remoteServices.map((remote) => {
+    const fallback = existing.get(remote.id);
+    return {
+      id: remote.id,
+      name: remote.name,
+      shortName: fallback?.shortName ?? remote.name,
+      description: remote.description || fallback?.description || remote.name,
+      icon: remote.icon || fallback?.icon || "apps-outline",
+      color: fallback?.color ?? "#26765E",
+      background: fallback?.background ?? "#E5F2EC",
+    };
+  });
+  if (nextServices.length > 0) SERVICES = nextServices;
+  if (remoteAreas.length > 0) SERVICE_AREAS = [...remoteAreas];
+}
+
 
 export const HELPERS: Helper[] = [
   { id: "helper-kemi", name: "Kemi Adebayo", initials: "KA", specialty: "Home and errands helper", services: ["waste", "water", "market", "parcel"], areas: ["Yaba", "Surulere", "Gbagada"], approved: true, photoChecked: true, available: true, rating: 4.9, completedJobs: 184, maxActiveJobs: 4 },

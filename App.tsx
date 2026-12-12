@@ -12,7 +12,7 @@ import MapView, { Marker } from "react-native-maps";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   AppState, GeoPoint, Helper, HELPERS, INITIAL_STATE, HelperAvailabilitySchedule, HelperSupportMessage, NotificationPreferences, RequestStatus, Routine, Service, ServiceReview, SupportCase,
-  ServiceRequest, SERVICES, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
+  ServiceRequest, SERVICES, SERVICE_AREAS, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
 import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect } from "./src/native/api";
@@ -159,7 +159,10 @@ function NativeApp() {
   useEffect(() => {
     let mounted = true;
     getBackendSnapshot().then((snapshot) => {
-      if (mounted) setBackendConnection({ status: "connected", serviceCount: snapshot.services.length, areaCount: snapshot.areas.length });
+      if (mounted) {
+        applyRemoteCatalogue(snapshot.services, snapshot.areas.map((area) => area.name));
+        setBackendConnection({ status: "connected", serviceCount: snapshot.services.length, areaCount: snapshot.areas.length });
+      }
     }).catch(() => {
       if (mounted) setBackendConnection({ status: "offline", serviceCount: 0, areaCount: 0 });
     });
@@ -1051,7 +1054,7 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
         </Pressable>;
       })}</View>
       <Text style={styles.inputLabel}>Neighbourhoods you can cover</Text>
-      <View style={styles.helperAreaGrid}>{HELPER_COVERAGE_AREAS.map((area) => {
+      <View style={styles.helperAreaGrid}>{SERVICE_AREAS.map((area) => {
         const selected = areas.includes(area);
         return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected }} accessibilityLabel={area} key={area} onPress={() => toggle(areas, area, setAreas)} style={[styles.helperAreaChip, selected && styles.helperAreaChipActive]}>
           <Text style={[styles.helperAreaText, selected && styles.helperAreaTextActive]}>{area}</Text>
@@ -1094,7 +1097,7 @@ function NotificationPreferencesScreen({ preferences, onBack, onChange }: { pref
   </View>;
 }
 
-const HELPER_COVERAGE_AREAS = ["Yaba", "Surulere", "Gbagada", "Ikeja", "Maryland", "Lekki", "Victoria Island", "Agege", "Festac", "Ikorodu", "Ajah"];
+
 
 function HelperProfileEditScreen({ helper, onBack, onSave }: {
   helper: Helper;
@@ -1126,7 +1129,7 @@ function HelperProfileEditScreen({ helper, onBack, onSave }: {
         </Pressable>;
       })}</View>
       <Text style={styles.inputLabel}>Neighbourhoods you cover</Text>
-      <View style={styles.helperAreaGrid}>{HELPER_COVERAGE_AREAS.map((area) => {
+      <View style={styles.helperAreaGrid}>{SERVICE_AREAS.map((area) => {
         const selected = areas.includes(area);
         return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected }} accessibilityLabel={area} key={area} onPress={() => toggle(areas, area, setAreas)} style={[styles.helperAreaChip, selected && styles.helperAreaChipActive]}>
           <Text style={[styles.helperAreaText, selected && styles.helperAreaTextActive]}>{area}</Text>
