@@ -1364,8 +1364,8 @@ function NativeApp() {
   else if (view === "inbox") body = state.mode === "customer" ? customerInbox() : <HelperInboxScreen messages={state.helperMessages} onBack={goBack} onSend={(message) => setState((previous) => ({ ...previous, helperMessages: [...previous.helperMessages, { id: "helper-msg-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 5), author: "helper", text: message, time: "Just now" }] }))} />;
   else if (view === "jobs") body = helperJobs();
   else if (view === "you") body = state.mode === "customer" ? customerYou() : helperYou();
-  else if (view === "compose") body = <ComposeScreen initialServiceId={selectedServiceId} addresses={state.savedAddresses} area={state.area} onBack={goBack} onCreate={createRequest} />;
-  else if (view === "routine-compose") body = <RoutineComposeScreen routine={editingRoutine} addresses={state.savedAddresses} onBack={() => { setEditingRoutine(null); goBack(); }} onSave={saveRoutine} />;
+  else if (view === "compose") body = <ComposeScreen initialServiceId={selectedServiceId} addresses={state.savedAddresses} area={state.area} liveAccount={Boolean(currentAuthUserId)} onBack={goBack} onCreate={createRequest} />;
+  else if (view === "routine-compose") body = <RoutineComposeScreen routine={editingRoutine} addresses={state.savedAddresses} liveAccount={Boolean(currentAuthUserId)} onBack={() => { setEditingRoutine(null); goBack(); }} onSave={saveRoutine} />;
   else if (view === "notification-settings") body = <NotificationPreferencesScreen preferences={state.notificationPreferences} onBack={goBack} onChange={(preferences) => { void saveNotificationPreferences(preferences); }} />;
   else if (view === "trust-safety") body = <TrustSafetyScreen onBack={goBack} onContactSupport={openSupport} onCallSupport={() => { void callOfficialSupport(); }} />;
   else if (view === "helper-phone-verification") body = <HelperPhoneVerificationScreen phone={state.helperApplication?.phone ?? state.phone} onBack={goBack} onVerified={() => { void refreshLiveHelperWork(); setView("you"); }} />;
@@ -2099,7 +2099,7 @@ function SupportComposer({ onSend }: { onSend: (text: string) => void }) {
   return <View style={styles.composerRow}><TextInput accessibilityLabel="Write a support message" value={message} onChangeText={updateMessage} placeholder="Write a message..." placeholderTextColor={C.subtle} style={styles.composerInput} multiline /><Pressable accessibilityRole="button" accessibilityLabel="Send support message" accessibilityState={{ disabled: !message.trim() || sending }} disabled={!message.trim() || sending} onPress={sendMessage} style={[styles.sendButton, (!message.trim() || sending) && styles.buttonDisabled]}><Ionicons name="arrow-up" size={19} color="#FFFFFF" /></Pressable></View>;
 }
 
-function ComposeScreen(props: { initialServiceId: string | null; addresses: string[]; area: string; onBack: () => void; onCreate: (input: { serviceId: string; description: string; address: string; preferredWindow: string; scheduledAt?: string; location?: GeoPoint }) => void | Promise<void> }) {
+function ComposeScreen(props: { initialServiceId: string | null; addresses: string[]; area: string; liveAccount?: boolean; onBack: () => void; onCreate: (input: { serviceId: string; description: string; address: string; preferredWindow: string; scheduledAt?: string; location?: GeoPoint }) => void | Promise<void> }) {
   const [serviceId, setServiceId] = useState(props.initialServiceId ?? SERVICES[0].id);
   const [description, setDescription] = useState("");
   const [address, setAddress] = useState(props.addresses[0] ?? "");
@@ -2113,12 +2113,13 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
   const [location, setLocation] = useState<GeoPoint | undefined>();
   const [locating, setLocating] = useState(false);
   const preferredWindow = scheduleMode === "asap" ? "As soon as available" : scheduledDate.toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
+  const finalDescription = description.trim() || serviceFor(serviceId).description;
   const submitRequest = async () => {
     if (submitLock.current) return;
     submitLock.current = true;
     setSubmitting(true);
     try {
-      await props.onCreate({ serviceId, description, address, preferredWindow, scheduledAt: scheduleMode === "scheduled" ? scheduledDate.toISOString() : undefined, location });
+      await props.onCreate({ serviceId, description: finalDescription, address, preferredWindow, scheduledAt: scheduleMode === "scheduled" ? scheduledDate.toISOString() : undefined, location });
     } catch (error) {
       submitLock.current = false; setSubmitting(false);
       Alert.alert("Request not saved", error instanceof Error ? error.message : "Please check your connection and try again.");
@@ -2153,12 +2154,12 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
     <BackHeader title="Review your request" onBack={() => setReviewing(false)} />
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
       <View style={styles.requestReviewHero}><View style={styles.reviewAvatar}><Ionicons name="clipboard-outline" size={24} color={C.primary} /></View><Text style={styles.reviewHeadline}>Check everything before you send.</Text><Text style={styles.reviewSub}>You can still go back and make changes.</Text></View>
-      <View style={styles.detailCard}><Text style={styles.sectionTitle}>Service</Text><DetailRow label="Selected service" value={serviceFor(serviceId).name} /><DetailRow label="Instructions" value={description.trim() || serviceFor(serviceId).description} /></View>
+      <View style={styles.detailCard}><Text style={styles.sectionTitle}>Service</Text><DetailRow label="Selected service" value={serviceFor(serviceId).name} /><DetailRow label="Instructions" value={finalDescription} /></View>
       <View style={styles.detailCard}><Text style={styles.sectionTitle}>Location and time</Text><DetailRow label="Service address" value={address} /><DetailRow label="Neighbourhood" value={props.area + ", Lagos"} /><DetailRow label="Preferred time" value={preferredWindow} /></View>
       <View style={styles.noticeBox}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>You are not choosing a provider or bidding on a price. The platform matches this request to an eligible helper.</Text></View>
       <AppButton label="Edit request details" variant="secondary" icon="create-outline" onPress={() => setReviewing(false)} />
       <AppButton label={submitting ? "Sending request…" : "Confirm and send request"} icon="send-outline" disabled={submitting} loading={submitting} onPress={submitRequest} />
-      <Text style={styles.formFootnote}>Local preview only. No helper will receive this request on another device.</Text>
+      <Text style={styles.formFootnote}>{props.liveAccount ? "Your request will be submitted to live matching after confirmation." : "Local preview only. No helper will receive this request on another device."}</Text>
     </ScrollView>
   </View>;
 
@@ -2196,7 +2197,7 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
         </View> : null}
         <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>You won't compare helper bids. We'll match the request to an approved, available helper.</Text></View>
         <AppButton label="Review request" icon="arrow-forward" onPress={() => { if (!address.trim()) { Alert.alert("Add an address", "Enter the service address or use your current location."); return; } if (scheduleMode === "scheduled" && scheduledDate.getTime() <= Date.now()) { Alert.alert("Choose a future time", "Your scheduled service time must be in the future."); return; } setReviewing(true); }} />
-        <Text style={styles.formFootnote}>This is a local app preview. Requests are saved on this device only.</Text>
+        <Text style={styles.formFootnote}>{props.liveAccount ? "Requests are submitted to your account and the live matching service after confirmation." : "This is a local app preview. Requests are saved on this device only."}</Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -2207,13 +2208,19 @@ function RoutineComposeScreen(props: {
   routine: Routine | null;
   addresses: string[];
   onBack: () => void;
-  onSave: (input: { serviceId: string; title: string; address: string; frequency: string; nextDate: string; scheduledAt: string }) => void;
+  liveAccount?: boolean;
+  onSave: (input: { serviceId: string; title: string; address: string; frequency: string; nextDate: string; scheduledAt: string }) => void | Promise<void>;
 }) {
   const [serviceId, setServiceId] = useState(props.routine?.serviceId ?? SERVICES[0].id);
   const [title, setTitle] = useState(props.routine?.title ?? "");
   const [address, setAddress] = useState(props.routine?.address ?? props.addresses[0] ?? "");
   const [frequency, setFrequency] = useState(props.routine?.frequency ?? "Weekly");
-  const [firstRun, setFirstRun] = useState(() => { const current = props.routine?.scheduledAt ? new Date(props.routine.scheduledAt) : new Date(); if (!props.routine?.scheduledAt || Number.isNaN(current.getTime())) current.setDate(current.getDate() + 1); if (!props.routine?.scheduledAt) current.setHours(9, 0, 0, 0); return current; });
+  const [firstRun, setFirstRun] = useState(() => {
+    const current = props.routine?.scheduledAt ? new Date(props.routine.scheduledAt) : new Date();
+    if (Number.isNaN(current.getTime())) { const fallback = new Date(); fallback.setDate(fallback.getDate() + 1); fallback.setHours(9, 0, 0, 0); return fallback; }
+    if (!props.routine?.scheduledAt) { current.setDate(current.getDate() + 1); current.setHours(9, 0, 0, 0); }
+    return current;
+  });
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -2255,12 +2262,16 @@ function RoutineComposeScreen(props: {
           if (saveLock.current) return;
           if (!title.trim()) { Alert.alert("Add a routine name", "Give this schedule a short name so you can recognise it later."); return; }
           if (!address.trim()) { Alert.alert("Add an address", "Enter or choose where the service should happen."); return; }
-          if (firstRun.getTime() <= Date.now()) { Alert.alert("Choose a future visit", "The first visit must be scheduled in the future."); return; }
+          if (!Number.isFinite(firstRun.getTime()) || firstRun.getTime() <= Date.now()) { Alert.alert("Choose a future visit", "The first visit must be a valid date and time in the future."); return; }
           saveLock.current = true;
           setSaving(true);
-          props.onSave({ serviceId, title, address, frequency, nextDate, scheduledAt: firstRun.toISOString() });
+          void (async () => {
+            try { await props.onSave({ serviceId, title: title.trim(), address: address.trim(), frequency, nextDate, scheduledAt: firstRun.toISOString() }); }
+            catch (error) { Alert.alert("Routine not saved", error instanceof Error ? error.message : "Please check your connection and try again."); }
+            finally { saveLock.current = false; setSaving(false); }
+          })();
         }} />
-        <Text style={styles.formFootnote}>Saved on this device in the current frontend preview.</Text>
+        <Text style={styles.formFootnote}>{props.liveAccount ? "Your recurring schedule is saved to your account. Each visit will follow the normal request process." : "Saved on this device in the current frontend preview."}</Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -2275,7 +2286,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   return <View style={styles.detailRow}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>;
 }
 
-function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; supportCase?: SupportCase; remote?: boolean; completionCode?: string; completionCodeExpiresAt?: string; completionCodeLoading?: boolean; onIssueCompletionCode?: () => void; onRefreshStatus?: () => void; onReportIssue: () => void; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void; onPay: () => void; onCallHelper: () => void }) {
+function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; supportCase?: SupportCase; remote?: boolean; completionCode?: string; completionCodeExpiresAt?: string; completionCodeLoading?: boolean; onIssueCompletionCode: () => void; onRefreshStatus: () => void; onReportIssue: () => void; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void; onPay: () => void; onCallHelper: () => void }) {
   const request = props.request;
   return (
     <View style={styles.flex}>
@@ -2311,13 +2322,13 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
           <View style={styles.codeCard}>
             <Text style={styles.codeEyebrow}>YOUR PRIVATE COMPLETION CODE</Text>
             {props.remote ? <>
-              <AppButton label="Refresh request status" icon="refresh-outline" variant="secondary" compact onPress={props.onRefreshStatus ?? (() => undefined)} />
+              <AppButton label="Refresh request status" icon="refresh-outline" variant="secondary" compact onPress={props.onRefreshStatus} />
               {props.completionCode ? <>
               <Text style={styles.codeValue}>{props.completionCode.slice(0, 3) + " " + props.completionCode.slice(3)}</Text>
               <Text style={styles.codeHelp}>Give this code directly to your helper so they can confirm the job. It expires {props.completionCodeExpiresAt ? new Date(props.completionCodeExpiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "soon"}. Do not share it with anyone else.</Text>
             </> : <>
               <Text style={styles.cardSub}>Your helper has marked the work ready. Check the service first, then generate a code to give to the helper.</Text>
-              <AppButton label="Generate completion code" icon="key-outline" loading={props.completionCodeLoading} onPress={props.onIssueCompletionCode ?? (() => undefined)} />
+              <AppButton label="Generate completion code" icon="key-outline" loading={props.completionCodeLoading} onPress={props.onIssueCompletionCode} />
               </>}
             </> : <>
               <Text style={styles.codeValue}>{request.completionCode ? request.completionCode.slice(0, 3) + " " + request.completionCode.slice(3) : "Demo code unavailable"}</Text>
