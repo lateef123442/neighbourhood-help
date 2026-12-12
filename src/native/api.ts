@@ -1,3 +1,4 @@
+import type { PaymentState } from "./model";
 import "react-native-url-polyfill/auto";
 import { AppState, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -135,7 +136,7 @@ export async function getBackendSnapshot(): Promise<BackendSnapshot> {
 export interface CreatedServiceRequest {
   id: string; service_id: string; service_name: string; area_id: string; area: string;
   task_title: string; description: string; address_snapshot: { address: string; area: string };
-  preferred_window: string; scheduled_at: string | null; status: "matching"; created_at: string;
+  preferred_window: string; scheduled_at: string | null; status: "matching"; payment_state?: PaymentState; created_at: string;
 }
 
 export async function createServiceRequest(input: {
@@ -164,7 +165,7 @@ export interface RemoteCustomerRequest {
   id: string; service_id: string; service_name: string; area_id: string; area: string;
   task_title: string; description: string; address_snapshot: { address?: string; area?: string };
   preferred_window: string; scheduled_at: string | null; status: "matching" | "assigned" | "on_the_way" | "in_progress" | "awaiting_confirmation" | "completed" | "cancelled";
-  created_at: string; cancelled_at?: string | null;
+  payment_state?: PaymentState; created_at: string; cancelled_at?: string | null;
 }
 
 async function authenticatedRequestFetch(method: "GET" | "POST", body?: unknown) {
@@ -515,4 +516,15 @@ export async function requestMyAccountDeletion(reason?: string): Promise<RemoteP
 }
 export async function cancelMyPrivacyRequest(requestId: string): Promise<{ id: string; status: string; updated_at: string }> {
   return authenticatedFunctionFetch("neighbourhood-help-privacy", "POST", { action: "cancel_request", requestId });
+}
+
+
+export interface PaystackCheckout {
+  intent_id: string; authorization_url: string; amount_minor: number; currency: string; reference: string;
+}
+export async function createPaystackCheckout(requestId: string): Promise<PaystackCheckout> {
+  return authenticatedFunctionFetch<PaystackCheckout>("neighbourhood-help-payments", "POST", { action: "create_checkout", requestId });
+}
+export async function verifyPaystackPayment(paymentIntentId: string): Promise<{ status: string; request_id: string; matching?: unknown }> {
+  return authenticatedFunctionFetch("neighbourhood-help-payments", "POST", { action: "verify", paymentIntentId });
 }

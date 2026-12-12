@@ -12,14 +12,14 @@ import * as ImagePicker from "expo-image-picker";
 import MapView, { Marker } from "react-native-maps";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  AppState, GeoPoint, Helper, HELPERS, INITIAL_STATE, HelperAvailabilitySchedule, HelperSupportMessage, NotificationPreferences, RequestStatus, Routine, Service, ServiceReview, SupportCase,
+  AppState, GeoPoint, Helper, HELPERS, INITIAL_STATE, HelperAvailabilitySchedule, HelperSupportMessage, NotificationPreferences, RequestStatus, PaymentState, Routine, Service, ServiceReview, SupportCase,
   ServiceRequest, SERVICES, SERVICE_AREAS, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, createPaystackCheckout, verifyPaystackPayment } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
-import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemotePrivacyRequest } from "./src/native/api";
+import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemotePrivacyRequest, PaystackCheckout } from "./src/native/api";
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "you";
 type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "helper-phone-verification" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre";
@@ -107,7 +107,7 @@ function mapRemoteCustomerRequest(row: import("./src/native/api").RemoteCustomer
     id: row.id, serviceId: row.service_id, taskTitle: row.task_title, description: row.description,
     area: row.area, address: row.address_snapshot?.address ?? "", preferredWindow: row.preferred_window,
     scheduledAt: row.scheduled_at ?? undefined, requestedOn: new Date(row.created_at).toLocaleDateString(),
-    status: row.status, helperId: null, completionCode: null, customerLocation: undefined, trackingProgress: 0,
+    status: row.status, paymentState: row.payment_state ?? "not_required", helperId: null, completionCode: null, customerLocation: undefined, trackingProgress: 0,
   };
 }
 
@@ -736,7 +736,7 @@ function NativeApp() {
       request = {
         id: saved.id, serviceId: saved.service_id, taskTitle: saved.task_title, description: saved.description,
         area: saved.area, address: saved.address_snapshot.address, preferredWindow: saved.preferred_window,
-        scheduledAt: saved.scheduled_at ?? undefined, requestedOn: "Just now", status: saved.status,
+        scheduledAt: saved.scheduled_at ?? undefined, requestedOn: "Just now", status: saved.status, paymentState: saved.payment_state ?? "unpaid",
         helperId: null, completionCode: null, customerLocation: undefined, trackingProgress: 0,
       };
     } else {
@@ -1332,7 +1332,7 @@ function NativeApp() {
   else if (view === "operations-preview") body = <OperationsPreviewScreen section={operationsSection} onSectionChange={setOperationsSection} requests={state.requests} application={state.helperApplication} supportCases={state.supportCases} onBack={() => { setState((previous) => ({ ...previous, entryCompleted: false })); setView("home"); }} />;
   else if (view === "privacy-data") body = <PrivacyDataScreen authenticated={Boolean(currentAuthUserId)} onBack={goBack} onClear={() => Alert.alert("Reset to sample data?", "This resets only the local demo profile and its sample activity. It does not delete a signed-in online account.", [{ text: "Keep my changes", style: "cancel" }, { text: "Reset preview", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setTrackingRequestId(null); setSelectedRequestId(null); } }])} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
-    ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={() => { void refreshCustomerRequestStatus(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} />
+    ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={() => { void refreshCustomerRequestStatus(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} onPay={() => { setReturnTab("requests"); setView("payments"); }} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onStopLocation={() => stopLocationSharing(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} onSupport={openSupport} />;
   else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onPreferences={() => { setReturnTab("notifications"); setView("notification-settings"); }} onOpenRequest={(request) => openDetail(request, "notifications")} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} remoteNotifications={remoteNotifications} loadingRemote={notificationsLoading} onOpenRemote={(notification) => { void openRemoteNotification(notification); }} onMarkAllRead={() => { void markAllRemoteNotificationsRead(); }} />;
   else if (view === "addresses") body = <AddressesScreen addresses={state.savedAddresses} onBack={goBack} onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))} onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))} />;
@@ -1343,7 +1343,7 @@ function NativeApp() {
   else if (view === "review-compose" && reviewingRequest) body = <CustomerReviewScreen request={reviewingRequest} helper={HELPERS.find((item) => item.id === reviewingRequest.helperId)} existingReview={state.reviews.find((item) => item.requestId === reviewingRequest.id)} onBack={() => setView("request-detail")} onSave={saveReview} />;
   else if (view === "issue-report" && reportingRequest) body = <IssueReportScreen request={reportingRequest} existingCase={state.supportCases.find((item) => item.requestId === reportingRequest.id)} onBack={() => setView("request-detail")} onSave={saveIssueReport} />;
   else if (view === "helper-schedule") body = <HelperScheduleScreen schedule={state.helperAvailabilitySchedule} onBack={goBack} onSave={(schedule) => { setState((previous) => ({ ...previous, helperAvailabilitySchedule: schedule })); setView("you"); Alert.alert("Working hours saved", "Your preferred hours are saved in this device preview. They are not shared with a live matching service."); }} />;
-  else if (view === "payments") body = <PaymentsScreen onBack={goBack} onHelp={() => { setReturnTab("payments"); setView("help-centre"); }} />;
+  else if (view === "payments") body = <PaymentsScreen request={state.requests.find((item) => item.id === selectedRequestId) ?? null} onBack={goBack} onPaid={() => { void refreshCustomerRequests(); setView("request-detail"); }} onHelp={() => { setReturnTab("payments"); setView("help-centre"); }} />;
   else if (view === "earnings") body = <EarningsScreen onBack={goBack} onHelp={() => { setReturnTab("earnings"); setView("help-centre"); }} />;
   else if (view === "help-centre") body = <HelpCentreScreen mode={state.mode} onBack={goBack} onContact={openSupport} />;
 
@@ -1488,14 +1488,50 @@ function HelpCentreScreen({ mode, onBack, onContact }: { mode: "customer" | "hel
   </View>;
 }
 
-function PaymentsScreen({ onBack, onHelp }: { onBack: () => void; onHelp: () => void }) {
+function PaymentsScreen({ request, onBack, onHelp, onPaid }: { request: ServiceRequest | null; onBack: () => void; onHelp: () => void; onPaid: () => void }) {
+  const [checkout, setCheckout] = useState<PaystackCheckout | null>(null);
+  const [busy, setBusy] = useState<"checkout" | "verify" | null>(null);
+  const [notice, setNotice] = useState("");
+  const startCheckout = async () => {
+    if (!request) { setNotice("Open one of your service requests to start payment."); return; }
+    if (!/^[0-9a-f-]{36}$/i.test(request.id)) { setNotice("Sign in with a verified account to pay for a live service request."); return; }
+    setBusy("checkout"); setNotice("");
+    try {
+      const result = await createPaystackCheckout(request.id);
+      setCheckout(result);
+      await Linking.openURL(result.authorization_url);
+      setNotice("Complete payment securely on Paystack, then return here and verify it. Do not pay twice.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Secure checkout is not available yet.");
+    } finally { setBusy(null); }
+  };
+  const verifyPayment = async () => {
+    if (!checkout) return;
+    setBusy("verify"); setNotice("");
+    try {
+      const result = await verifyPaystackPayment(checkout.intent_id);
+      if (result.status === "captured") { Alert.alert("Payment confirmed", "Paystack verified your payment. Your request is now released for helper matching."); onPaid(); }
+      else if (result.status === "refund_pending") { setNotice("Payment was received after the request could no longer proceed. A refund has been queued for review. Contact support for updates."); }
+      else if (result.status === "failed" || result.status === "abandoned") { setNotice("Paystack did not confirm a successful payment. You can start a new checkout when ready."); setCheckout(null); }
+      else { setNotice("Paystack has not confirmed the payment yet. Do not pay again; check again shortly."); }
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Payment verification could not be completed. Please try again."); }
+    finally { setBusy(null); }
+  };
   return <View style={styles.flex}>
     <BackHeader title="Payments & receipts" onBack={onBack} />
     <ScrollView contentContainerStyle={styles.subPageContent}>
-      <View style={styles.placeholderHero}><View style={styles.placeholderIcon}><Ionicons name="card-outline" size={25} color={C.primary} /></View><Text style={styles.placeholderTitle}>Payments aren't enabled yet.</Text><Text style={styles.placeholderSub}>The frontend is being prepared, but no checkout provider, service pricing or payment processing is connected.</Text></View>
-      <Text style={styles.opsSectionTitle}>What will appear here later</Text>
-      {["A clear price breakdown before you confirm a paid service.", "Payment status connected to the correct service request.", "Receipts for completed transactions.", "Refund and payment-support information."].map((item) => <View key={item} style={styles.futureListRow}><Ionicons name="checkmark-circle-outline" size={17} color={C.primary} /><Text style={styles.futureListText}>{item}</Text></View>)}
-      <View style={styles.noticeBox}><Ionicons name="lock-closed-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>No money is charged, no card is stored and no payment method is required in this preview.</Text></View>
+      {request ? <>
+        <View style={styles.placeholderHero}><View style={styles.placeholderIcon}><Ionicons name="card-outline" size={25} color={C.primary} /></View><Text style={styles.placeholderTitle}>{request.paymentState === "paid" ? "Payment confirmed." : request.paymentState === "unpaid" ? "Secure payment for your request" : "Request payment details"}</Text><Text style={styles.placeholderSub}>{request.taskTitle} · {serviceFor(request.serviceId).name}. The amount and currency are read only from the approved service-pricing table in the backend.</Text></View>
+        {request.paymentState === "paid" ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={styles.noticeText}>This request has a verified payment. No further payment is required.</Text></View> : request.paymentState === "unpaid" ? <>
+          <View style={styles.detailCard}><Text style={styles.sectionTitle}>Before you pay</Text><Text style={styles.cardSub}>You will see the approved charge on Paystack before confirming. Neighbourhood Help does not collect or store your card details.</Text><Text style={styles.cardSub}>Helper matching begins only after the server verifies the exact amount and currency with Paystack.</Text></View>
+          <AppButton label={busy === "checkout" ? "Opening secure checkout…" : "Continue to Paystack"} icon="lock-closed-outline" loading={busy === "checkout"} disabled={busy !== null} onPress={() => { void startCheckout(); }} />
+          {checkout ? <AppButton label={busy === "verify" ? "Verifying with Paystack…" : "I've paid — verify payment"} variant="secondary" icon="refresh-outline" loading={busy === "verify"} disabled={busy !== null} onPress={() => { void verifyPayment(); }} /> : null}
+        </> : <Text style={styles.cardSub}>No payment is due for this request.</Text>}
+      </> : <>
+        <View style={styles.placeholderHero}><View style={styles.placeholderIcon}><Ionicons name="card-outline" size={25} color={C.primary} /></View><Text style={styles.placeholderTitle}>Payments & receipts</Text><Text style={styles.placeholderSub}>Open an unpaid service request and choose “Continue to secure payment” to begin.</Text></View>
+      </>}
+      {notice ? <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>{notice}</Text></View> : null}
+      <Text style={styles.formFootnote}>No money is taken until you complete checkout on Paystack. Payment success is confirmed on the server, not trusted from the phone.</Text>
       <AppButton label="Visit Help Centre" variant="secondary" icon="help-circle-outline" onPress={onHelp} />
     </ScrollView>
   </View>;
@@ -2025,7 +2061,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   return <View style={styles.detailRow}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>;
 }
 
-function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; supportCase?: SupportCase; remote?: boolean; completionCode?: string; completionCodeExpiresAt?: string; completionCodeLoading?: boolean; onIssueCompletionCode?: () => void; onRefreshStatus?: () => void; onReportIssue: () => void; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void }) {
+function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; supportCase?: SupportCase; remote?: boolean; completionCode?: string; completionCodeExpiresAt?: string; completionCodeLoading?: boolean; onIssueCompletionCode?: () => void; onRefreshStatus?: () => void; onReportIssue: () => void; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void; onPay: () => void }) {
   const request = props.request;
   return (
     <View style={styles.flex}>
@@ -2034,6 +2070,9 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
         <View style={styles.detailIntro}><ServiceIcon service={serviceFor(request.serviceId)} size={25} /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{request.taskTitle}</Text><Text style={styles.smallMuted}>{request.id} · {request.requestedOn}</Text></View><StatusPill status={request.status} /></View>
         <View style={styles.detailCard}><Text style={styles.sectionTitle}>{request.status === "cancelled" ? "Request cancelled" : "Request progress"}</Text><Text style={styles.cardSub}>{request.status === "cancelled" ? "This request was cancelled before helper travel began. No further matching or job updates will happen for this request." : request.status === "matching" ? "We're checking for an approved helper who covers " + request.area + " and this service." : "Follow each update here. We'll keep the status current."}</Text>{request.status !== "cancelled" ? <ProgressSteps status={request.status} /> : null}</View>
         <View style={styles.detailCard}><Text style={styles.sectionTitle}>Service details</Text><DetailRow label="Service" value={serviceFor(request.serviceId).name} /><DetailRow label="Address" value={request.address} /><DetailRow label="Preferred time" value={request.preferredWindow} /><DetailRow label="Instructions" value={request.description} /></View>
+        {request.paymentState === "unpaid" && request.status !== "cancelled" ? <View style={styles.detailCard}><View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Payment required</Text><View style={styles.pendingBadge}><Text style={styles.pendingBadgeText}>NOT PAID</Text></View></View><Text style={styles.cardSub}>This request will not be sent to helpers until its approved service charge is paid and confirmed by Paystack.</Text><AppButton label="Continue to secure payment" icon="card-outline" onPress={props.onPay} /></View> : null}
+        {request.paymentState === "paid" ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={styles.noticeText}>Payment confirmed. Your request can now proceed through helper matching.</Text></View> : null}
+        {request.paymentState === "refund_pending" ? <View style={styles.noticeBox}><Ionicons name="alert-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Payment received, but this request could not proceed. A refund has been queued for review.</Text></View> : null}
         {props.helper ? <View style={styles.detailCard}><Text style={styles.sectionTitle}>Your helper</Text><View style={styles.helperIdentity}><Avatar initials={props.helper.initials} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{props.helper.name}</Text><Text style={styles.rowSub}>{props.helper.specialty}</Text><Text style={styles.ratingLine}>★ {props.helper.rating.toFixed(1)} · {props.helper.completedJobs} completed jobs</Text></View><View style={styles.verifiedMark}><Ionicons name="shield-checkmark" size={16} color={C.primary} /></View></View></View> : null}
         {request.helperId ? (
           <View style={styles.detailCard}>

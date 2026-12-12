@@ -22,7 +22,7 @@ Deno.serve(async (request: Request) => {
 
   if (request.method === "GET") {
     const { data, error } = await admin.from("service_requests")
-      .select("id,service_id,area_id,task_title,description,address_snapshot,preferred_window,scheduled_at,status,created_at,cancelled_at,services(name),areas(name)")
+      .select("id,service_id,area_id,task_title,description,address_snapshot,preferred_window,scheduled_at,status,payment_state,created_at,cancelled_at,services(name),areas(name)")
       .eq("customer_id", authData.user.id).order("created_at", { ascending: false }).limit(100);
     if (error) {
       console.error("Request list failed", { code: error.code, message: error.message });
@@ -33,7 +33,7 @@ Deno.serve(async (request: Request) => {
       area_id: row.area_id, area: row.areas?.name ?? "", task_title: row.task_title,
       description: row.description, address_snapshot: row.address_snapshot,
       preferred_window: row.preferred_window, scheduled_at: row.scheduled_at,
-      status: row.status, created_at: row.created_at, cancelled_at: row.cancelled_at,
+      status: row.status, payment_state: row.payment_state ?? "not_required", created_at: row.created_at, cancelled_at: row.cancelled_at,
     }));
     return json({ data: rows });
   }
@@ -110,6 +110,13 @@ Deno.serve(async (request: Request) => {
   if (!result.replay && typeof createdRequestId === "string") {
     const { error: matchingError } = await admin.rpc("match_service_request_to_helpers", { p_request_id: createdRequestId });
     if (matchingError) console.error("Automatic request matching was not started", { requestId: createdRequestId, code: matchingError.code, message: matchingError.message });
+  }
+  if (typeof createdRequestId === "string") {
+    const { data: paymentRow, error: paymentStateError } = await admin.from("service_requests").select("payment_state").eq("id", createdRequestId).maybeSingle();
+    if (!paymentStateError && paymentRow && result.body && typeof result.body === "object" && "data" in result.body) {
+      const responseBody = result.body as { data?: Record<string, unknown> };
+      if (responseBody.data) responseBody.data.payment_state = paymentRow.payment_state;
+    }
   }
   return json(result.body, result.status === 201 ? 201 : 200);
 });

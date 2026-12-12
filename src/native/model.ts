@@ -1,5 +1,6 @@
 export type AppMode = "customer" | "helper";
 export type RequestStatus = "matching" | "assigned" | "on_the_way" | "in_progress" | "awaiting_confirmation" | "completed" | "cancelled";
+export type PaymentState = "not_required" | "unpaid" | "paid" | "waived" | "refund_pending" | "refunded";
 export type TrackingSource = "device" | "simulation";
 
 export interface GeoPoint { latitude: number; longitude: number; accuracy?: number; updatedAt: string; }
@@ -10,7 +11,7 @@ export interface Helper {
 }
 export interface ServiceRequest {
   id: string; serviceId: string; taskTitle: string; description: string; area: string; address: string;
-  preferredWindow: string; scheduledAt?: string; requestedOn: string; status: RequestStatus; helperId: string | null; completionCode: string | null;
+  preferredWindow: string; scheduledAt?: string; requestedOn: string; status: RequestStatus; paymentState?: PaymentState; helperId: string | null; completionCode: string | null;
   customerLocation?: GeoPoint; helperLocation?: GeoPoint; trackingSource?: TrackingSource; locationSharingActive?: boolean; trackingProgress: number;
 }
 export interface Routine { id: string; serviceId: string; title: string; address: string; frequency: string; nextDate: string; scheduledAt?: string; active: boolean; }
