@@ -85,7 +85,7 @@ The operations concept has no staff authentication, private-document access, acc
 - Request creation has a review-before-submit step; appointment dates/times must be in the future.
 - Routine creation/edit uses an actual first-visit date/time; the screen validates the selected time.
 - Helper matching checks approval, photo check, service, area, availability, capacity and the helper's saved working-day/time window.
-- Helper location is request-scoped, foreground-only, can be stopped, and is not described as live after the app restarts.
+- Helper location is request-scoped, foreground-only, can be started on an assigned/travelling/working job, and can be stopped. The watcher now covers assigned jobs too; permission loss or watcher failure clears the live flag while retaining the last position.
 - Notifications differ by role; the customer feed shows requests/routines, while the helper feed shows only matching offers and that helper's own active jobs.
 - Permanent unread dots were removed because the preview does not yet persist a read/unread state.
 - Profile settings return to the originating profile; notification detail returns to Notifications.
@@ -130,3 +130,8 @@ Production authentication, backend APIs, cross-device sync, secure KYC upload/re
 ## 6. Honest completion status
 
 Current status: **feature-rich frontend preview with automated domain/build checks; visual/runtime sign-off still open.** A passing TypeScript check or bundle export does not prove the app is perfect or production-ready. Physical-device testing is the next validation step only after the remaining source-level and screen-inventory gate has been closed.
+
+
+## Dependency and configuration note
+
+The direct React Native and TypeScript versions reported as mismatched by Expo SDK 58 have been pinned to the SDK-compatible versions. The system date/time picker does not require calendar access; the unnecessary calendar permission config was removed. CI still reports three moderate npm advisories during install; these need a separate dependency-level review before production, without blindly running `npm audit fix --force`.
