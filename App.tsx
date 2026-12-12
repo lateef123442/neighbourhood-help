@@ -357,7 +357,8 @@ function NativeApp() {
       }
       const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const point: GeoPoint = { latitude: position.coords.latitude, longitude: position.coords.longitude, accuracy: position.coords.accuracy ?? undefined, updatedAt: new Date().toISOString() };
-      patchRequest(request.id, { helperLocation: point, trackingSource: "device" });
+      patchRequest(request.id, { helperLocation: point, trackingSource: "device", locationSharingActive: true });
+      setTrackingRequestId(request.id);
       setTrackingEnabled(true);
       Alert.alert("Location shared", "Your current location is visible in the customer's request screen on this device.");
     } catch {
@@ -366,24 +367,51 @@ function NativeApp() {
   };
 
   useEffect(() => {
-    if (!trackingEnabled || state.mode !== "helper" || view !== "request-detail" || !selectedRequest || !["on_the_way", "in_progress"].includes(selectedRequest.status)) return;
+    if (!trackingEnabled || state.mode !== "helper" || view !== "request-detail"
+      || !selectedRequest || trackingRequestId !== selectedRequest.id
+      || !["on_the_way", "in_progress"].includes(selectedRequest.status)) return;
+
     let subscription: Location.LocationSubscription | null = null;
     let cancelled = false;
     (async () => {
-      const permission = await Location.getForegroundPermissionsAsync();
-      if (permission.status !== "granted" || cancelled) return;
       try {
-        subscription = await Location.watchPositionAsync(
+        const permission = await Location.getForegroundPermissionsAsync();
+        if (permission.status !== "granted" || cancelled) return;
+        const nextSubscription = await Location.watchPositionAsync(
           { accuracy: Location.Accuracy.Balanced, timeInterval: 8000, distanceInterval: 15 },
-          (position) => patchRequest(selectedRequest.id, {
-            helperLocation: { latitude: position.coords.latitude, longitude: position.coords.longitude, accuracy: position.coords.accuracy ?? undefined, updatedAt: new Date().toISOString() },
-            trackingSource: "device"
-          })
+          (position) => {
+            if (cancelled) return;
+            patchRequest(selectedRequest.id, {
+              helperLocation: { latitude: position.coords.latitude, longitude: position.coords.longitude, accuracy: position.coords.accuracy ?? undefined, updatedAt: new Date().toISOString() },
+              trackingSource: "device", locationSharingActive: true,
+            });
+          }
         );
-      } catch { /* One-time sharing remains available when continuous updates cannot start. */ }
+        if (cancelled) nextSubscription.remove();
+        else subscription = nextSubscription;
+      } catch {
+        if (!cancelled) Alert.alert("Live updates unavailable", "Your last shared position is saved, but continuous foreground updates could not start.");
+      }
     })();
     return () => { cancelled = true; subscription?.remove(); };
-  }, [trackingEnabled, state.mode, view, selectedRequestId, selectedRequest?.status]);
+  }, [trackingEnabled, trackingRequestId, state.mode, view, selectedRequestId, selectedRequest?.status]);
+
+  useEffect(() => {
+    if (trackingEnabled && (state.mode !== "helper" || view !== "request-detail"
+      || !selectedRequest || trackingRequestId !== selectedRequest.id
+      || !["assigned", "on_the_way", "in_progress"].includes(selectedRequest.status))) {
+      setTrackingEnabled(false);
+      setTrackingRequestId(null);
+      if (selectedRequest?.locationSharingActive) patchRequest(selectedRequest.id, { locationSharingActive: false });
+    }
+  }, [trackingEnabled, trackingRequestId, state.mode, view, selectedRequestId, selectedRequest?.status]);
+
+  const stopLocationSharing = (request: ServiceRequest) => {
+    setTrackingEnabled(false);
+    setTrackingRequestId(null);
+    patchRequest(request.id, { locationSharingActive: false });
+    Alert.alert("Location sharing stopped", "Your live location is no longer being shared. The last position remains visible as a previous update.");
+  };
 
   const moveDemoRoute = (request: ServiceRequest) => {
     const destination = request.customerLocation ?? { latitude: 6.5244, longitude: 3.3792, updatedAt: new Date().toISOString() };
@@ -404,6 +432,7 @@ function NativeApp() {
     setState((previous) => ({ ...previous, mode }));
     setView("home");
     setTrackingEnabled(false);
+    setTrackingRequestId(null);
   };
 
   const customerHome = () => {
@@ -414,14 +443,14 @@ function NativeApp() {
           <View style={{ flex: 1 }}>
             <Text style={styles.eyebrow}>NEIGHBOURHOOD HELP</Text>
             <Text style={styles.homeTitle}>Good morning, {state.customerName.split(" ")[0]}</Text>
-            <Pressable style={styles.locationLine} onPress={() => setView("addresses")}>
+            <Pressable style={styles.locationLine} onPress={() => { setReturnTab("home"); setView("addresses"); }}>
               <Ionicons name="location-outline" size={15} color={C.primary} />
               <Text style={styles.locationText}>{state.area}, Lagos</Text>
               <Ionicons name="chevron-down" size={14} color={C.secondary} />
             </Pressable>
           </View>
           <View style={styles.homeActions}>
-            <IconButton icon="notifications-outline" badge onPress={() => setView("notifications")} />
+            <IconButton icon="notifications-outline" badge onPress={() => { setReturnTab("home"); setView("notifications"); }} />
             <Avatar initials={state.customerName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} />
           </View>
         </View>
@@ -536,15 +565,15 @@ function NativeApp() {
       <View style={styles.profileCard}>
         <Avatar initials={state.customerName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} />
         <View style={{ flex: 1 }}><Text style={styles.profileName}>{state.customerName}</Text><Text style={styles.rowSub}>{state.email}</Text><Text style={styles.memberLabel}>CUSTOMER ACCOUNT</Text></View>
-        <IconButton icon="create-outline" onPress={() => setView("profile-edit")} />
+        <IconButton icon="create-outline" onPress={() => { setReturnTab("you"); setView("profile-edit"); }} />
       </View>
-      <MenuRow icon="location-outline" title="Saved addresses" detail={state.savedAddresses.length + " saved locations"} onPress={() => setView("addresses")} />
+      <MenuRow icon="location-outline" title="Saved addresses" detail={state.savedAddresses.length + " saved locations"} onPress={() => { setReturnTab("you"); setView("addresses"); }} />
       {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Helper application" detail="Application under review" onPress={openApplicationStatus} /> : null}
-      <MenuRow icon="notifications-outline" title="Notifications" detail="Request updates and reminders" onPress={() => setView("notifications")} />
-      <MenuRow icon="options-outline" title="Notification preferences" detail="Choose which alerts you want" onPress={() => setView("notification-settings")} />
+      <MenuRow icon="notifications-outline" title="Notifications" detail="Request updates and reminders" onPress={() => { setReturnTab("you"); setView("notifications"); }} />
+      <MenuRow icon="options-outline" title="Notification preferences" detail="Choose which alerts you want" onPress={() => { setReturnTab("you"); setView("notification-settings"); }} />
       <MenuRow icon="help-circle-outline" title="Help and support" detail="Talk to our support team" onPress={() => setView("inbox")} />
-      <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Safety guidance, location and completion codes" onPress={() => setView("trust-safety")} />
-      <MenuRow icon="lock-closed-outline" title="Data & privacy" detail="What stays on this device and how to clear it" onPress={() => setView("privacy-data")} />
+      <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Safety guidance, location and completion codes" onPress={() => { setReturnTab("you"); setView("trust-safety"); }} />
+      <MenuRow icon="lock-closed-outline" title="Data & privacy" detail="What stays on this device and how to clear it" onPress={() => { setReturnTab("you"); setView("privacy-data"); }} />
       <View style={styles.modeCard}>
         <View style={styles.modeIcon}><Ionicons name="briefcase-outline" size={21} color={C.primary} /></View>
         <View style={{ flex: 1 }}><Text style={styles.cardTitle}>Helper workspace</Text><Text style={styles.rowSub}>Switch to the helper side of the app.</Text></View>
@@ -602,13 +631,13 @@ function NativeApp() {
       <ScreenHeading title="Helper profile" subtitle="Your work profile and availability." />
       <View style={styles.profileCard}><Avatar initials={currentHelper.initials} /><View style={{ flex: 1 }}><Text style={styles.profileName}>{currentHelper.name}</Text><Text style={styles.rowSub}>{currentHelper.specialty}</Text><Text style={styles.memberLabel}>VERIFIED HELPER · {currentHelper.rating.toFixed(1)} ★</Text></View></View>
       <View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Your demo profile is approved and photo-checked.</Text></View>
-      <MenuRow icon="create-outline" title="Edit work profile" detail="Update your name, skills and service areas" onPress={() => setView("helper-profile-edit")} />
-      <MenuRow icon="briefcase-outline" title="Services" detail={currentHelper.services.map((id) => serviceFor(id).shortName).join(", ")} onPress={() => setView("helper-profile-edit")} />
-      <MenuRow icon="location-outline" title="Service areas" detail={currentHelper.areas.join(", ")} onPress={() => setView("helper-profile-edit")} />
+      <MenuRow icon="create-outline" title="Edit work profile" detail="Update your name, skills and service areas" onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
+      <MenuRow icon="briefcase-outline" title="Services" detail={currentHelper.services.map((id) => serviceFor(id).shortName).join(", ")} onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
+      <MenuRow icon="location-outline" title="Service areas" detail={currentHelper.areas.join(", ")} onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
       {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Application status" detail="Your application is awaiting review" onPress={openApplicationStatus} /> : null}
       <MenuRow icon="settings-outline" title="Availability" detail={state.helperOnline ? "Online and receiving requests" : "Offline"} onPress={() => setState((previous) => ({ ...previous, helperOnline: !previous.helperOnline }))} />
-      <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Location, customer privacy and job completion" onPress={() => setView("trust-safety")} />
-      <MenuRow icon="lock-closed-outline" title="Data & privacy" detail="What stays on this device and how to clear it" onPress={() => setView("privacy-data")} />
+      <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Location, customer privacy and job completion" onPress={() => { setReturnTab("you"); setView("trust-safety"); }} />
+      <MenuRow icon="lock-closed-outline" title="Data & privacy" detail="What stays on this device and how to clear it" onPress={() => { setReturnTab("you"); setView("privacy-data"); }} />
       <View style={styles.modeCard}><View style={styles.modeIcon}><Ionicons name="person-outline" size={21} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.cardTitle}>Customer view</Text><Text style={styles.rowSub}>Return to the customer app.</Text></View><AppButton label="Switch" onPress={() => switchMode("customer")} compact variant="secondary" /></View>
       <MenuRow icon="log-out-outline" title="Sign out" detail="Return to the welcome screen" onPress={signOut} />
       <Text style={styles.versionText}>Neighbourhood Help · Mobile preview 1.0</Text>
@@ -630,8 +659,8 @@ function NativeApp() {
   else if (view === "privacy-data") body = <PrivacyDataScreen onBack={goBack} onClear={() => Alert.alert("Clear local preview data?", "This removes the saved profile, requests, routines, reviews, support reports and helper application from this device. It does not delete a real online account because this preview has no backend account.", [{ text: "Keep data", style: "cancel" }, { text: "Clear data", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setSelectedRequestId(null); } }])} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
     ? <CustomerRequestDetail request={selectedRequest} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />
-    : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} />;
-  else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onPreferences={() => setView("notification-settings")} onOpenRequest={(request) => openDetail(request, returnTab)} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} />;
+    : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onStopLocation={() => stopLocationSharing(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} />;
+  else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onPreferences={() => { setReturnTab("notifications"); setView("notification-settings"); }} onOpenRequest={(request) => openDetail(request, "notifications")} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} />;
   else if (view === "addresses") body = <AddressesScreen addresses={state.savedAddresses} onBack={goBack} onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))} onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))} />;
   else if (view === "profile-edit") body = <ProfileEditScreen name={state.customerName} email={state.email} phone={state.phone} onBack={goBack} onSave={(name, email, phone) => { setState((previous) => ({ ...previous, customerName: name, email, phone })); setView("you"); }} />;
   else if (view === "helper-profile-edit") body = <HelperProfileEditScreen helper={currentHelper} onBack={goBack} onSave={(profile) => { setState((previous) => ({ ...previous, helperProfile: { ...currentHelper, ...profile } })); setView("you"); Alert.alert("Work profile updated", "Your local helper preview profile has been saved."); }} />;
@@ -671,12 +700,12 @@ function NativeApp() {
   }
 
   if (!isTabView) {
-    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content"  />{body}</View>;
+    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" /><Animated.View style={[styles.screenTransition, { opacity: screenOpacity, transform: [{ translateY: screenTranslate }] }]}>{body}</Animated.View></View>;
   }
   return (
     <View style={[styles.app, { paddingTop: insets.top }]}>
-      <StatusBar barStyle="dark-content"  />
-      {body}
+      <StatusBar barStyle="dark-content" />
+      <Animated.View style={[styles.screenTransition, { opacity: screenOpacity, transform: [{ translateY: screenTranslate }] }]}>{body}</Animated.View>
       <View style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
         {tabs.map((tab) => {
           const active = view === tab.id;
@@ -1046,8 +1075,8 @@ function RoutineComposeScreen(props: {
 }
 
 function ProgressSteps({ status }: { status: RequestStatus }) {
-  const steps = ["Received", "Helper assigned", "On the way", "In progress", "Completed"];
-  const current = status === "matching" ? 0 : status === "assigned" ? 1 : status === "on_the_way" ? 2 : status === "in_progress" ? 3 : status === "awaiting_confirmation" || status === "completed" ? 4 : -1;
+  const steps = ["Received", "Helper assigned", "On the way", "In progress", "Ready to confirm", "Completed"];
+  const current = status === "matching" ? 0 : status === "assigned" ? 1 : status === "on_the_way" ? 2 : status === "in_progress" ? 3 : status === "awaiting_confirmation" ? 4 : status === "completed" ? 5 : -1;
   return <View style={styles.progressSteps}>{steps.map((step, index) => <View key={step} style={styles.progressStep}><View style={[styles.progressStepDot, index <= current && styles.progressStepDone]}>{index < current ? <Ionicons name="checkmark" size={11} color="#FFFFFF" /> : null}</View>{index < steps.length - 1 ? <View style={[styles.progressStepLine, index < current && styles.progressStepLineDone]} /> : null}<Text style={[styles.progressStepText, index <= current && styles.progressStepTextDone]}>{step}</Text></View>)}</View>;
 }
 function DetailRow({ label, value }: { label: string; value: string }) {
@@ -1085,9 +1114,9 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
         {request.status === "awaiting_confirmation" ? (
           <View style={styles.codeCard}>
             <Text style={styles.codeEyebrow}>YOUR PRIVATE COMPLETION CODE</Text>
-            <Text style={styles.codeValue}>{request.completionCode ? request.completionCode.slice(0, 3) + " " + request.completionCode.slice(3) : "••• •••"}</Text>
-            <Text style={styles.codeHelp}>Share this only after the work is finished and you're happy with it. This code is never shown in the helper workspace.</Text>
-            <AppButton label="Confirm completion" icon="checkmark-circle-outline" onPress={props.onConfirm} />
+            <Text style={styles.codeValue}>{request.completionCode ? request.completionCode.slice(0, 3) + " " + request.completionCode.slice(3) : "Unavailable"}</Text>
+            <Text style={styles.codeHelp}>Keep this code in your customer app. The helper workspace cannot view it. Confirm only after you have checked that the work is finished.</Text>
+            <AppButton label="Confirm completion" icon="checkmark-circle-outline" disabled={!customerCanConfirmCompletion(request)} onPress={props.onConfirm} />
           </View>
         ) : null}
         {request.status === "completed" && request.helperId ? <View style={styles.detailCard}>
@@ -1106,7 +1135,7 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
   );
 }
 
-function HelperJobDetail(props: { request: ServiceRequest; helper: typeof HELPERS[number]; onBack: () => void; onAccept: () => void; onDecline: () => void; onAdvance: () => void; onShareLocation: () => void; onMoveDemo: () => void; onDirections: () => void }) {
+function HelperJobDetail(props: { request: ServiceRequest; helper: typeof HELPERS[number]; onBack: () => void; onAccept: () => void; onDecline: () => void; onAdvance: () => void; onShareLocation: () => void; onStopLocation: () => void; onMoveDemo: () => void; onDirections: () => void }) {
   const request = props.request;
   const offered = request.status === "matching";
   const assignedToMe = request.helperId === props.helper.id;
@@ -1124,7 +1153,7 @@ function HelperJobDetail(props: { request: ServiceRequest; helper: typeof HELPER
           <>
             <View style={styles.detailCard}><Text style={styles.sectionTitle}>Job progress</Text><ProgressSteps status={request.status} /></View>
             <View style={styles.detailCard}>
-              <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Your location</Text><View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveBadgeText}>{request.trackingSource === "device" ? "GPS" : request.trackingSource === "simulation" ? "Demo" : "Not shared"}</Text></View></View>
+              <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Your location</Text><View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveBadgeText}>{request.trackingSource === "device" ? (request.locationSharingActive ? "GPS live" : "Last shared") : request.trackingSource === "simulation" ? "Demo" : "Not shared"}</Text></View></View>
               {(request.customerLocation || request.helperLocation) ? (
                 <View style={styles.nativeMapWrap}>
                   <MapView style={styles.nativeMap} region={trackingRegion(request.customerLocation, request.helperLocation)}>
@@ -1135,7 +1164,7 @@ function HelperJobDetail(props: { request: ServiceRequest; helper: typeof HELPER
               ) : null}
               {request.helperLocation ? <Text style={styles.rowSub}>Last position: {request.helperLocation.latitude.toFixed(5)}, {request.helperLocation.longitude.toFixed(5)}</Text> : <Text style={styles.cardSub}>Share your position so the customer can follow your progress.</Text>}
               <Text style={styles.smallMuted}>Updated {formatTime(request.helperLocation?.updatedAt)}</Text>
-              <AppButton label="Share my current GPS" icon="navigate-outline" variant="secondary" onPress={props.onShareLocation} />
+              <AppButton label={request.locationSharingActive ? "Stop sharing location" : "Share my current GPS"} icon={request.locationSharingActive ? "location-outline" : "navigate-outline"} variant={request.locationSharingActive ? "danger" : "secondary"} onPress={request.locationSharingActive ? props.onStopLocation : props.onShareLocation} />
               <AppButton label="Move along demo route" icon="trail-sign-outline" variant="quiet" onPress={props.onMoveDemo} />
               <AppButton label="Open customer address" icon="map-outline" variant="quiet" onPress={props.onDirections} />
             </View>
@@ -1284,6 +1313,7 @@ function ProfileEditScreen(props: { name: string; email: string; phone: string; 
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  screenTransition: { flex: 1 },
   app: { flex: 1, backgroundColor: C.background },
   loadingStage: { flex: 1, alignItems: "center", justifyContent: "center", gap: 9 },
   loadingMark: { width: 54, height: 54, borderRadius: 19, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" },

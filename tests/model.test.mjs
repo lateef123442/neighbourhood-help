@@ -5,6 +5,8 @@ import {
   INITIAL_STATE,
   SERVICES,
   helperCanReceiveRequest,
+  customerCanCancelRequest,
+  customerCanConfirmCompletion,
   serviceFor,
   statusLabel,
 } from "../src/native/model.ts";
@@ -62,4 +64,20 @@ test("all request states have a non-empty customer-facing label", () => {
 test("the local preview starts with empty reviews and issue reports", () => {
   assert.deepEqual(INITIAL_STATE.reviews, []);
   assert.deepEqual(INITIAL_STATE.supportCases, []);
+});
+
+
+test("customers can cancel only matching or newly assigned requests", () => {
+  assert.equal(customerCanCancelRequest({ status: "matching" }), true);
+  assert.equal(customerCanCancelRequest({ status: "assigned" }), true);
+  assert.equal(customerCanCancelRequest({ status: "on_the_way" }), false);
+  assert.equal(customerCanCancelRequest({ status: "in_progress" }), false);
+  assert.equal(customerCanCancelRequest({ status: "completed" }), false);
+});
+
+test("completion requires awaiting confirmation and a six-digit code", () => {
+  assert.equal(customerCanConfirmCompletion({ status: "awaiting_confirmation", completionCode: "482916" }), true);
+  assert.equal(customerCanConfirmCompletion({ status: "awaiting_confirmation", completionCode: null }), false);
+  assert.equal(customerCanConfirmCompletion({ status: "in_progress", completionCode: "482916" }), false);
+  assert.equal(customerCanConfirmCompletion({ status: "awaiting_confirmation", completionCode: "123" }), false);
 });
