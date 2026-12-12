@@ -72,7 +72,7 @@ The repository currently contains an Expo React Native phone-first preview:
 
 ### Stage A — native frontend foundation
 
-Status: implemented as a local preview, including request cancellation/history, routine create/edit/pause/resume/delete, local five-star service reviews, helper work-profile editing, local notification preference controls, and a Trust and Safety screen. Continue refining accessibility, empty/error/loading states, small-screen behavior, input validation, navigation recovery and real-device testing.
+Status: implemented as a local preview, including request cancellation/history, routine create/edit/pause/resume/delete, local five-star service reviews, helper work-profile editing, local notification preference controls, a Trust and Safety screen, and a Data & Privacy screen with an explicit local preview reset. A dependency-free Node test suite now covers core helper eligibility and request-label rules in CI. Continue refining accessibility, empty/error/loading states, small-screen behavior, input validation, navigation recovery and real-device testing.
 
 ### Stage B — helper application and trust UI
 
