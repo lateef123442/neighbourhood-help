@@ -302,14 +302,20 @@ function NativeApp() {
   };
   const saveIssueReport = (category: string, description: string) => {
     if (!reportingRequest) return;
-    const supportCase: SupportCase = {
-      id: "CASE-" + String(Date.now()).slice(-7), requestId: reportingRequest.id,
-      category, description: description.trim(), status: "open", createdAt: new Date().toISOString(),
-    };
-    setState((previous) => ({ ...previous, supportCases: [supportCase, ...previous.supportCases] }));
+    const existingCase = state.supportCases.find((item) => item.requestId === reportingRequest.id);
+    if (existingCase) {
+      setState((previous) => ({ ...previous, supportCases: previous.supportCases.map((item) => item.id === existingCase.id ? { ...item, category, description: description.trim() } : item) }));
+      Alert.alert("Report updated", "Your report has been updated on this device. It has not been sent to a live support team.");
+    } else {
+      const supportCase: SupportCase = {
+        id: "CASE-" + String(Date.now()).slice(-7), requestId: reportingRequest.id,
+        category, description: description.trim(), status: "open", createdAt: new Date().toISOString(),
+      };
+      setState((previous) => ({ ...previous, supportCases: [supportCase, ...previous.supportCases] }));
+      Alert.alert("Report saved", "Your report is recorded on this device. It has not been sent to a live support team.");
+    }
     setReportingRequest(null);
     setView("request-detail");
-    Alert.alert("Report saved", "Your report is recorded on this device. It has not been sent to a live support team.");
   };
   const locateAndShare = async (request: ServiceRequest) => {
     try {
@@ -584,7 +590,7 @@ function NativeApp() {
   else if (view === "application-status" && state.helperApplication) body = <HelperApplicationStatusScreen application={state.helperApplication} onBack={goBack} onEdit={() => setView("helper-application-edit")} onPreviewHelper={previewApprovedHelperDemo} />;
   else if (view === "helper-application-edit" && state.helperApplication) body = <HelperApplicationEditScreen application={state.helperApplication} onBack={() => setView("application-status")} onSave={(application) => { setState((previous) => ({ ...previous, helperApplication: application })); setView("application-status"); Alert.alert("Application updated", "Your changes are saved in this device preview. No reviewer has received them."); }} />;
   else if (view === "review-compose" && reviewingRequest) body = <CustomerReviewScreen request={reviewingRequest} helper={HELPERS.find((item) => item.id === reviewingRequest.helperId)} existingReview={state.reviews.find((item) => item.requestId === reviewingRequest.id)} onBack={() => setView("request-detail")} onSave={saveReview} />;
-  else if (view === "issue-report" && reportingRequest) body = <IssueReportScreen request={reportingRequest} onBack={() => setView("request-detail")} onSave={saveIssueReport} />;
+  else if (view === "issue-report" && reportingRequest) body = <IssueReportScreen request={reportingRequest} existingCase={state.supportCases.find((item) => item.requestId === reportingRequest.id)} onBack={() => setView("request-detail")} onSave={saveIssueReport} />;
 
   const isTabView = ["home", "requests", "routines", "inbox", "jobs", "you"].includes(view);
   const tabs: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap; activeIcon: keyof typeof Ionicons.glyphMap }[] = state.mode === "customer"
@@ -1037,19 +1043,20 @@ function HelperJobDetail(props: { request: ServiceRequest; helper: typeof HELPER
 
 
 
-function IssueReportScreen({ request, onBack, onSave }: {
+function IssueReportScreen({ request, existingCase, onBack, onSave }: {
   request: ServiceRequest;
+  existingCase?: SupportCase;
   onBack: () => void;
   onSave: (category: string, description: string) => void;
 }) {
-  const [category, setCategory] = useState("Service quality");
-  const [description, setDescription] = useState("");
+  const [category, setCategory] = useState(existingCase?.category ?? "Service quality");
+  const [description, setDescription] = useState(existingCase?.description ?? "");
   const categories = ["Service quality", "Helper conduct", "Safety concern", "Missing item", "Schedule problem", "Other"];
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
     <BackHeader title="Report an issue" onBack={onBack} />
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.subPageContent}>
       <View style={styles.issueRequestSummary}><Text style={styles.smallMuted}>ABOUT REQUEST</Text><Text style={styles.rowTitle}>{request.taskTitle}</Text><Text style={styles.rowSub}>{request.id} · {request.address}</Text></View>
-      <Text style={styles.formTitle}>What happened?</Text>
+      <Text style={styles.formTitle}>{existingCase ? "Update your report." : "What happened?"}</Text>
       <Text style={styles.formSubtitle}>Choose the closest category, then explain the issue. Do not include passwords or private payment details.</Text>
       <Text style={styles.inputLabel}>Issue type</Text>
       <View style={styles.issueCategoryList}>{categories.map((item) => {
@@ -1064,7 +1071,7 @@ function IssueReportScreen({ request, onBack, onSave }: {
       <Text style={styles.reviewCounter}>{description.length}/1000</Text>
       {category === "Safety concern" ? <View style={styles.safetyWarning}><Ionicons name="alert-circle-outline" size={19} color={C.amber} /><Text style={styles.safetyWarningText}>For immediate danger, contact local emergency services first. This preview does not provide live emergency dispatch or urgent response.</Text></View> : null}
       <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>This report is saved to this device only. It is not sent to customer support in this preview.</Text></View>
-      <AppButton label="Save issue report" icon="flag-outline" onPress={() => {
+      <AppButton label={existingCase ? "Save report changes" : "Save issue report"} icon="flag-outline" onPress={() => {
         if (description.trim().length < 10) { Alert.alert("Add a little more detail", "Please describe the issue in at least 10 characters."); return; }
         onSave(category, description);
       }} />
