@@ -542,7 +542,7 @@ function NativeApp() {
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
     ? <CustomerRequestDetail request={selectedRequest} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} />;
-  else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onOpenRequest={(request) => openDetail(request, returnTab)} requests={state.requests} />;
+  else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onPreferences={() => setView("notification-settings")} onOpenRequest={(request) => openDetail(request, returnTab)} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} />;
   else if (view === "addresses") body = <AddressesScreen addresses={state.savedAddresses} onBack={goBack} onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))} onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))} />;
   else if (view === "profile-edit") body = <ProfileEditScreen name={state.customerName} email={state.email} phone={state.phone} onBack={goBack} onSave={(name, email, phone) => { setState((previous) => ({ ...previous, customerName: name, email, phone })); setView("you"); }} />;
   else if (view === "helper-profile-edit") body = <HelperProfileEditScreen helper={currentHelper} onBack={goBack} onSave={(profile) => { setState((previous) => ({ ...previous, helperProfile: { ...currentHelper, ...profile } })); setView("you"); Alert.alert("Work profile updated", "Your local helper preview profile has been saved."); }} />;
@@ -931,12 +931,49 @@ function HelperJobDetail(props: { request: ServiceRequest; helper: typeof HELPER
   );
 }
 
-function NotificationsScreen(props: { onBack: () => void; onOpenRequest: (request: ServiceRequest) => void; requests: ServiceRequest[] }) {
-  return <View style={styles.flex}><BackHeader title="Notifications" onBack={props.onBack} /><ScrollView contentContainerStyle={styles.subPageContent}>
-    <View style={styles.notificationRow}><View style={styles.notificationIcon}><Ionicons name="checkmark-circle-outline" size={21} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.rowTitle}>Your helper is working</Text><Text style={styles.rowSub}>Kemi is currently handling your waste pickup request.</Text><Text style={styles.smallMuted}>19 min ago</Text></View></View>
-    <View style={styles.notificationRow}><View style={styles.notificationIcon}><Ionicons name="repeat-outline" size={21} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.rowTitle}>Water refill coming up</Text><Text style={styles.rowSub}>Your next water routine is scheduled soon.</Text><Text style={styles.smallMuted}>Yesterday</Text></View></View>
-    {props.requests.slice(0, 1).map((request) => <Pressable key={request.id} onPress={() => props.onOpenRequest(request)} style={styles.notificationAction}><Text style={styles.linkText}>Open latest request <Ionicons name="arrow-forward" size={12} /></Text></Pressable>)}
-  </ScrollView></View>;
+function NotificationsScreen(props: {
+  onBack: () => void;
+  onPreferences: () => void;
+  onOpenRequest: (request: ServiceRequest) => void;
+  requests: ServiceRequest[];
+  routines: Routine[];
+  preferences: NotificationPreferences;
+}) {
+  const requestItems = props.preferences.requestUpdates
+    ? props.requests.filter((request) => !["completed", "cancelled"].includes(request.status)).slice(0, 5)
+    : [];
+  const routineItems = props.preferences.routineReminders
+    ? props.routines.filter((routine) => routine.active).slice(0, 4)
+    : [];
+  const requestTitle = (status: RequestStatus) => {
+    if (status === "matching") return "Looking for a helper";
+    if (status === "assigned") return "A helper has been assigned";
+    if (status === "on_the_way") return "Your helper is on the way";
+    if (status === "in_progress") return "Your service is in progress";
+    return "Your service is ready to confirm";
+  };
+  return <View style={styles.flex}>
+    <BackHeader title="Notifications" onBack={props.onBack} />
+    <ScrollView contentContainerStyle={styles.subPageContent}>
+      <Text style={styles.formSubtitle}>Recent activity from your requests and recurring schedules on this device.</Text>
+      {requestItems.map((request) => (
+        <Pressable key={request.id} onPress={() => props.onOpenRequest(request)} style={({ pressed }) => [styles.notificationRow, pressed && styles.pressed]}>
+          <View style={styles.notificationIcon}><Ionicons name={request.status === "matching" ? "search-outline" : request.status === "assigned" ? "person-add-outline" : request.status === "on_the_way" ? "bicycle-outline" : request.status === "in_progress" ? "construct-outline" : "checkmark-circle-outline"} size={21} color={C.primary} /></View>
+          <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{requestTitle(request.status)}</Text><Text style={styles.rowSub}>{request.taskTitle} · {request.address}</Text><Text style={styles.smallMuted}>{request.requestedOn}</Text></View>
+          <Ionicons name="chevron-forward" size={16} color={C.subtle} />
+        </Pressable>
+      ))}
+      {routineItems.map((routine) => (
+        <View key={routine.id} style={styles.notificationRow}>
+          <View style={styles.notificationIcon}><Ionicons name="repeat-outline" size={21} color={C.primary} /></View>
+          <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{routine.title}</Text><Text style={styles.rowSub}>{routine.frequency} · Next: {routine.nextDate}</Text><Text style={styles.smallMuted}>Routine reminder preview</Text></View>
+        </View>
+      ))}
+      {!requestItems.length && !routineItems.length ? <EmptyState icon="notifications-off-outline" title="You're all caught up" detail="There are no in-app updates to show with your current notification preferences." /> : null}
+      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>These are local activity previews, not delivered push notifications. Remote push, SMS and email alerts will be added with the notification service.</Text></View>
+      <AppButton label="Manage preferences" icon="options-outline" variant="secondary" onPress={props.onPreferences} />
+    </ScrollView>
+  </View>;
 }
 function AddressesScreen(props: { addresses: string[]; onBack: () => void; onAdd: (address: string) => void; onRemove: (address: string) => void }) {
   const [address, setAddress] = useState("");
