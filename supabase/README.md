@@ -4,40 +4,49 @@ Project: `neighbourhood-help-backend` (London, `eu-west-2`, ref `czfkfufhpigdxga
 
 ## Active Edge Functions
 
-- `neighbourhood-help-api` — public GET-only health, service catalogue and neighbourhood-area reads.
-- `neighbourhood-help-requests` (v4) — authenticated customer request creation, listing, cancellation and completion-code issuance. New requests are validated and created atomically/idempotently, then matching is attempted once. Customers can cancel while matching or assigned, before helper travel; active assignments/offers are closed transactionally. Only the customer can issue a six-digit completion code when a job is awaiting confirmation; the raw code is returned once to that customer and only its SHA-256 hash is stored.
-- `neighbourhood-help-helper-applications` — authenticated GET/POST for the signed-in applicant. Requires an active, email-verified customer account and records service/area choices with audit/outbox events.
-- `neighbourhood-help-helper-evidence` — authenticated prepare/finalize flow for private evidence. Creates a short-lived signed upload token, scopes the object key to the applicant/application/document kind, enforces MIME/size limits, verifies file signatures, calculates SHA-256 and records the upload as `quarantined`/`pending`. It never returns public file URLs or object keys to the applicant.
-- `neighbourhood-help-verification-review` (v2) — reviewer-only queue, short-lived (120-second) private viewing links for scan-clean pending evidence, per-file accept/reject decisions and application decisions. The database checks reviewer/admin role at every privileged step.
-- `neighbourhood-help-helper-jobs` (v2) — authenticated helper work/offer listing, accept/decline, availability, job-stage transitions and completion-code verification. It refuses live job access until the account is active, email verified, helper approved, identity/photo verified and phone verified.
-- `neighbourhood-help-notifications` — authenticated notification feed, mark-one-read and mark-all-read operations. It returns only notification metadata and safe aggregate references for the signed-in user.
-- `neighbourhood-help-customer-workflows` — authenticated customer workflow feed and actions for post-completion reviews, support case/message creation, recurring routine save/pause/cancel and notification preference updates. All writes are tied to the signed-in, active, email-verified customer and use server-side owner checks/RPCs.
-- `neighbourhood-help-helper-phone-sync` — confirms that Supabase Auth has a non-null `phone_confirmed_at`, then syncs that exact number to the helper database gate after matching it with the submitted application. It cannot mark an unverified phone as verified.
+All functions below are deployed and `ACTIVE`. Gateway JWT verification is disabled only where the handler explicitly validates the Bearer token with Supabase Auth `getUser`; the SMS dispatcher instead requires its independent internal dispatch token. Service-role operations stay inside server-side function secrets.
 
-Every Edge Function sets gateway JWT verification off only because it performs explicit Bearer-token verification via Supabase Auth `getUser`. Service-role operations remain inside Edge Function secrets. The database RPCs are revoked from `PUBLIC`, `anon` and `authenticated` and granted only to `service_role`.
+- `neighbourhood-help-api` (v3) — public GET-only health, service catalogue and neighbourhood-area reads.
+- `neighbourhood-help-requests` (v6) — authenticated customer request creation/listing/cancellation, completion-code issuance and payment-state reads. New requests default to `unpaid`; legacy rows retain `not_required`. Matching is server-gated until a verified payment is captured.
+- `neighbourhood-help-helper-applications` (v2) — authenticated helper application submission and status reads.
+- `neighbourhood-help-helper-evidence` (v4) — private evidence prepare/finalize flow with scoped keys, MIME/size/signature checks, SHA-256 and quarantine. No public file URLs or object keys are returned.
+- `neighbourhood-help-verification-review` (v3) — reviewer-only queue, 120-second private links for scan-clean pending evidence and per-file/application decisions. Approval requires all three required evidence types to be scan-clean and accepted.
+- `neighbourhood-help-helper-jobs` (v3) — authenticated helper work/offer listing, accept/decline, availability, job-stage transitions and completion-code verification. It enforces account, application, photo/identity and verified-phone gates.
+- `neighbourhood-help-notifications` (v2) — authenticated per-user notification feed and mark-read operations.
+- `neighbourhood-help-helper-phone-sync` (v2) — syncs only a phone number confirmed by Supabase Auth and matching the helper application.
+- `neighbourhood-help-customer-workflows` (v3) — authenticated customer reviews, support cases/messages, recurring routines and in-app/SMS notification preferences. SMS flags are explicit user opt-ins and default to `false`.
+- `neighbourhood-help-privacy` (v2) — authenticated privacy request history, one-time account data export and reviewed account-deletion requests. Exports exclude passwords, payment secrets, actual identity images and private object paths. Deletion requests are not immediate hard deletes.
+- `neighbourhood-help-payments` (v2) — authenticated Paystack checkout initialization and transaction verification, plus signed `charge.success` webhook validation. Amount/currency are read from protected server pricing; the phone cannot choose either.
+- `neighbourhood-help-sms-dispatch` (v2) — private batch worker for opted-in transactional SMS. It requires `x-sms-dispatch-token`, rechecks the recipient's active account, current consent and verified phone at send time, and uses generic messages without addresses or request details. It fails closed when Twilio secrets are absent.
 
 ## Applied database migrations
 
-1. `20261212160123` — initial schema
-2. `20261212160132` — seed services and areas
-3. `20261212160509` — enable RLS
-4. `20261212174410` — Supabase Auth identity bridge
-5. `20261212175256` — atomic customer request creation
-6. `20261212182355` — customer request listing and cancellation
-7. `20261212183354` — atomic helper application submission
-8. `20261212184148` — customer cancellation through the assigned-before-travel stage
-9. `20261212184441` — secure helper reviewer queue and application decisions
-10. `20261212190027` — matching, helper job stages, completion-code confirmation and evidence scan/review RPCs
-11. `20261212190151` — 60-second completion-code reissue cooldown
-12. `20261212190447` — hide the customer's exact address until offer acceptance
-13. `20261212190528` — server-controlled helper availability with identity and phone-verification gate
-14. `20261212191438` — enable pg_cron and user-scoped Realtime notifications
-15. `20261212191613` — scheduled matching retry, offer expiry and outbox notification worker
-16. `20261212192500` — sync Supabase Auth-confirmed helper phone into the marketplace gate
-17. `20261212193000` — customer reviews, support cases/messages and recurring routine scheduling
-18. `20261212193500` — support/review notifications and customer notification preference filtering
+The live project currently records 22 applied migrations:
 
-The SQL sources are committed under `supabase/migrations/`; the original Express backend migrations remain under `backend/migrations/`.
+1. `20261212160123` — `0001_initial_schema`
+2. `20261212160132` — `0002_seed_catalogue`
+3. `20261212160509` — `0003_enable_row_level_security`
+4. `20261212174410` — `0004_supabase_auth_identity_bridge`
+5. `20261212175256` — `0005_atomic_customer_request_creation`
+6. `20261212182355` — `0006_customer_request_listing_and_cancellation`
+7. `20261212183354` — `0007_atomic_helper_application_submission`
+8. `20261212184148` — `0008_customer_cancellation_before_helper_travel`
+9. `20261212184441` — `0009_secure_helper_application_review_workflow`
+10. `20261212190027` — `0010_matching_jobs_completion_and_evidence_review`
+11. `20261212190151` — `0011_completion_code_reissue_cooldown`
+12. `20261212190447` — `0012_hide_customer_address_until_assignment`
+13. `20261212190528` — `0013_verified_helper_availability`
+14. `20261212191438` — `0014_enable_scheduler_and_private_notifications`
+15. `20261212191613` — `0015_scheduled_matching_and_notification_dispatch`
+16. `20261212192536` — `0016_verified_helper_phone_sync`
+17. `20261212193332` — `0017_customer_reviews_support_and_routines`
+18. `20261212193532` — `0018_support_review_notifications_and_preferences`
+19. `20261212194713` — `0019_customer_privacy_requests`
+20. `20261212212541` — `0020_paystack_payments_and_matching_gate`
+21. `20261212213154` — `0021_sms_consent_and_delivery_outbox`
+22. `20261212213252` — `0022_claim_sms_delivery_outbox`
+
+The later migration source files are committed in `supabase/migrations/` as `20261212194713_customer_privacy_requests.sql`, `20261212212000_paystack_payments_and_matching_gate.sql`, `20261212213300_sms_consent_and_delivery_outbox.sql` and `20261212213600_claim_sms_delivery_outbox.sql`. The deployed migration-history version remains the authoritative applied version shown above. The original Express backend migrations remain under `backend/migrations/`.
 
 ## Security and current mobile integration
 
@@ -49,23 +58,23 @@ The SQL sources are committed under `supabase/migrations/`; the original Express
 - The helper workspace uses live backend offers and assignments for authenticated users. It can accept/decline offers, toggle availability through a server RPC, progress jobs through allowed stages and submit the customer's completion code. Exact customer street address is not disclosed before offer acceptance.
 - The customer can generate a six-digit completion code only after the helper marks the job `awaiting_confirmation`. The raw code is held only in app memory and returned to the customer once; the database stores only its hash, enforces a 60-second reissue cooldown, expires it after 10 minutes and limits verification attempts.
 - Unauthenticated demo flows remain local-only and are marked as previews; they do not create real customer requests or real helper assignments.
-- `pg_cron` runs `process_neighbourhood_help_operations(100)` every minute. The worker expires overdue offers, retries matching no more than once every five minutes (up to 15 offers per request within the first 24 hours), and turns supported transactional outbox events into per-user in-app notifications. A cron run has been verified successful.
+- `pg_cron` runs `process_neighbourhood_help_operations(100)` every minute. The worker expires overdue offers, retries matching no more than once every five minutes (up to 15 offers per request within the first 24 hours), and turns supported transactional outbox events into per-user in-app notifications. A cron run has been verified successful. A separate SMS outbox is created only after explicit consent and verified-phone checks; the SMS dispatch worker is deployed but deliberately not scheduled until Twilio credentials are valid.
 - Only `public.notifications` is added to the `supabase_realtime` publication. Its SELECT RLS policy filters to `user_id = auth.uid()`. The Expo app fetches its notification history, marks notifications read through the authenticated API and receives new rows over a per-user Realtime subscription.
 
 ## Required before production launch — still not configured
 
 1. **Malware scanning provider:** No antivirus provider is connected. Every uploaded file remains quarantined and cannot be opened by a reviewer until a real scanner calls the server-side scan-result workflow with a verified checksum. Do not mark files clean manually. Connect/approve a scanner provider and configure its authenticated callback before enabling evidence review.
-2. **Phone OTP:** The app now has a phone-change OTP screen and a server sync endpoint. Supabase Auth phone sign-in remains disabled until a Twilio Verify service is configured (`sms_twilio_verify_account_sid`, `sms_twilio_verify_auth_token`, `sms_twilio_verify_message_service_sid`) and `external_phone_enabled` is enabled. Until then no helper can pass `verified_phone`, so matching/acceptance remains blocked.
+2. **Phone OTP and SMS:** Supabase Auth phone sign-in remains disabled until a valid Twilio Verify configuration is installed and `external_phone_enabled` is enabled. The connected Twilio account currently returns authentication error `20003` (invalid username). The SMS preferences, private outbox, claim RPC, and dispatcher are deployed, but `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_MESSAGING_SERVICE_SID` are not configured; no SMS cron is scheduled and no messages have been sent. Install valid credentials through Supabase secrets, test with an approved number, configure Phone OTP, then schedule the dispatcher. Until then helpers cannot pass `verified_phone`.
 3. **Reviewer account:** No user has yet been granted `verification_reviewer` or `operations_admin`; the reviewer dashboard will correctly deny normal customer accounts. Assign the role only to a named, trusted, verified staff account through an audited admin process.
 4. **Email delivery:** Configure custom SMTP and test signup verification, resend and password recovery on a real device/mailbox.
 5. **Matching operations:** The scheduled worker now expires offers every minute and retries eligible requests every five minutes, with an initial 15-offer cap per request. Queue monitoring, a staffed operations runbook and a production incident/dead-letter dashboard are still required. Offers currently expire after 15 minutes.
-6. **Notifications:** Transactional outbox dispatch, in-app notification storage and per-user Realtime delivery are deployed. Push notification provider, SMS and email delivery channels are still not configured.
-7. **Payments:** Payment provider, currency, service prices, marketplace fees, refunds, disputes and helper payouts are not connected or production-tested.
+6. **Notifications:** Transactional outbox dispatch, in-app notification storage and per-user Realtime delivery are deployed. SMS opt-in switches default off and the dispatcher fails closed until Twilio credentials are configured. Push provider and email delivery are not configured.
+7. **Payments:** Paystack checkout, server-side amount/currency validation, webhook HMAC validation, independent transaction verification and the unpaid-request matching gate are deployed. `PAYSTACK_SECRET_KEY` is not configured, the protected `service_pricing` table currently has zero rows, and no currency, service prices, marketplace fees or helper payout terms have been approved. The webhook URL to configure in Paystack is `https://czfkfufhpigdxgaooaua.supabase.co/functions/v1/neighbourhood-help-payments` for `charge.success`. No payment has been charged or end-to-end tested. Refunds are queued for review only; automatic provider refunds/disputes and helper payouts are not production-complete.
 8. **Location and privacy:** Cross-device realtime GPS, location consent, retention and deletion jobs are not production-complete. The currently visible map/location previews must not be represented as live cross-device tracking.
-9. **Operations and support:** Reviewer backend/mobile dashboard, customer support case/message APIs and in-app support notifications are deployed. No support-agent role is provisioned, so live support replies require a trusted support account/console. A proper agent operations console, account export/deletion, incident response and audit review procedures remain to be completed.
+9. **Operations and support:** Reviewer backend/mobile dashboard, customer support case/message APIs and in-app support notifications are deployed. No reviewer or support-agent role is provisioned, so live reviews and support replies require trusted staff accounts and a staff console. Customer privacy export and reviewed deletion-request APIs are deployed. Scanner hosting, a support-agent console, incident response and audit review procedures remain incomplete.
 10. **End-to-end testing:** No verified customer, reviewer or helper account has yet been used for a successful production workflow test. The mobile CI checks run on GitHub, but this is not a substitute for device/network/payment/identity E2E testing.
 11. **Recurring routines:** The per-minute routine generator is deployed. Verify a real schedule after a verified customer account is available. Routines create new matching requests, but do not pre-book or guarantee a helper.
 
 ## Explicit launch gate
 
-Do not advertise the marketplace as live, allow unverified helpers to receive requests, or treat identity images as approved until malware scanning, phone OTP, reviewer account provisioning, email delivery and a controlled end-to-end test are complete. Database rows and Edge Functions are deployed, but the full service is not yet production-ready.
+Do not advertise the marketplace as live, allow unverified helpers to receive requests, or treat identity images as approved until malware scanning, phone OTP, reviewer account provisioning, email delivery and a controlled end-to-end test are complete. Do not enable live checkout until the Paystack secret, webhook, approved service prices and currency are installed and verified. Do not schedule SMS dispatch until valid Twilio credentials are installed and an approved test number succeeds. Database rows and Edge Functions are deployed, but the full service is not yet production-ready.
