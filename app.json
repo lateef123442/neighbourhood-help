@@ -33,6 +33,12 @@
           "photosPermission": "Choose a profile photo and identity-document images for your helper application preview.",
           "cameraPermission": "Take a profile photo and identity-document images for your helper application preview."
         }
+      ],
+      [
+        "@react-native-community/datetimepicker",
+        {
+          "calendarPermission": "Allow access to the date picker to schedule a service visit."
+        }
       ]
     ],
     "newArchEnabled": true

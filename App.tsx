@@ -1004,7 +1004,7 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
   if (reviewing) return <View style={styles.flex}>
     <BackHeader title="Review your request" onBack={() => setReviewing(false)} />
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
-      <View style={styles.requestReviewHero}><View style={styles.reviewAvatar}><Ionicons name="clipboard-check-outline" size={24} color={C.primary} /></View><Text style={styles.reviewHeadline}>Check everything before you send.</Text><Text style={styles.reviewSub}>You can still go back and make changes.</Text></View>
+      <View style={styles.requestReviewHero}><View style={styles.reviewAvatar}><Ionicons name="clipboard-outline" size={24} color={C.primary} /></View><Text style={styles.reviewHeadline}>Check everything before you send.</Text><Text style={styles.reviewSub}>You can still go back and make changes.</Text></View>
       <View style={styles.detailCard}><Text style={styles.sectionTitle}>Service</Text><DetailRow label="Selected service" value={serviceFor(serviceId).name} /><DetailRow label="Instructions" value={description.trim() || serviceFor(serviceId).description} /></View>
       <View style={styles.detailCard}><Text style={styles.sectionTitle}>Location and time</Text><DetailRow label="Service address" value={address} /><DetailRow label="Neighbourhood" value={props.area + ", Lagos"} /><DetailRow label="Preferred time" value={preferredWindow} /></View>
       <View style={styles.noticeBox}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>You are not choosing a provider or bidding on a price. The platform matches this request to an eligible helper.</Text></View>
