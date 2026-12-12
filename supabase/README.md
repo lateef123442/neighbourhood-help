@@ -5,7 +5,7 @@ Project: `neighbourhood-help-backend` (London, `eu-west-2`). The app uses the pr
 ## Deployed functions
 
 - `neighbourhood-help-api`: public, GET-only health, active service catalogue and active neighbourhood area reads.
-- `neighbourhood-help-requests`: POST-only request creation. It validates a Supabase Auth access token with `auth.getUser`, checks the active customer in PostgreSQL, then calls the service-role-only `create_customer_service_request` RPC. The RPC atomically stores the request, initial status event, audit event, outbox event and 24-hour idempotency response.
+- `neighbourhood-help-requests`: authenticated GET request listing and POST request creation/cancellation. It validates a Supabase Auth access token with `auth.getUser`, checks the active customer in PostgreSQL, then calls the service-role-only `create_customer_service_request` RPC. The RPC atomically stores the request, initial status event, audit event, outbox event and 24-hour idempotency response.
 
 Both functions deliberately use `verify_jwt = false` at the Edge Gateway because they perform explicit validation inside the handler. The requests function rejects missing/invalid bearer tokens and never trusts a customer ID from the request body. The catalog function exposes no user data or write operation.
 
@@ -16,6 +16,8 @@ Both functions deliberately use `verify_jwt = false` at the Edge Gateway because
 3. `20261212160509` — enable RLS
 4. `20261212174410` — Supabase Auth identity bridge
 5. `20261212175256` — atomic customer request creation
+
+6. 20261212182355 — customer request cancellation with row locking and audit/outbox records
 
 The corresponding SQL is versioned in `supabase/migrations/` and the original backend migrations remain under `backend/migrations/`.
 
