@@ -45,6 +45,29 @@ Deno.serve(async (request: Request) => {
     input = JSON.parse(raw) as Record<string, unknown>;
   } catch { return json({ error: { code: "INVALID_JSON", message: "The request body must be valid JSON." } }, 400); }
 
+  if (input.action === "issue_completion_code") {
+    const requestId = text(input.requestId, 64);
+    if (!requestId || !/^[0-9a-f-]{36}$/i.test(requestId)) return json({ error: { code: "INVALID_REQUEST_ID", message: "The request ID is invalid." } }, 400);
+    const random = new Uint32Array(1);
+    crypto.getRandomValues(random);
+    const code = String(random[0] % 1000000).padStart(6, "0");
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code));
+    const tokenHash = Array.from(new Uint8Array(digest)).map((value) => value.toString(16).padStart(2, "0")).join("");
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    const { data, error } = await admin.rpc("store_customer_completion_token", {
+      p_customer_id: authData.user.id, p_request_id: requestId, p_token_hash: tokenHash, p_expires_at: expiresAt,
+    });
+    if (error) {
+      const message = error.message ?? "";
+      if (message.includes("REQUEST_NOT_FOUND")) return json({ error: { code: "REQUEST_NOT_FOUND", message: "That request was not found." } }, 404);
+      if (message.includes("REQUEST_NOT_AWAITING_CONFIRMATION")) return json({ error: { code: "REQUEST_NOT_AWAITING_CONFIRMATION", message: "The helper must finish the job before you can generate its completion code." } }, 409);
+      if (message.includes("COMPLETION_CODE_RATE_LIMIT")) return json({ error: { code: "COMPLETION_CODE_RATE_LIMIT", message: "Please wait 60 seconds before generating another code." } }, 429);
+      console.error("Completion code issue failed", { code: error.code, message });
+      return json({ error: { code: "COMPLETION_CODE_ISSUE_FAILED", message: "Could not generate a completion code." } }, 503);
+    }
+    return json({ data: { requestId, code, expiresAt } });
+  }
+
   if (input.action === "cancel") {
     const requestId = text(input.requestId, 64);
     if (!requestId || !/^[0-9a-f-]{36}$/i.test(requestId)) return json({ error: { code: "INVALID_REQUEST_ID", message: "The request ID is invalid." } }, 400);
@@ -82,5 +105,11 @@ Deno.serve(async (request: Request) => {
   }
   if (!data || typeof data !== "object" || !("body" in data)) return json({ error: { code: "INVALID_BACKEND_RESPONSE", message: "The request could not be confirmed." } }, 503);
   const result = data as { body: unknown; status?: number; replay?: boolean };
+  const createdBody = result.body as { data?: { id?: string } };
+  const createdRequestId = createdBody?.data?.id;
+  if (!result.replay && typeof createdRequestId === "string") {
+    const { error: matchingError } = await admin.rpc("match_service_request_to_helpers", { p_request_id: createdRequestId });
+    if (matchingError) console.error("Automatic request matching was not started", { requestId: createdRequestId, code: matchingError.code, message: matchingError.message });
+  }
   return json(result.body, result.status === 201 ? 201 : 200);
 });
