@@ -10,6 +10,7 @@ Project: `neighbourhood-help-backend` (London, `eu-west-2`, ref `czfkfufhpigdxga
 - `neighbourhood-help-helper-evidence` — authenticated prepare/finalize flow for private evidence. Creates a short-lived signed upload token, scopes the object key to the applicant/application/document kind, enforces MIME/size limits, verifies file signatures, calculates SHA-256 and records the upload as `quarantined`/`pending`. It never returns public file URLs or object keys to the applicant.
 - `neighbourhood-help-verification-review` (v2) — reviewer-only queue, short-lived (120-second) private viewing links for scan-clean pending evidence, per-file accept/reject decisions and application decisions. The database checks reviewer/admin role at every privileged step.
 - `neighbourhood-help-helper-jobs` (v2) — authenticated helper work/offer listing, accept/decline, availability, job-stage transitions and completion-code verification. It refuses live job access until the account is active, email verified, helper approved, identity/photo verified and phone verified.
+- `neighbourhood-help-notifications` — authenticated notification feed, mark-one-read and mark-all-read operations. It returns only notification metadata and safe aggregate references for the signed-in user.
 
 Every Edge Function sets gateway JWT verification off only because it performs explicit Bearer-token verification via Supabase Auth `getUser`. Service-role operations remain inside Edge Function secrets. The database RPCs are revoked from `PUBLIC`, `anon` and `authenticated` and granted only to `service_role`.
 
@@ -28,6 +29,8 @@ Every Edge Function sets gateway JWT verification off only because it performs e
 11. `20261212190151` — 60-second completion-code reissue cooldown
 12. `20261212190447` — hide the customer's exact address until offer acceptance
 13. `20261212190528` — server-controlled helper availability with identity and phone-verification gate
+14. `20261212191438` — enable pg_cron and user-scoped Realtime notifications
+15. `20261212191613` — scheduled matching retry, offer expiry and outbox notification worker
 
 The SQL sources are committed under `supabase/migrations/`; the original Express backend migrations remain under `backend/migrations/`.
 
@@ -41,6 +44,8 @@ The SQL sources are committed under `supabase/migrations/`; the original Express
 - The helper workspace uses live backend offers and assignments for authenticated users. It can accept/decline offers, toggle availability through a server RPC, progress jobs through allowed stages and submit the customer's completion code. Exact customer street address is not disclosed before offer acceptance.
 - The customer can generate a six-digit completion code only after the helper marks the job `awaiting_confirmation`. The raw code is held only in app memory and returned to the customer once; the database stores only its hash, enforces a 60-second reissue cooldown, expires it after 10 minutes and limits verification attempts.
 - Unauthenticated demo flows remain local-only and are marked as previews; they do not create real customer requests or real helper assignments.
+- `pg_cron` runs `process_neighbourhood_help_operations(100)` every minute. The worker expires overdue offers, retries matching no more than once every five minutes (up to 15 offers per request within the first 24 hours), and turns supported transactional outbox events into per-user in-app notifications. A cron run has been verified successful.
+- Only `public.notifications` is added to the `supabase_realtime` publication. Its SELECT RLS policy filters to `user_id = auth.uid()`. The Expo app fetches its notification history, marks notifications read through the authenticated API and receives new rows over a per-user Realtime subscription.
 
 ## Required before production launch — still not configured
 
@@ -48,8 +53,8 @@ The SQL sources are committed under `supabase/migrations/`; the original Express
 2. **Phone OTP:** No SMS/OTP provider is configured. `helper_profiles.verified_phone` remains false until a real phone verification flow is implemented. Therefore matching/acceptance stays blocked for every helper until phone verification is operational.
 3. **Reviewer account:** No user has yet been granted `verification_reviewer` or `operations_admin`; the reviewer dashboard will correctly deny normal customer accounts. Assign the role only to a named, trusted, verified staff account through an audited admin process.
 4. **Email delivery:** Configure custom SMTP and test signup verification, resend and password recovery on a real device/mailbox.
-5. **Matching operations:** Request creation performs one immediate matching attempt. A scheduled matching retry/offer-expiry worker, queue monitoring and dead-letter handling still need to be deployed. Offers currently expire after 15 minutes.
-6. **Notifications:** Outbox events are recorded transactionally, but a production dispatcher, in-app notification delivery and push notification provider are not configured.
+5. **Matching operations:** The scheduled worker now expires offers every minute and retries eligible requests every five minutes, with an initial 15-offer cap per request. Queue monitoring, a staffed operations runbook and a production incident/dead-letter dashboard are still required. Offers currently expire after 15 minutes.
+6. **Notifications:** Transactional outbox dispatch, in-app notification storage and per-user Realtime delivery are deployed. Push notification provider, SMS and email delivery channels are still not configured.
 7. **Payments:** Payment provider, currency, service prices, marketplace fees, refunds, disputes and helper payouts are not connected or production-tested.
 8. **Location and privacy:** Cross-device realtime GPS, location consent, retention and deletion jobs are not production-complete. The currently visible map/location previews must not be represented as live cross-device tracking.
 9. **Operations and support:** Reviewer backend and mobile dashboard UI exist, but reviewer role provisioning, secure scanner access, support agent console, account export/deletion, incident response and audit review procedures remain to be completed.
