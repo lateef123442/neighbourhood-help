@@ -1160,12 +1160,13 @@ function NativeApp() {
 
         <SectionHeading title="Coming up" action="Routines" onAction={() => setView("routines")} />
         {state.routines.filter((item) => item.active).slice(0, 2).map((routine) => (
-          <View key={routine.id} style={styles.routinePreview}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Edit routine ${routine.title}`} key={routine.id} onPress={() => openRoutineEditor(routine)} style={({ pressed }) => [styles.routinePreview, pressed && styles.pressed]}>
             <ServiceIcon service={serviceFor(routine.serviceId)} size={19} />
             <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{routine.title}</Text><Text style={styles.rowSub}>{routine.frequency} · {routine.nextDate}</Text></View>
             <Ionicons name="chevron-forward" size={17} color={C.subtle} />
-          </View>
+          </Pressable>
         ))}
+        {!state.routines.some((item) => item.active) ? <EmptyState icon="repeat-outline" title="No upcoming routines" detail="Set up regular help for cleaning, laundry or other household tasks." action="Create a routine" onAction={() => { setEditingRoutine(null); setReturnTab("routines"); setView("routine-compose"); }} /> : null}
       </ScrollView>
     );
   };
