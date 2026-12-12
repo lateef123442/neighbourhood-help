@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
-  Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
+  Alert, Animated, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
   Switch, Text, TextInput, View
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -36,7 +36,7 @@ function PrimaryButton({ label, onPress, secondary = false, icon }: { label: str
   </Pressable>;
 }
 function BackBar({ onBack, label = "Back" }: { onBack: () => void; label?: string }) {
-  return <Pressable accessibilityRole="button" onPress={onBack} style={s.backBar}><Ionicons name="chevron-back" size={20} color={C.ink} /><Text style={s.backLabel}>{label}</Text></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onBack} style={s.backBar}><Ionicons name="chevron-back" size={20} color={C.ink} /><Text style={s.backLabel}>{label}</Text></Pressable>;
 }
 function Field({ label, value, onChangeText, placeholder, keyboardType, secureTextEntry, autoCapitalize = "sentences" }: {
   label: string; value: string; onChangeText: (value: string) => void; placeholder: string;
@@ -80,8 +80,23 @@ function EvidenceRow({ title, uri }: { title: string; uri?: string }) {
   </View>;
 }
 
+const AnimatedKeyboardAvoidingView = Animated.createAnimatedComponent(KeyboardAvoidingView);
+
 export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onOperationsPreview, onHelperDemo, onHelperApplication }: Props) {
   const [route, setRoute] = useState<Route>("welcome");
+  const routeOpacity = useRef(new Animated.Value(1)).current;
+  const routeTranslate = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    routeOpacity.setValue(0);
+    routeTranslate.setValue(7);
+    const animation = Animated.parallel([
+      Animated.timing(routeOpacity, { toValue: 1, duration: 180, useNativeDriver: true }),
+      Animated.timing(routeTranslate, { toValue: 0, duration: 180, useNativeDriver: true }),
+    ]);
+    animation.start();
+    return () => animation.stop();
+  }, [route, routeOpacity, routeTranslate]);
+  const routeMotionStyle = { opacity: routeOpacity, transform: [{ translateY: routeTranslate }] };
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -171,7 +186,7 @@ export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onO
     setRoute("helper-review");
   };
 
-  if (route === "welcome") return <ScrollView style={s.screen} contentContainerStyle={s.welcomeContent} showsVerticalScrollIndicator={false}>
+  if (route === "welcome") return <Animated.ScrollView style={[s.screen, routeMotionStyle]} contentContainerStyle={s.welcomeContent} showsVerticalScrollIndicator={false}>
     <View style={s.welcomeHead}><Logo /><View style={s.secureTag}><Ionicons name="shield-checkmark-outline" size={13} color={C.primary} /><Text style={s.secureTagText}>COMMUNITY FIRST</Text></View></View>
     <View style={s.welcomeHero}>
       <View style={s.heroIllustration}><View style={s.houseCircle}><Ionicons name="home" size={48} color={C.primary} /></View><View style={s.heroSparkOne}><Ionicons name="sparkles" size={19} color="#C18A47" /></View><View style={s.heroSparkTwo}><Ionicons name="heart" size={17} color="#A96C78" /></View></View>
@@ -191,9 +206,9 @@ export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onO
     <Pressable accessibilityRole="button" onPress={onExploreDemo} style={s.demoLink}><Text style={s.demoLinkText}>Explore the app preview</Text></Pressable>
     <Pressable accessibilityRole="button" onPress={onOperationsPreview} style={s.operationsPreviewLink}><Ionicons name="business-outline" size={14} color={C.secondary} /><Text style={s.operationsPreviewText}>Operations console preview · read-only</Text></Pressable>
     <Text style={s.bottomNote}>A local app preview · Demo accounts only</Text>
-  </ScrollView>;
+  </Animated.ScrollView>;
 
-  if (route === "login") return <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
+  if (route === "login") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
     <BackBar onBack={() => setRoute("welcome")} /><Logo />
     <Text style={s.formTitle}>Welcome back.</Text><Text style={s.formDescription}>Sign in to pick up where you left off.</Text>
     <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" />
@@ -202,9 +217,9 @@ export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onO
     <PrimaryButton label="Sign in" icon="arrow-forward" onPress={submitLogin} />
     <View style={s.authSwitch}><Text style={s.authSwitchText}>New to Neighbourhood Help?</Text><Pressable accessibilityRole="button" onPress={startSignup}><Text style={s.authSwitchAction}>Create account</Text></Pressable></View>
     <View style={s.demoNote}><Ionicons name="information-circle-outline" size={17} color={C.primary} /><Text style={s.demoNoteText}>This preview does not verify passwords against a server. Use any valid email and a non-empty password to explore the screens.</Text></View>
-  </ScrollView></KeyboardAvoidingView>;
+  </ScrollView></AnimatedKeyboardAvoidingView>;
 
-  if (route === "signup") return <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
+  if (route === "signup") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
     <BackBar onBack={() => setRoute("welcome")} /><Logo />
     <Text style={s.formTitle}>Let's get you started.</Text><Text style={s.formDescription}>Create your customer account in a few steps.</Text>
     <Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" />
@@ -216,19 +231,19 @@ export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onO
     <PrimaryButton label="Continue" icon="arrow-forward" onPress={submitSignup} />
     <View style={s.authSwitch}><Text style={s.authSwitchText}>Already have an account?</Text><Pressable accessibilityRole="button" onPress={() => setRoute("login")}><Text style={s.authSwitchAction}>Sign in</Text></Pressable></View>
     <Text style={s.legalNote}>By continuing, you agree to use this preview responsibly. No payment or real service booking is made.</Text>
-  </ScrollView></KeyboardAvoidingView>;
+  </ScrollView></AnimatedKeyboardAvoidingView>;
 
-  if (route === "forgot") return <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
+  if (route === "forgot") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
     <BackBar onBack={() => setRoute("login")} /><View style={s.largeIcon}><Ionicons name="lock-closed-outline" size={27} color={C.primary} /></View>
     <Text style={s.formTitle}>Reset your password.</Text><Text style={s.formDescription}>Enter the email address associated with your account.</Text>
     <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" />
     <PrimaryButton label="Continue" icon="arrow-forward" onPress={() => { if (!/^\S+@\S+\.\S+$/.test(email.trim())) { Alert.alert("Enter a valid email", "Check the email address and try again."); return; } setRoute("forgot-sent"); }} />
     <Text style={s.demoNoteText}>Password recovery is a screen preview only. No email is sent until a backend email service is connected.</Text>
-  </ScrollView></KeyboardAvoidingView>;
+  </ScrollView></AnimatedKeyboardAvoidingView>;
 
-  if (route === "forgot-sent") return <View style={s.centerPage}><View style={s.successIcon}><Ionicons name="mail-open-outline" size={30} color={C.primary} /></View><Text style={s.formTitle}>Check your inbox.</Text><Text style={s.formDescription}>The password reset flow is ready for backend integration. In this preview, no message has actually been sent.</Text><PrimaryButton label="Back to sign in" onPress={() => setRoute("login")} /></View>;
+  if (route === "forgot-sent") return <Animated.View style={[s.centerPage, routeMotionStyle]}><View style={s.successIcon}><Ionicons name="mail-open-outline" size={30} color={C.primary} /></View><Text style={s.formTitle}>Check your inbox.</Text><Text style={s.formDescription}>The password reset flow is ready for backend integration. In this preview, no message has actually been sent.</Text><PrimaryButton label="Back to sign in" onPress={() => setRoute("login")} /></Animated.View>;
 
-  if (route === "onboarding") return <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
+  if (route === "onboarding") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
     <BackBar onBack={() => onboardingStep === 0 ? setRoute("signup") : setOnboardingStep(onboardingStep - 1)} label="Previous" />
     <Text style={s.stepEyebrow}>CUSTOMER SETUP · STEP {onboardingStep + 1} OF 3</Text><Progress step={onboardingStep} total={3} />
     {onboardingStep === 0 ? <><Text style={s.formTitle}>A little about you.</Text><Text style={s.formDescription}>We'll use these details to personalise your requests.</Text><Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" /><Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" /><Field label="Phone number" value={phone} onChangeText={setPhone} placeholder="+234 800 000 0000" keyboardType="phone-pad" /></> : null}
@@ -236,9 +251,9 @@ export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onO
     {onboardingStep === 2 ? <><View style={s.largeIcon}><Ionicons name="location-outline" size={28} color={C.primary} /></View><Text style={s.formTitle}>You're all set.</Text><Text style={s.formDescription}>We'll ask for location access only when you choose to use your current location for a request. You stay in control of that permission.</Text><View style={s.summaryCard}><Text style={s.summaryLabel}>YOUR PROFILE</Text><Text style={s.summaryValue}>{name || "Your name"}</Text><Text style={s.summaryDetail}>{email}</Text><Text style={s.summaryDetail}>{phone || "Phone not added"}</Text><View style={s.summaryDivider} /><Text style={s.summaryLabel}>YOUR NEIGHBOURHOOD</Text><Text style={s.summaryValue}>{area}, Lagos</Text><Text style={s.summaryDetail}>{address || "You can add a service address later."}</Text></View></> : null}
     <PrimaryButton label={onboardingStep === 2 ? "Finish setup" : "Continue"} icon={onboardingStep === 2 ? "checkmark" : "arrow-forward"} onPress={() => { if (onboardingStep === 0 && (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()))) { Alert.alert("Complete your profile", "Name and a valid email are required."); return; } if (onboardingStep < 2) setOnboardingStep(onboardingStep + 1); else toCustomer(); }} />
     {onboardingStep < 2 ? <Pressable accessibilityRole="button" onPress={() => onboardingStep === 0 ? setOnboardingStep(1) : setOnboardingStep(2)} style={s.skipLink}><Text style={s.skipText}>Skip for now</Text></Pressable> : null}
-  </ScrollView></KeyboardAvoidingView>;
+  </ScrollView></AnimatedKeyboardAvoidingView>;
 
-  if (route === "helper-application") return <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
+  if (route === "helper-application") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
     <BackBar onBack={() => helperStep === 0 ? setRoute("welcome") : setHelperStep(helperStep - 1)} label="Previous" />
     <Text style={s.stepEyebrow}>HELPER APPLICATION · STEP {helperStep + 1} OF 4</Text><Progress step={helperStep} total={4} />
     {helperStep === 0 ? <><Text style={s.formTitle}>Let's get to know you.</Text><Text style={s.formDescription}>These details help us identify your application and contact you during review.</Text><Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" /><Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" /><Field label="Phone number" value={phone} onChangeText={setPhone} placeholder="+234 800 000 0000" keyboardType="phone-pad" /></> : null}
@@ -252,9 +267,9 @@ export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onO
     {helperStep === 3 ? <><Text style={s.formTitle}>Where do you work?</Text><Text style={s.formDescription}>Start with the neighbourhoods you can reliably cover.</Text><View style={s.choiceGrid}>{AREAS.map((item) => { const chosen = selectedAreas.includes(item); return <Pressable accessibilityRole="button" key={item} onPress={() => toggleItem(selectedAreas, item, setSelectedAreas)} style={[s.choiceChip, chosen && s.choiceChipActive]}><Text style={[s.choiceText, chosen && s.choiceTextActive]}>{item}</Text>{chosen ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}</Pressable>; })}</View><View style={s.availabilityCard}><View style={{ flex: 1 }}><Text style={s.valueTitle}>Ready to receive work</Text><Text style={s.valueDetail}>You can change your availability whenever you need.</Text></View><Switch value={helperAvailable} onValueChange={setHelperAvailable} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={helperAvailable ? C.primary : "#FFFFFF"} /></View><Pressable accessibilityRole="button" onPress={() => setVerificationConsent(!verificationConsent)} style={s.consentRow}><Ionicons name={verificationConsent ? "checkbox" : "square-outline"} size={22} color={verificationConsent ? C.primary : C.subtle} /><Text style={s.consentText}>I understand that helper approval requires identity, profile-photo and service checks before I can receive real customer requests.</Text></Pressable></> : null}
     <PrimaryButton label={helperStep === 3 ? "Submit application" : "Continue"} icon={helperStep === 3 ? "send-outline" : "arrow-forward"} onPress={() => { if (helperStep === 0 && (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || phone.trim().length < 7)) { Alert.alert("Complete your details", "Add your name, valid email and phone number."); return; } if (helperStep === 2 && !selectedServices.length) { Alert.alert("Choose your services", "Select at least one service you can provide."); return; } if (helperStep < 3) setHelperStep(helperStep + 1); else submitHelperApplication(); }} />
     {helperStep < 3 ? <Pressable accessibilityRole="button" onPress={() => setHelperStep(helperStep + 1)} style={s.skipLink}><Text style={s.skipText}>{helperStep === 1 ? "Add photos later" : "I'll do this later"}</Text></Pressable> : null}
-  </ScrollView></KeyboardAvoidingView>;
+  </ScrollView></AnimatedKeyboardAvoidingView>;
 
-  return <View style={s.centerPage}>
+  return <Animated.View style={[s.centerPage, routeMotionStyle]}>
     <View style={s.successIcon}><Ionicons name="time-outline" size={31} color={C.primary} /></View>
     <Text style={s.reviewEyebrow}>APPLICATION RECEIVED</Text><Text style={s.formTitle}>Thanks for stepping up.</Text>
     <Text style={s.formDescription}>Your helper application is saved in this preview and marked as awaiting review.</Text>
@@ -263,7 +278,7 @@ export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onO
     <PrimaryButton label="Open customer app" icon="arrow-forward" onPress={onExploreDemo} />
     <PrimaryButton label="Preview the approved helper demo" secondary icon="briefcase-outline" onPress={onHelperDemo} />
     <Text style={s.bottomNote}>This is a frontend review state. No real verification has taken place.</Text>
-  </View>;
+  </Animated.View>;
 }
 
 
