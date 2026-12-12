@@ -11,7 +11,7 @@ export interface Helper {
 export interface ServiceRequest {
   id: string; serviceId: string; taskTitle: string; description: string; area: string; address: string;
   preferredWindow: string; requestedOn: string; status: RequestStatus; helperId: string | null; completionCode: string | null;
-  customerLocation?: GeoPoint; helperLocation?: GeoPoint; trackingSource?: TrackingSource; trackingProgress: number;
+  customerLocation?: GeoPoint; helperLocation?: GeoPoint; trackingSource?: TrackingSource; locationSharingActive?: boolean; trackingProgress: number;
 }
 export interface Routine { id: string; serviceId: string; title: string; address: string; frequency: string; nextDate: string; active: boolean; }
 export interface SupportMessage { id: string; author: "customer" | "support"; text: string; time: string; }
@@ -103,6 +103,16 @@ export const INITIAL_STATE: AppState = {
 export function helperCanReceiveRequest(helper: Helper, request: ServiceRequest, activeJobs: number): boolean {
   return helper.approved && helper.photoChecked && helper.available && activeJobs < helper.maxActiveJobs
     && helper.services.includes(request.serviceId) && helper.areas.includes(request.area);
+}
+
+export function customerCanCancelRequest(request: Pick<ServiceRequest, "status">): boolean {
+  return request.status === "matching" || request.status === "assigned";
+}
+
+export function customerCanConfirmCompletion(request: Pick<ServiceRequest, "status" | "completionCode">): boolean {
+  return request.status === "awaiting_confirmation"
+    && typeof request.completionCode === "string"
+    && /^\d{6}$/.test(request.completionCode);
 }
 export function serviceFor(id: string): Service { return SERVICES.find((service) => service.id === id) ?? SERVICES[0]; }
 export function statusLabel(status: RequestStatus): string {

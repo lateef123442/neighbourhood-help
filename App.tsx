@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Alert, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView,
+  Alert, Animated, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView,
   StatusBar, StyleSheet, Switch, Text, TextInput, View
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -11,7 +11,7 @@ import MapView, { Marker } from "react-native-maps";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   AppState, GeoPoint, Helper, HELPERS, INITIAL_STATE, NotificationPreferences, RequestStatus, Routine, Service, ServiceReview, SupportCase,
-  ServiceRequest, SERVICES, helperCanReceiveRequest, serviceFor, statusLabel
+  ServiceRequest, SERVICES, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
@@ -94,10 +94,13 @@ function NativeApp() {
   const [state, setState] = useState<AppState>(INITIAL_STATE);
   const [loaded, setLoaded] = useState(false);
   const [view, setView] = useState<ViewId>("home");
-  const [returnTab, setReturnTab] = useState<TabId>("home");
+  const [returnTab, setReturnTab] = useState<ViewId>("home");
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
   const [selectedServiceId, setSelectedServiceId] = useState<string | null>(null);
   const [trackingEnabled, setTrackingEnabled] = useState(false);
+  const [trackingRequestId, setTrackingRequestId] = useState<string | null>(null);
+  const screenOpacity = useRef(new Animated.Value(1)).current;
+  const screenTranslate = useRef(new Animated.Value(0)).current;
   const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null);
   const [reviewingRequest, setReviewingRequest] = useState<ServiceRequest | null>(null);
   const [reportingRequest, setReportingRequest] = useState<ServiceRequest | null>(null);
@@ -125,13 +128,24 @@ function NativeApp() {
     if (loaded) AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state)).catch(() => undefined);
   }, [state, loaded]);
 
+  useEffect(() => {
+    screenOpacity.setValue(0);
+    screenTranslate.setValue(8);
+    const animation = Animated.parallel([
+      Animated.timing(screenOpacity, { toValue: 1, duration: 190, useNativeDriver: true }),
+      Animated.timing(screenTranslate, { toValue: 0, duration: 190, useNativeDriver: true }),
+    ]);
+    animation.start();
+    return () => animation.stop();
+  }, [view, screenOpacity, screenTranslate]);
+
   const goBack = () => setView(returnTab);
   const startCompose = (serviceId: string | null) => {
     setReturnTab(["home", "requests", "routines", "inbox", "jobs", "you"].includes(view) ? view as TabId : "home");
     setSelectedServiceId(serviceId);
     setView("compose");
   };
-  const openDetail = (request: ServiceRequest, tab?: TabId) => {
+  const openDetail = (request: ServiceRequest, tab?: ViewId) => {
     setSelectedRequestId(request.id);
     setReturnTab(tab ?? (state.mode === "helper" ? "jobs" : "requests"));
     setView("request-detail");
@@ -205,7 +219,7 @@ function NativeApp() {
       requestedOn: "Just now",
       status: "matching",
       helperId: null,
-      completionCode: null,
+      completionCode: String(Math.floor(100000 + Math.random() * 900000)),
       customerLocation: input.location,
       trackingProgress: 0
     };
@@ -254,7 +268,7 @@ function NativeApp() {
     setView("request-detail");
   };
   const cancelRequest = (request: ServiceRequest) => {
-    if (!["matching", "assigned"].includes(request.status)) {
+    if (!customerCanCancelRequest(request)) {
       Alert.alert("Contact support", "This request has progressed too far to cancel here. Please contact support for help.");
       return;
     }
@@ -281,8 +295,19 @@ function NativeApp() {
     }
   };
   const confirmCompletion = (request: ServiceRequest) => {
-    patchRequest(request.id, { status: "completed", completionCode: null, trackingProgress: 100 });
-    Alert.alert("Request completed", "Thanks for confirming. This request is now marked as complete.");
+    if (!customerCanConfirmCompletion(request)) {
+      Alert.alert("Not ready to confirm", "The helper must first mark the job as ready, and a valid customer completion code must be available.");
+      return;
+    }
+    Alert.alert("Confirm completed service?", "Confirm only after you have checked that the work is finished and satisfactory.", [
+      { text: "Not yet", style: "cancel" },
+      { text: "Confirm completion", onPress: () => {
+        patchRequest(request.id, { status: "completed", completionCode: null, trackingProgress: 100, locationSharingActive: false });
+        setTrackingEnabled(false);
+        setTrackingRequestId(null);
+        Alert.alert("Request completed", "Thanks for confirming. This request is now marked as complete.");
+      } }
+    ]);
   };
   const openReview = (request: ServiceRequest) => {
     if (request.status !== "completed" || !request.helperId) return;
