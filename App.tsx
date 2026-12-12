@@ -48,7 +48,7 @@ function trackingRegion(customer?: GeoPoint, helper?: GeoPoint) {
 function AppButton(props: { label: string; onPress: () => void; variant?: "primary" | "secondary" | "quiet" | "danger"; icon?: keyof typeof Ionicons.glyphMap; disabled?: boolean; compact?: boolean }) {
   const variant = props.variant ?? "primary";
   return (
-    <Pressable accessibilityRole="button" disabled={props.disabled} onPress={() => { haptic(); props.onPress(); }}
+    <Pressable accessibilityRole="button" accessibilityLabel={props.label} accessibilityState={{ disabled: Boolean(props.disabled) }} disabled={props.disabled} onPress={() => { haptic(); props.onPress(); }}
       style={({ pressed }) => [styles.button, variant === "primary" && styles.buttonPrimary, variant === "secondary" && styles.buttonSecondary, variant === "quiet" && styles.buttonQuiet, variant === "danger" && styles.buttonDanger, props.compact && styles.buttonCompact, props.disabled && styles.buttonDisabled, pressed && !props.disabled && styles.pressed]}>
       {props.icon ? <Ionicons name={props.icon} size={17} color={variant === "primary" ? "#FFFFFF" : variant === "danger" ? C.danger : C.primary} /> : null}
       <Text style={[styles.buttonText, variant === "primary" && styles.buttonTextPrimary, variant === "danger" && styles.buttonTextDanger, props.compact && styles.buttonTextCompact]}>{props.label}</Text>
@@ -56,9 +56,9 @@ function AppButton(props: { label: string; onPress: () => void; variant?: "prima
   );
 }
 
-function IconButton(props: { icon: keyof typeof Ionicons.glyphMap; onPress: () => void; badge?: boolean }) {
+function IconButton(props: { icon: keyof typeof Ionicons.glyphMap; onPress: () => void; badge?: boolean; label?: string }) {
   return (
-    <Pressable accessibilityRole="button" onPress={() => { haptic(); props.onPress(); }} style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={props.label ?? (props.icon.includes("notifications") ? "Open notifications" : props.icon.includes("create") ? "Edit profile" : "Open action")} onPress={() => { haptic(); props.onPress(); }} style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
       <Ionicons name={props.icon} size={21} color={C.ink} />
       {props.badge ? <View style={styles.unreadDot} /> : null}
     </Pressable>
@@ -68,7 +68,7 @@ function Avatar({ initials }: { initials: string }) {
   return <View style={styles.avatar}><Text style={styles.avatarText}>{initials}</Text></View>;
 }
 function SectionHeading(props: { title: string; action?: string; onAction?: () => void }) {
-  return <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>{props.title}</Text>{props.action ? <Pressable onPress={props.onAction}><Text style={styles.sectionAction}>{props.action}</Text></Pressable> : null}</View>;
+  return <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>{props.title}</Text>{props.action ? <Pressable accessibilityRole="button" onPress={props.onAction}><Text style={styles.sectionAction}>{props.action}</Text></Pressable> : null}</View>;
 }
 function StatusPill({ status }: { status: RequestStatus }) {
   const good = status === "completed";
@@ -120,7 +120,10 @@ function NativeApp() {
     let mounted = true;
     AsyncStorage.getItem(STORAGE_KEY).then((saved) => {
       if (saved && mounted) {
-        try { setState({ ...INITIAL_STATE, ...(JSON.parse(saved) as AppState) }); } catch { setState(INITIAL_STATE); }
+        try {
+          const restored = JSON.parse(saved) as Partial<AppState>;
+          setState({ ...INITIAL_STATE, ...restored, requests: (restored.requests ?? INITIAL_STATE.requests).map((request) => ({ ...request, locationSharingActive: false })) });
+        } catch { setState(INITIAL_STATE); }
       }
     }).catch(() => undefined).finally(() => { if (mounted) setLoaded(true); });
     return () => { mounted = false; };
@@ -200,6 +203,7 @@ function NativeApp() {
       setState((previous) => ({ ...previous, entryCompleted: false, mode: "customer" }));
       setView("home");
       setTrackingEnabled(false);
+      setTrackingRequestId(null);
     } }
   ]);
 
@@ -445,14 +449,14 @@ function NativeApp() {
           <View style={{ flex: 1 }}>
             <Text style={styles.eyebrow}>NEIGHBOURHOOD HELP</Text>
             <Text style={styles.homeTitle}>Good morning, {state.customerName.split(" ")[0]}</Text>
-            <Pressable style={styles.locationLine} onPress={() => { setReturnTab("home"); setView("addresses"); }}>
+            <Pressable accessibilityRole="button" style={styles.locationLine} onPress={() => { setReturnTab("home"); setView("addresses"); }}>
               <Ionicons name="location-outline" size={15} color={C.primary} />
               <Text style={styles.locationText}>{state.area}, Lagos</Text>
               <Ionicons name="chevron-down" size={14} color={C.secondary} />
             </Pressable>
           </View>
           <View style={styles.homeActions}>
-            <IconButton icon="notifications-outline" badge onPress={() => { setReturnTab("home"); setView("notifications"); }} />
+            <IconButton icon="notifications-outline" badge label="Open notifications" onPress={() => { setReturnTab("home"); setView("notifications"); }} />
             <Avatar initials={state.customerName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} />
           </View>
         </View>
@@ -468,7 +472,7 @@ function NativeApp() {
         <SectionHeading title="Popular services" action="See all" onAction={() => startCompose(null)} />
         <View style={styles.serviceGrid}>
           {SERVICES.slice(0, 4).map((service) => (
-            <Pressable key={service.id} onPress={() => startCompose(service.id)} style={({ pressed }) => [styles.serviceTile, pressed && styles.pressed]}>
+            <Pressable accessibilityRole="button" key={service.id} onPress={() => startCompose(service.id)} style={({ pressed }) => [styles.serviceTile, pressed && styles.pressed]}>
               <ServiceIcon service={service} />
               <Text style={styles.serviceTileTitle}>{service.shortName}</Text>
               <Text style={styles.serviceTileDetail}>{service.name}</Text>
@@ -478,7 +482,7 @@ function NativeApp() {
 
         <SectionHeading title="Your activity" action="View requests" onAction={() => setView("requests")} />
         {active ? (
-          <Pressable onPress={() => openDetail(active, "home")} style={({ pressed }) => [styles.activityCard, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="button" onPress={() => openDetail(active, "home")} style={({ pressed }) => [styles.activityCard, pressed && styles.pressed]}>
             <View style={styles.activityTop}><ServiceIcon service={serviceFor(active.serviceId)} size={21} /><StatusPill status={active.status} /></View>
             <Text style={styles.cardTitle}>{active.taskTitle}</Text>
             <Text style={styles.cardSub}>{active.address}</Text>
@@ -506,13 +510,13 @@ function NativeApp() {
         <ScreenHeading title="Your requests" subtitle="Keep track of the help you've arranged." right={<IconButton icon="add" onPress={() => startCompose(null)} />} />
         <View style={styles.filterRow}>
           {(["all", "active", "completed", "cancelled"] as const).map((filter) => (
-            <Pressable key={filter} onPress={() => setRequestFilter(filter)} style={[styles.filterChip, requestFilter === filter && styles.filterChipActive]}>
+            <Pressable accessibilityRole="button" key={filter} onPress={() => setRequestFilter(filter)} style={[styles.filterChip, requestFilter === filter && styles.filterChipActive]}>
               <Text style={[styles.filterText, requestFilter === filter && styles.filterTextActive]}>{filter === "all" ? "All" : filter === "active" ? "Active" : filter === "completed" ? "Completed" : "Cancelled"}</Text>
             </Pressable>
           ))}
         </View>
         {items.length ? items.map((request) => (
-          <Pressable key={request.id} onPress={() => openDetail(request, "requests")} style={({ pressed }) => [styles.requestCard, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="button" key={request.id} onPress={() => openDetail(request, "requests")} style={({ pressed }) => [styles.requestCard, pressed && styles.pressed]}>
             <View style={styles.requestCardTop}><ServiceIcon service={serviceFor(request.serviceId)} size={21} /><StatusPill status={request.status} /></View>
             <Text style={styles.cardTitle}>{request.taskTitle}</Text>
             <Text style={styles.cardSub}>{request.address}</Text>
@@ -539,7 +543,7 @@ function NativeApp() {
         <SectionHeading title="Your issue reports" />
         {state.supportCases.map((item) => {
           const request = state.requests.find((candidate) => candidate.id === item.requestId);
-          return <Pressable key={item.id} onPress={() => { if (request) openIssueReport(request); }} style={({ pressed }) => [styles.supportCaseCard, pressed && styles.pressed]}>
+          return <Pressable accessibilityRole="button" key={item.id} onPress={() => { if (request) openIssueReport(request); }} style={({ pressed }) => [styles.supportCaseCard, pressed && styles.pressed]}>
             <View style={styles.supportCaseIcon}><Ionicons name="flag-outline" size={17} color={C.primary} /></View>
             <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{item.category}</Text><Text style={styles.rowSub}>{request?.taskTitle ?? item.requestId} · {item.requestId}</Text><Text style={styles.smallMuted}>Saved {formatTime(item.createdAt)} · {item.status.toUpperCase()}</Text></View>
             <Ionicons name="chevron-forward" size={16} color={C.subtle} />
@@ -567,7 +571,7 @@ function NativeApp() {
       <View style={styles.profileCard}>
         <Avatar initials={state.customerName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} />
         <View style={{ flex: 1 }}><Text style={styles.profileName}>{state.customerName}</Text><Text style={styles.rowSub}>{state.email}</Text><Text style={styles.memberLabel}>CUSTOMER ACCOUNT</Text></View>
-        <IconButton icon="create-outline" onPress={() => { setReturnTab("you"); setView("profile-edit"); }} />
+        <IconButton icon="create-outline" label="Edit customer profile" onPress={() => { setReturnTab("you"); setView("profile-edit"); }} />
       </View>
       <MenuRow icon="location-outline" title="Saved addresses" detail={state.savedAddresses.length + " saved locations"} onPress={() => { setReturnTab("you"); setView("addresses"); }} />
       {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Helper application" detail="Application under review" onPress={openApplicationStatus} /> : null}
@@ -584,7 +588,7 @@ function NativeApp() {
         <AppButton label="Switch" onPress={() => switchMode("helper")} compact variant="secondary" />
       </View>
       <MenuRow icon="log-out-outline" title="Sign out" detail="Return to the welcome screen" onPress={signOut} />
-      <Pressable onPress={() => Alert.alert("Reset demo?", "This restores the sample customer and helper data on this device.", [{ text: "Cancel", style: "cancel" }, { text: "Reset", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); } }])} style={styles.resetButton}>
+      <Pressable accessibilityRole="button" onPress={() => Alert.alert("Reset demo?", "This restores the sample customer and helper data on this device.", [{ text: "Cancel", style: "cancel" }, { text: "Reset", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setTrackingRequestId(null); } }])} style={styles.resetButton}>
         <Ionicons name="refresh-outline" size={17} color={C.danger} /><Text style={styles.resetText}>Reset demo data</Text>
       </Pressable>
       <Text style={styles.versionText}>Neighbourhood Help · Mobile preview 1.0</Text>
@@ -663,7 +667,7 @@ function NativeApp() {
   else if (view === "notification-settings") body = <NotificationPreferencesScreen preferences={state.notificationPreferences} onBack={goBack} onChange={(preferences) => setState((previous) => ({ ...previous, notificationPreferences: preferences }))} />;
   else if (view === "trust-safety") body = <TrustSafetyScreen onBack={goBack} onContactSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />;
   else if (view === "operations-preview") body = <OperationsPreviewScreen section={operationsSection} onSectionChange={setOperationsSection} requests={state.requests} application={state.helperApplication} supportCases={state.supportCases} onBack={() => { setState((previous) => ({ ...previous, entryCompleted: false })); setView("home"); }} />;
-  else if (view === "privacy-data") body = <PrivacyDataScreen onBack={goBack} onClear={() => Alert.alert("Clear local preview data?", "This removes the saved profile, requests, routines, reviews, support reports and helper application from this device. It does not delete a real online account because this preview has no backend account.", [{ text: "Keep data", style: "cancel" }, { text: "Clear data", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setSelectedRequestId(null); } }])} />;
+  else if (view === "privacy-data") body = <PrivacyDataScreen onBack={goBack} onClear={() => Alert.alert("Clear local preview data?", "This removes the saved profile, requests, routines, reviews, support reports and helper application from this device. It does not delete a real online account because this preview has no backend account.", [{ text: "Keep data", style: "cancel" }, { text: "Clear data", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setTrackingRequestId(null); setSelectedRequestId(null); } }])} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
     ? <CustomerRequestDetail request={selectedRequest} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onStopLocation={() => stopLocationSharing(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} />;
@@ -883,7 +887,7 @@ function OperationsPreviewScreen({ section, onSectionChange, requests, applicati
     <BackHeader title="Operations preview" onBack={onBack} />
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
       <View style={styles.opsPreviewBanner}><View style={styles.opsPreviewTag}><Ionicons name="eye-outline" size={13} color="#FFFFFF" /><Text style={styles.opsPreviewTagText}>READ-ONLY CONCEPT</Text></View><Text style={styles.opsPreviewTitle}>Neighbourhood operations</Text><Text style={styles.opsPreviewSub}>A preview of the team workspace for reviewing requests, helper applications and reported issues.</Text></View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.opsSectionTabs}>{items.map((item) => <Pressable key={item.id} onPress={() => onSectionChange(item.id)} style={[styles.opsSectionTab, section === item.id && styles.opsSectionTabActive]}><Text style={[styles.opsSectionTabText, section === item.id && styles.opsSectionTabTextActive]}>{item.label}</Text></Pressable>)}</ScrollView>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.opsSectionTabs}>{items.map((item) => <Pressable accessibilityRole="button" key={item.id} onPress={() => onSectionChange(item.id)} style={[styles.opsSectionTab, section === item.id && styles.opsSectionTabActive]}><Text style={[styles.opsSectionTabText, section === item.id && styles.opsSectionTabTextActive]}>{item.label}</Text></Pressable>)}</ScrollView>
       {section === "overview" ? <>
         <Text style={styles.opsSectionTitle}>Today's overview</Text>
         <View style={styles.opsMetricGrid}>
@@ -926,13 +930,13 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
       <Text style={styles.inputLabel}>Full name</Text>
       <TextInput value={fullName} onChangeText={setFullName} autoCapitalize="words" style={styles.textInput} placeholder="Your full name" placeholderTextColor={C.subtle} />
       <Text style={styles.inputLabel}>Email address</Text>
-      <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={styles.textInput} placeholder="you@example.com" placeholderTextColor={C.subtle} />
+      <TextInput accessibilityLabel="Email address" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={styles.textInput} placeholder="you@example.com" placeholderTextColor={C.subtle} />
       <Text style={styles.inputLabel}>Phone number</Text>
-      <TextInput value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.textInput} placeholder="+234..." placeholderTextColor={C.subtle} />
+      <TextInput accessibilityLabel="Phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.textInput} placeholder="+234..." placeholderTextColor={C.subtle} />
       <Text style={styles.inputLabel}>Services you can provide</Text>
       <View style={styles.helperChoiceList}>{SERVICES.map((service) => {
         const selected = services.includes(service.id);
-        return <Pressable key={service.id} onPress={() => toggle(services, service.id, setServices)} style={[styles.helperChoice, selected && styles.helperChoiceActive]}>
+        return <Pressable accessibilityRole="button" key={service.id} onPress={() => toggle(services, service.id, setServices)} style={[styles.helperChoice, selected && styles.helperChoiceActive]}>
           <ServiceIcon service={service} size={18} /><Text style={[styles.helperChoiceText, selected && styles.helperChoiceTextActive]}>{service.name}</Text>
           <Ionicons name={selected ? "checkbox" : "square-outline"} size={19} color={selected ? C.primary : C.subtle} />
         </Pressable>;
@@ -940,13 +944,13 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
       <Text style={styles.inputLabel}>Neighbourhoods you can cover</Text>
       <View style={styles.helperAreaGrid}>{HELPER_COVERAGE_AREAS.map((area) => {
         const selected = areas.includes(area);
-        return <Pressable key={area} onPress={() => toggle(areas, area, setAreas)} style={[styles.helperAreaChip, selected && styles.helperAreaChipActive]}>
+        return <Pressable accessibilityRole="button" key={area} onPress={() => toggle(areas, area, setAreas)} style={[styles.helperAreaChip, selected && styles.helperAreaChipActive]}>
           <Text style={[styles.helperAreaText, selected && styles.helperAreaTextActive]}>{area}</Text>
           {selected ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}
         </Pressable>;
       })}</View>
       <View style={styles.helperApplicationAvailabilityCard}><View style={{ flex: 1 }}><Text style={styles.helperApplicationValueTitle}>Available for work</Text><Text style={styles.helperApplicationValueDetail}>This is your stated preference, not an approval status.</Text></View><Switch value={available} onValueChange={setAvailable} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={available ? C.primary : "#FFFFFF"} /></View>
-      <Pressable onPress={() => setConsent(!consent)} style={styles.helperApplicationConsentRow}><Ionicons name={consent ? "checkbox" : "square-outline"} size={22} color={consent ? C.primary : C.subtle} /><Text style={styles.helperApplicationConsentText}>I understand that identity, profile-photo and service checks are required before receiving real customer requests.</Text></Pressable>
+      <Pressable accessibilityRole="button" onPress={() => setConsent(!consent)} style={styles.helperApplicationConsentRow}><Ionicons name={consent ? "checkbox" : "square-outline"} size={22} color={consent ? C.primary : C.subtle} /><Text style={styles.helperApplicationConsentText}>I understand that identity, profile-photo and service checks are required before receiving real customer requests.</Text></Pressable>
       <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Your selected photo and ID image references are kept as they were. Editing this form does not upload documents or notify a real reviewer.</Text></View>
       <AppButton label="Save application changes" icon="checkmark" onPress={() => {
         if (!fullName.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || phone.trim().length < 7) { Alert.alert("Check your contact details", "Add your name, a valid email address and a phone number."); return; }
@@ -1007,7 +1011,7 @@ function HelperProfileEditScreen({ helper, onBack, onSave }: {
       <Text style={styles.inputLabel}>Services you provide</Text>
       <View style={styles.helperChoiceList}>{SERVICES.map((service) => {
         const selected = services.includes(service.id);
-        return <Pressable key={service.id} onPress={() => toggle(services, service.id, setServices)} style={[styles.helperChoice, selected && styles.helperChoiceActive]}>
+        return <Pressable accessibilityRole="button" key={service.id} onPress={() => toggle(services, service.id, setServices)} style={[styles.helperChoice, selected && styles.helperChoiceActive]}>
           <ServiceIcon service={service} size={18} /><Text style={[styles.helperChoiceText, selected && styles.helperChoiceTextActive]}>{service.name}</Text>
           <Ionicons name={selected ? "checkbox" : "square-outline"} size={19} color={selected ? C.primary : C.subtle} />
         </Pressable>;
@@ -1015,7 +1019,7 @@ function HelperProfileEditScreen({ helper, onBack, onSave }: {
       <Text style={styles.inputLabel}>Neighbourhoods you cover</Text>
       <View style={styles.helperAreaGrid}>{HELPER_COVERAGE_AREAS.map((area) => {
         const selected = areas.includes(area);
-        return <Pressable key={area} onPress={() => toggle(areas, area, setAreas)} style={[styles.helperAreaChip, selected && styles.helperAreaChipActive]}>
+        return <Pressable accessibilityRole="button" key={area} onPress={() => toggle(areas, area, setAreas)} style={[styles.helperAreaChip, selected && styles.helperAreaChipActive]}>
           <Text style={[styles.helperAreaText, selected && styles.helperAreaTextActive]}>{area}</Text>
           {selected ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}
         </Pressable>;
@@ -1070,14 +1074,14 @@ function RoutineCard({ routine, onToggle, onEdit, onDelete }: { routine: Routine
   );
 }
 function MenuRow(props: { icon: keyof typeof Ionicons.glyphMap; title: string; detail: string; onPress: () => void }) {
-  return <Pressable onPress={props.onPress} style={({ pressed }) => [styles.menuRow, pressed && styles.pressed]}><View style={styles.menuIcon}><Ionicons name={props.icon} size={20} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{props.title}</Text><Text style={styles.rowSub}>{props.detail}</Text></View><Ionicons name="chevron-forward" size={17} color={C.subtle} /></Pressable>;
+  return <Pressable accessibilityRole="button" onPress={props.onPress} style={({ pressed }) => [styles.menuRow, pressed && styles.pressed]}><View style={styles.menuIcon}><Ionicons name={props.icon} size={20} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{props.title}</Text><Text style={styles.rowSub}>{props.detail}</Text></View><Ionicons name="chevron-forward" size={17} color={C.subtle} /></Pressable>;
 }
 function HelperRequestCard({ request, onPress }: { request: ServiceRequest; onPress: () => void }) {
-  return <Pressable onPress={onPress} style={({ pressed }) => [styles.requestCard, pressed && styles.pressed]}><View style={styles.requestCardTop}><ServiceIcon service={serviceFor(request.serviceId)} size={21} /><StatusPill status={request.status} /></View><Text style={styles.cardTitle}>{request.taskTitle}</Text><Text style={styles.cardSub}>{request.address}</Text><Text style={styles.smallMuted}>{request.preferredWindow}</Text><View style={styles.cardFooter}><Text style={styles.smallMuted}>{request.id}</Text><Text style={styles.linkText}>{request.status === "matching" ? "Review request" : "View job"} <Ionicons name="arrow-forward" size={12} /></Text></View></Pressable>;
+  return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.requestCard, pressed && styles.pressed]}><View style={styles.requestCardTop}><ServiceIcon service={serviceFor(request.serviceId)} size={21} /><StatusPill status={request.status} /></View><Text style={styles.cardTitle}>{request.taskTitle}</Text><Text style={styles.cardSub}>{request.address}</Text><Text style={styles.smallMuted}>{request.preferredWindow}</Text><View style={styles.cardFooter}><Text style={styles.smallMuted}>{request.id}</Text><Text style={styles.linkText}>{request.status === "matching" ? "Review request" : "View job"} <Ionicons name="arrow-forward" size={12} /></Text></View></Pressable>;
 }
 function SupportComposer({ onSend }: { onSend: (text: string) => void }) {
   const [message, setMessage] = useState("");
-  return <View style={styles.composerRow}><TextInput value={message} onChangeText={setMessage} placeholder="Write a message..." placeholderTextColor={C.subtle} style={styles.composerInput} multiline /><Pressable accessibilityRole="button" disabled={!message.trim()} onPress={() => { onSend(message.trim()); setMessage(""); }} style={[styles.sendButton, !message.trim() && styles.buttonDisabled]}><Ionicons name="arrow-up" size={19} color="#FFFFFF" /></Pressable></View>;
+  return <View style={styles.composerRow}><TextInput accessibilityLabel="Write a support message" value={message} onChangeText={setMessage} placeholder="Write a message..." placeholderTextColor={C.subtle} style={styles.composerInput} multiline /><Pressable accessibilityRole="button" disabled={!message.trim()} onPress={() => { onSend(message.trim()); setMessage(""); }} style={[styles.sendButton, !message.trim() && styles.buttonDisabled]}><Ionicons name="arrow-up" size={19} color="#FFFFFF" /></Pressable></View>;
 }
 
 function ComposeScreen(props: { initialServiceId: string | null; addresses: string[]; area: string; onBack: () => void; onCreate: (input: { serviceId: string; description: string; address: string; preferredWindow: string; scheduledAt?: string; location?: GeoPoint }) => void }) {
@@ -1139,7 +1143,7 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
         <Text style={styles.formSubtitle}>Choose a service. We'll find an eligible helper in your area.</Text>
         <View style={styles.allServicesGrid}>
           {SERVICES.map((service) => (
-            <Pressable key={service.id} onPress={() => setServiceId(service.id)} style={[styles.chooseService, serviceId === service.id && styles.chooseServiceSelected]}>
+            <Pressable accessibilityRole="button" key={service.id} onPress={() => setServiceId(service.id)} style={[styles.chooseService, serviceId === service.id && styles.chooseServiceSelected]}>
               <ServiceIcon service={service} size={19} />
               <Text style={[styles.chooseServiceText, serviceId === service.id && styles.chooseServiceTextSelected]}>{service.shortName}</Text>
               {serviceId === service.id ? <Ionicons name="checkmark-circle" size={16} color={C.primary} /> : null}
@@ -1147,15 +1151,15 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
           ))}
         </View>
         <Text style={styles.inputLabel}>Tell us a little more</Text>
-        <TextInput value={description} onChangeText={setDescription} placeholder="Describe what you need done..." placeholderTextColor={C.subtle} multiline style={[styles.textInput, styles.multilineInput]} textAlignVertical="top" />
+        <TextInput accessibilityLabel="Describe the service you need" value={description} onChangeText={setDescription} placeholder="Describe what you need done..." placeholderTextColor={C.subtle} multiline style={[styles.textInput, styles.multilineInput]} textAlignVertical="top" />
         <View style={styles.inputHeading}><Text style={styles.inputLabel}>Where should the helper go?</Text><Text style={styles.smallMuted}>{props.area}, Lagos</Text></View>
-        <Pressable onPress={useLocation} style={styles.locationAction}><Ionicons name="locate-outline" size={18} color={C.primary} /><Text style={styles.locationActionText}>{locating ? "Finding your location..." : "Use my current location"}</Text><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
+        <Pressable accessibilityRole="button" onPress={useLocation} style={styles.locationAction}><Ionicons name="locate-outline" size={18} color={C.primary} /><Text style={styles.locationActionText}>{locating ? "Finding your location..." : "Use my current location"}</Text><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
         <TextInput value={address} onChangeText={(value) => { setAddress(value); setLocation(undefined); }} placeholder="Enter street address and area" placeholderTextColor={C.subtle} style={styles.textInput} />
-        {props.addresses.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedAddressChips}>{props.addresses.map((saved) => <Pressable key={saved} onPress={() => { setAddress(saved); setLocation(undefined); }} style={styles.savedAddressChip}><Ionicons name="bookmark-outline" size={13} color={C.primary} /><Text numberOfLines={1} style={styles.savedAddressText}>{saved}</Text></Pressable>)}</ScrollView> : null}
+        {props.addresses.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedAddressChips}>{props.addresses.map((saved) => <Pressable accessibilityRole="button" key={saved} onPress={() => { setAddress(saved); setLocation(undefined); }} style={styles.savedAddressChip}><Ionicons name="bookmark-outline" size={13} color={C.primary} /><Text numberOfLines={1} style={styles.savedAddressText}>{saved}</Text></Pressable>)}</ScrollView> : null}
         <Text style={styles.inputLabel}>When do you need it?</Text>
         <View style={styles.windowOptions}>
-          <Pressable onPress={() => setScheduleMode("asap")} style={[styles.windowOption, scheduleMode === "asap" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "asap" && styles.windowOptionTextActive]}>As soon as possible</Text></Pressable>
-          <Pressable onPress={() => setScheduleMode("scheduled")} style={[styles.windowOption, scheduleMode === "scheduled" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "scheduled" && styles.windowOptionTextActive]}>Choose date & time</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => setScheduleMode("asap")} style={[styles.windowOption, scheduleMode === "asap" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "asap" && styles.windowOptionTextActive]}>As soon as possible</Text></Pressable>
+          <Pressable accessibilityRole="button" onPress={() => setScheduleMode("scheduled")} style={[styles.windowOption, scheduleMode === "scheduled" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "scheduled" && styles.windowOptionTextActive]}>Choose date & time</Text></Pressable>
         </View>
         {scheduleMode === "scheduled" ? <View style={styles.dateTimeCard}>
           <Pressable accessibilityRole="button" onPress={() => { setShowTimePicker(false); setShowDatePicker(true); }} style={styles.dateTimeAction}><Ionicons name="calendar-outline" size={19} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.dateTimeLabel}>Date</Text><Text style={styles.dateTimeValue}>{scheduledDate.toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "long", year: "numeric" })}</Text></View><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
@@ -1196,7 +1200,7 @@ function RoutineComposeScreen(props: {
         <Text style={styles.inputLabel}>Service</Text>
         <View style={styles.allServicesGrid}>
           {SERVICES.map((service) => (
-            <Pressable key={service.id} onPress={() => setServiceId(service.id)} style={[styles.chooseService, serviceId === service.id && styles.chooseServiceSelected]}>
+            <Pressable accessibilityRole="button" key={service.id} onPress={() => setServiceId(service.id)} style={[styles.chooseService, serviceId === service.id && styles.chooseServiceSelected]}>
               <ServiceIcon service={service} size={19} />
               <Text style={[styles.chooseServiceText, serviceId === service.id && styles.chooseServiceTextSelected]}>{service.shortName}</Text>
               {serviceId === service.id ? <Ionicons name="checkmark-circle" size={16} color={C.primary} /> : null}
@@ -1204,12 +1208,12 @@ function RoutineComposeScreen(props: {
           ))}
         </View>
         <Text style={styles.inputLabel}>Give this routine a name</Text>
-        <TextInput value={title} onChangeText={setTitle} placeholder="e.g. Weekly waste collection" placeholderTextColor={C.subtle} style={styles.textInput} />
+        <TextInput accessibilityLabel="Routine name" value={title} onChangeText={setTitle} placeholder="e.g. Weekly waste collection" placeholderTextColor={C.subtle} style={styles.textInput} />
         <Text style={styles.inputLabel}>Service address</Text>
-        <TextInput value={address} onChangeText={setAddress} placeholder="Enter the service address" placeholderTextColor={C.subtle} style={styles.textInput} />
-        {props.addresses.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedAddressChips}>{props.addresses.map((saved) => <Pressable key={saved} onPress={() => setAddress(saved)} style={styles.savedAddressChip}><Ionicons name="bookmark-outline" size={13} color={C.primary} /><Text numberOfLines={1} style={styles.savedAddressText}>{saved}</Text></Pressable>)}</ScrollView> : null}
+        <TextInput accessibilityLabel="Routine service address" value={address} onChangeText={setAddress} placeholder="Enter the service address" placeholderTextColor={C.subtle} style={styles.textInput} />
+        {props.addresses.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedAddressChips}>{props.addresses.map((saved) => <Pressable accessibilityRole="button" key={saved} onPress={() => setAddress(saved)} style={styles.savedAddressChip}><Ionicons name="bookmark-outline" size={13} color={C.primary} /><Text numberOfLines={1} style={styles.savedAddressText}>{saved}</Text></Pressable>)}</ScrollView> : null}
         <Text style={styles.inputLabel}>How often?</Text>
-        <View style={styles.windowOptions}>{["Weekly", "Every 2 weeks", "Monthly"].map((option) => <Pressable key={option} onPress={() => setFrequency(option)} style={[styles.windowOption, frequency === option && styles.windowOptionActive]}><Text style={[styles.windowOptionText, frequency === option && styles.windowOptionTextActive]}>{option}</Text></Pressable>)}</View>
+        <View style={styles.windowOptions}>{["Weekly", "Every 2 weeks", "Monthly"].map((option) => <Pressable accessibilityRole="button" key={option} onPress={() => setFrequency(option)} style={[styles.windowOption, frequency === option && styles.windowOptionActive]}><Text style={[styles.windowOptionText, frequency === option && styles.windowOptionTextActive]}>{option}</Text></Pressable>)}</View>
         <Text style={styles.inputLabel}>First visit</Text>
         <View style={styles.dateTimeCard}>
           <Pressable accessibilityRole="button" onPress={() => { setShowTimePicker(false); setShowDatePicker(true); }} style={styles.dateTimeAction}><Ionicons name="calendar-outline" size={19} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.dateTimeLabel}>Date</Text><Text style={styles.dateTimeValue}>{firstRun.toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "long", year: "numeric" })}</Text></View><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
@@ -1353,13 +1357,13 @@ function IssueReportScreen({ request, existingCase, onBack, onSave }: {
       <Text style={styles.inputLabel}>Issue type</Text>
       <View style={styles.issueCategoryList}>{categories.map((item) => {
         const selected = category === item;
-        return <Pressable key={item} onPress={() => setCategory(item)} style={[styles.issueCategory, selected && styles.issueCategoryActive]}>
+        return <Pressable accessibilityRole="button" key={item} onPress={() => setCategory(item)} style={[styles.issueCategory, selected && styles.issueCategoryActive]}>
           <Text style={[styles.issueCategoryText, selected && styles.issueCategoryTextActive]}>{item}</Text>
           <Ionicons name={selected ? "radio-button-on" : "radio-button-off"} size={18} color={selected ? C.primary : C.subtle} />
         </Pressable>;
       })}</View>
       <Text style={styles.inputLabel}>Tell us what happened</Text>
-      <TextInput value={description} onChangeText={setDescription} style={[styles.textInput, styles.reviewComment]} multiline textAlignVertical="top" maxLength={1000} placeholder="Describe the issue and what outcome would help..." placeholderTextColor={C.subtle} />
+      <TextInput accessibilityLabel="Describe the issue" value={description} onChangeText={setDescription} style={[styles.textInput, styles.reviewComment]} multiline textAlignVertical="top" maxLength={1000} placeholder="Describe the issue and what outcome would help..." placeholderTextColor={C.subtle} />
       <Text style={styles.reviewCounter}>{description.length}/1000</Text>
       {category === "Safety concern" ? <View style={styles.safetyWarning}><Ionicons name="alert-circle-outline" size={19} color={C.amber} /><Text style={styles.safetyWarningText}>For immediate danger, contact local emergency services first. This preview does not provide live emergency dispatch or urgent response.</Text></View> : null}
       <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>This report is saved to this device only. It is not sent to customer support in this preview.</Text></View>
@@ -1393,7 +1397,7 @@ function CustomerReviewScreen({ request, helper, existingReview, onBack, onSave 
       <View style={styles.ratingPicker}>{[1,2,3,4,5].map((star) => <Pressable key={star} accessibilityRole="button" accessibilityLabel={star + " star"} onPress={() => setRating(star)} style={styles.ratingStarButton}><Ionicons name={star <= rating ? "star" : "star-outline"} size={35} color="#C58B37" /></Pressable>)}</View>
       <Text style={styles.ratingLabel}>{labels[rating]}</Text>
       <Text style={styles.inputLabel}>Tell us a little more (optional)</Text>
-      <TextInput value={comment} onChangeText={setComment} style={[styles.textInput, styles.reviewComment]} multiline textAlignVertical="top" maxLength={500} placeholder="What went well? Is there anything we should improve?" placeholderTextColor={C.subtle} />
+      <TextInput accessibilityLabel="Review comment" value={comment} onChangeText={setComment} style={[styles.textInput, styles.reviewComment]} multiline textAlignVertical="top" maxLength={500} placeholder="What went well? Is there anything we should improve?" placeholderTextColor={C.subtle} />
       <Text style={styles.reviewCounter}>{comment.length}/500</Text>
       <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>This review is saved locally for the preview. It is not published, sent to the helper or used to change public ratings.</Text></View>
       <AppButton label={existingReview ? "Save review changes" : "Submit review"} icon="checkmark" onPress={() => onSave(rating, comment)} />
@@ -1427,7 +1431,7 @@ function NotificationsScreen(props: {
     <ScrollView contentContainerStyle={styles.subPageContent}>
       <Text style={styles.formSubtitle}>Recent activity from your requests and recurring schedules on this device.</Text>
       {requestItems.map((request) => (
-        <Pressable key={request.id} onPress={() => props.onOpenRequest(request)} style={({ pressed }) => [styles.notificationRow, pressed && styles.pressed]}>
+        <Pressable accessibilityRole="button" key={request.id} onPress={() => props.onOpenRequest(request)} style={({ pressed }) => [styles.notificationRow, pressed && styles.pressed]}>
           <View style={styles.notificationIcon}><Ionicons name={request.status === "matching" ? "search-outline" : request.status === "assigned" ? "person-add-outline" : request.status === "on_the_way" ? "bicycle-outline" : request.status === "in_progress" ? "construct-outline" : "checkmark-circle-outline"} size={21} color={C.primary} /></View>
           <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{requestTitle(request.status)}</Text><Text style={styles.rowSub}>{request.taskTitle} · {request.address}</Text><Text style={styles.smallMuted}>{request.requestedOn}</Text></View>
           <Ionicons name="chevron-forward" size={16} color={C.subtle} />
@@ -1449,9 +1453,9 @@ function AddressesScreen(props: { addresses: string[]; onBack: () => void; onAdd
   const [address, setAddress] = useState("");
   return <View style={styles.flex}><BackHeader title="Saved addresses" onBack={props.onBack} /><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.subPageContent}>
     <Text style={styles.formSubtitle}>Choose a saved location when making a request, or add another one.</Text>
-    {props.addresses.map((item) => <View key={item} style={styles.addressRow}><View style={styles.menuIcon}><Ionicons name="location-outline" size={19} color={C.primary} /></View><Text style={styles.addressText}>{item}</Text><Pressable onPress={() => props.onRemove(item)} hitSlop={8}><Ionicons name="trash-outline" size={18} color={C.rose} /></Pressable></View>)}
-    <Text style={styles.inputLabel}>Add an address</Text><TextInput value={address} onChangeText={setAddress} style={styles.textInput} placeholder="Street, area, city" placeholderTextColor={C.subtle} />
-    <AppButton label="Save address" icon="add" onPress={() => { if (!address.trim()) return; props.onAdd(address.trim()); setAddress(""); }} />
+    {props.addresses.map((item) => <View key={item} style={styles.addressRow}><View style={styles.menuIcon}><Ionicons name="location-outline" size={19} color={C.primary} /></View><Text style={styles.addressText}>{item}</Text><Pressable accessibilityRole="button" accessibilityLabel={"Remove address " + item} onPress={() => Alert.alert("Remove saved address?", item, [{ text: "Keep", style: "cancel" }, { text: "Remove", style: "destructive", onPress: () => props.onRemove(item) }])} hitSlop={8}><Ionicons name="trash-outline" size={18} color={C.rose} /></Pressable></View>)}
+    <Text style={styles.inputLabel}>Add an address</Text><TextInput accessibilityLabel="New saved address" value={address} onChangeText={setAddress} autoCapitalize="words" style={styles.textInput} placeholder="Street, area, city" placeholderTextColor={C.subtle} />
+    <AppButton label="Save address" icon="add" disabled={!address.trim()} onPress={() => { const value = address.trim().replace(/\s+/g, " "); if (value.length < 6) { Alert.alert("Add a fuller address", "Include a street or building and neighbourhood."); return; } if (props.addresses.some((item) => item.toLowerCase() === value.toLowerCase())) { Alert.alert("Address already saved", "Choose the existing address or enter a different one."); return; } props.onAdd(value); setAddress(""); }} />
   </ScrollView></View>;
 }
 function ProfileEditScreen(props: { name: string; email: string; phone: string; onBack: () => void; onSave: (name: string, email: string, phone: string) => void }) {
@@ -1459,10 +1463,10 @@ function ProfileEditScreen(props: { name: string; email: string; phone: string; 
   const [email, setEmail] = useState(props.email);
   const [phone, setPhone] = useState(props.phone);
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}><BackHeader title="Edit profile" onBack={props.onBack} /><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.subPageContent}>
-    <Text style={styles.inputLabel}>Full name</Text><TextInput value={name} onChangeText={setName} style={styles.textInput} placeholder="Your name" placeholderTextColor={C.subtle} />
-    <Text style={styles.inputLabel}>Email address</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={styles.textInput} placeholder="you@example.com" placeholderTextColor={C.subtle} />
-    <Text style={styles.inputLabel}>Phone number</Text><TextInput value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.textInput} placeholder="+234..." placeholderTextColor={C.subtle} />
-    <AppButton label="Save changes" onPress={() => { if (!name.trim() || !email.trim()) { Alert.alert("Complete your profile", "Name and email are required."); return; } props.onSave(name.trim(), email.trim(), phone.trim()); }} />
+    <Text style={styles.inputLabel}>Full name</Text><TextInput accessibilityLabel="Full name" value={name} onChangeText={setName} autoCapitalize="words" style={styles.textInput} placeholder="Your name" placeholderTextColor={C.subtle} />
+    <Text style={styles.inputLabel}>Email address</Text><TextInput accessibilityLabel="Email address" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={styles.textInput} placeholder="you@example.com" placeholderTextColor={C.subtle} />
+    <Text style={styles.inputLabel}>Phone number</Text><TextInput accessibilityLabel="Phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.textInput} placeholder="+234..." placeholderTextColor={C.subtle} />
+    <AppButton label="Save changes" onPress={() => { if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim())) { Alert.alert("Check your details", "Enter your full name and a valid email address."); return; } props.onSave(name.trim(), email.trim().toLowerCase(), phone.trim()); }} />
     <Text style={styles.formFootnote}>Profile changes are saved on this device in the demo.</Text>
   </ScrollView></KeyboardAvoidingView>;
 }
