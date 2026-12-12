@@ -16,13 +16,13 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, startHelperPhoneVerification, confirmHelperPhoneVerification } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification } from "./src/native/api";
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "you";
-type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre";
+type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "helper-phone-verification" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre";
 const STORAGE_KEY = "neighbourhood-help-native-demo-v1";
 const CURRENT_HELPER_ID = "helper-kemi";
 
@@ -173,6 +173,45 @@ function LiveHelperWorkspaceScreen(props: {
     </> : null}
     <Text style={styles.formFootnote}>Last refreshed {new Date(work.generated_at).toLocaleTimeString()} · Job changes are validated and recorded by the server.</Text>
   </ScrollView>;
+}
+
+function HelperPhoneVerificationScreen(props: { phone: string; onBack: () => void; onVerified: () => void }) {
+  const [phone, setPhone] = useState(props.phone);
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const sendCode = async () => {
+    if (!/^\+[1-9]\d{7,14}$/.test(phone.trim())) { Alert.alert("Check phone number", "Use an international number with country code, such as +234..."); return; }
+    setSending(true);
+    try { await startHelperPhoneVerification(phone.trim()); setSent(true); Alert.alert("Code sent", "Enter the six-digit SMS code sent to your phone."); }
+    catch (error) { Alert.alert("SMS verification unavailable", error instanceof Error ? error.message : "Supabase phone verification is not configured yet. The SMS provider must be enabled first."); }
+    finally { setSending(false); }
+  };
+  const verifyCode = async () => {
+    if (!/^\d{6}$/.test(code.trim())) { Alert.alert("Enter the code", "Enter the six-digit code from your SMS."); return; }
+    setVerifying(true);
+    try { await confirmHelperPhoneVerification(phone.trim(), code.trim()); Alert.alert("Phone verified", "Your helper profile now records this phone as verified."); props.onVerified(); }
+    catch (error) { Alert.alert("Phone not verified", error instanceof Error ? error.message : "The code could not be confirmed."); }
+    finally { setVerifying(false); }
+  };
+  return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <BackHeader title="Verify phone number" onBack={props.onBack} />
+    <ScrollView contentContainerStyle={styles.subPageContent} keyboardShouldPersistTaps="handled">
+      <View style={styles.successIcon}><Ionicons name="phone-portrait-outline" size={29} color={C.primary} /></View>
+      <Text style={styles.formTitle}>Confirm your phone number.</Text>
+      <Text style={styles.formSubtitle}>A helper must verify their phone before going online or receiving customer requests. The number must match the one on the helper application.</Text>
+      <Text style={styles.inputLabel}>Phone number (international format)</Text>
+      <TextInput accessibilityLabel="Phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoCapitalize="none" style={styles.textInput} placeholder="+2348012345678" placeholderTextColor={C.subtle} />
+      <AppButton label={sent ? "Resend SMS code" : "Send SMS code"} icon="send-outline" loading={sending} onPress={() => { void sendCode(); }} />
+      {sent ? <>
+        <Text style={styles.inputLabel}>Six-digit verification code</Text>
+        <TextInput accessibilityLabel="SMS verification code" value={code} onChangeText={(value) => setCode(value.replace(/[^0-9]/g, "").slice(0, 6))} keyboardType="number-pad" maxLength={6} style={styles.textInput} placeholder="000000" placeholderTextColor={C.subtle} />
+        <AppButton label="Verify phone" icon="shield-checkmark-outline" loading={verifying} disabled={code.length !== 6} onPress={() => { void verifyCode(); }} />
+      </> : null}
+      <View style={styles.noticeBox}><Ionicons name="lock-closed-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>SMS sending is controlled by Supabase Auth. A Twilio SMS/Verify provider must be configured in the Supabase Auth settings before a real SMS can be sent. A successful code is matched against your helper application before the database marks your phone verified.</Text></View>
+    </ScrollView>
+  </KeyboardAvoidingView>;
 }
 
 function OperationsReviewDashboardScreen(props: {
@@ -1151,6 +1190,7 @@ function NativeApp() {
         <View style={styles.profileCard}><Avatar initials={displayName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} /><View style={{ flex: 1 }}><Text style={styles.profileName}>{displayName}</Text><Text style={styles.rowSub}>{isLiveApproved ? (state.helperApplication?.services.map((id) => serviceFor(id).shortName).join(", ") || "Approved helper") : currentHelper.specialty}</Text><Text style={styles.memberLabel}>{isLiveApproved ? "LIVE VERIFIED HELPER" : isLiveBlocked ? "VERIFICATION REQUIRED" : "DEMO PROFILE ONLY"}</Text></View></View>
         {isLiveApproved ? <View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Your live helper access has passed the server's approval, photo and phone checks.</Text></View> : <View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>{isLiveBlocked ? helperSessionMessage : "This is sample helper data only. It is not approved for real work."}</Text></View>}
         {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Application status" detail={state.helperApplication.remoteStatus?.replaceAll("_", " ") ?? "Local preview application"} onPress={openApplicationStatus} /> : null}
+        <MenuRow icon="phone-portrait-outline" title="Verify phone number" detail="Required before receiving live customer requests" onPress={() => { setReturnTab("you"); setView("helper-phone-verification"); }} />
         <MenuRow icon="create-outline" title="Edit work profile" detail="The live helper profile is managed after reviewer approval." onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
         <MenuRow icon="briefcase-outline" title="Services" detail={isLiveApproved ? (state.helperApplication?.services.map((id) => serviceFor(id).shortName).join(", ") || "Approved services") : currentHelper.services.map((id) => serviceFor(id).shortName).join(", ")} onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
         <MenuRow icon="location-outline" title="Service areas" detail={isLiveApproved ? (state.helperApplication?.areas.join(", ") || "Approved areas") : currentHelper.areas.join(", ")} onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
@@ -1179,6 +1219,7 @@ function NativeApp() {
   else if (view === "routine-compose") body = <RoutineComposeScreen routine={editingRoutine} addresses={state.savedAddresses} onBack={() => { setEditingRoutine(null); goBack(); }} onSave={saveRoutine} />;
   else if (view === "notification-settings") body = <NotificationPreferencesScreen preferences={state.notificationPreferences} onBack={goBack} onChange={(preferences) => setState((previous) => ({ ...previous, notificationPreferences: preferences }))} />;
   else if (view === "trust-safety") body = <TrustSafetyScreen onBack={goBack} onContactSupport={openSupport} />;
+  else if (view === "helper-phone-verification") body = <HelperPhoneVerificationScreen phone={state.helperApplication?.phone ?? state.phone} onBack={goBack} onVerified={() => { void refreshLiveHelperWork(); setView("you"); }} />;
   else if (view === "operations-dashboard") body = <OperationsReviewDashboardScreen queue={reviewQueue} loading={reviewQueueLoading} error={reviewQueueError} onBack={goBack} onRefresh={() => { void loadReviewQueue(); }} onOpenEvidence={openReviewerEvidence} onReviewEvidence={(id, decision) => { void decideEvidence(id, decision); }} onDecideApplication={(id, decision) => { void decideApplication(id, decision); }} />;
   else if (view === "operations-preview") body = <OperationsPreviewScreen section={operationsSection} onSectionChange={setOperationsSection} requests={state.requests} application={state.helperApplication} supportCases={state.supportCases} onBack={() => { setState((previous) => ({ ...previous, entryCompleted: false })); setView("home"); }} />;
   else if (view === "privacy-data") body = <PrivacyDataScreen onBack={goBack} onClear={() => Alert.alert("Reset to sample data?", "This restores the original sample profile, requests and routines on this device and discards your local demo edits. No online account is affected because this preview has no backend account.", [{ text: "Keep my changes", style: "cancel" }, { text: "Reset preview", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setTrackingRequestId(null); setSelectedRequestId(null); } }])} />;

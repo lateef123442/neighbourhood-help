@@ -430,3 +430,24 @@ export function subscribeToMyNotifications(
     .subscribe();
   return () => { void supabase.removeChannel(channel); };
 }
+
+
+export async function startHelperPhoneVerification(phone: string): Promise<void> {
+  const normalized = phone.trim();
+  if (!/^\+[1-9]\d{7,14}$/.test(normalized)) throw new Error("Enter a valid international phone number including its country code.");
+  const { data, error } = await supabase.auth.updateUser({ phone: normalized });
+  if (error) throw new Error(error.message || "Supabase could not send the phone verification code.");
+  if (!data.user) throw new Error("The phone verification request did not return an account.");
+}
+
+export async function confirmHelperPhoneVerification(phone: string, code: string): Promise<void> {
+  const normalized = phone.trim();
+  const token = code.trim();
+  if (!/^\+[1-9]\d{7,14}$/.test(normalized) || !/^\d{6}$/.test(token)) {
+    throw new Error("Enter the six-digit code sent to your international phone number.");
+  }
+  const { error } = await supabase.auth.verifyOtp({ phone: normalized, token, type: "phone_change" });
+  if (error) throw new Error(error.message || "The phone verification code could not be confirmed.");
+  const synced = await authenticatedFunctionFetch<{ verified: boolean; phone_e164: string }>("neighbourhood-help-helper-phone-sync", "GET");
+  if (!synced?.verified || synced.phone_e164 !== normalized) throw new Error("The phone was verified but could not be matched to the helper application.");
+}

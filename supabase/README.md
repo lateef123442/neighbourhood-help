@@ -11,6 +11,7 @@ Project: `neighbourhood-help-backend` (London, `eu-west-2`, ref `czfkfufhpigdxga
 - `neighbourhood-help-verification-review` (v2) — reviewer-only queue, short-lived (120-second) private viewing links for scan-clean pending evidence, per-file accept/reject decisions and application decisions. The database checks reviewer/admin role at every privileged step.
 - `neighbourhood-help-helper-jobs` (v2) — authenticated helper work/offer listing, accept/decline, availability, job-stage transitions and completion-code verification. It refuses live job access until the account is active, email verified, helper approved, identity/photo verified and phone verified.
 - `neighbourhood-help-notifications` — authenticated notification feed, mark-one-read and mark-all-read operations. It returns only notification metadata and safe aggregate references for the signed-in user.
+- `neighbourhood-help-helper-phone-sync` — confirms that Supabase Auth has a non-null `phone_confirmed_at`, then syncs that exact number to the helper database gate after matching it with the submitted application. It cannot mark an unverified phone as verified.
 
 Every Edge Function sets gateway JWT verification off only because it performs explicit Bearer-token verification via Supabase Auth `getUser`. Service-role operations remain inside Edge Function secrets. The database RPCs are revoked from `PUBLIC`, `anon` and `authenticated` and granted only to `service_role`.
 
@@ -31,6 +32,7 @@ Every Edge Function sets gateway JWT verification off only because it performs e
 13. `20261212190528` — server-controlled helper availability with identity and phone-verification gate
 14. `20261212191438` — enable pg_cron and user-scoped Realtime notifications
 15. `20261212191613` — scheduled matching retry, offer expiry and outbox notification worker
+16. `20261212192500` — sync Supabase Auth-confirmed helper phone into the marketplace gate
 
 The SQL sources are committed under `supabase/migrations/`; the original Express backend migrations remain under `backend/migrations/`.
 
@@ -50,7 +52,7 @@ The SQL sources are committed under `supabase/migrations/`; the original Express
 ## Required before production launch — still not configured
 
 1. **Malware scanning provider:** No antivirus provider is connected. Every uploaded file remains quarantined and cannot be opened by a reviewer until a real scanner calls the server-side scan-result workflow with a verified checksum. Do not mark files clean manually. Connect/approve a scanner provider and configure its authenticated callback before enabling evidence review.
-2. **Phone OTP:** No SMS/OTP provider is configured. `helper_profiles.verified_phone` remains false until a real phone verification flow is implemented. Therefore matching/acceptance stays blocked for every helper until phone verification is operational.
+2. **Phone OTP:** The app now has a phone-change OTP screen and a server sync endpoint. Supabase Auth phone sign-in remains disabled until a Twilio Verify service is configured (`sms_twilio_verify_account_sid`, `sms_twilio_verify_auth_token`, `sms_twilio_verify_message_service_sid`) and `external_phone_enabled` is enabled. Until then no helper can pass `verified_phone`, so matching/acceptance remains blocked.
 3. **Reviewer account:** No user has yet been granted `verification_reviewer` or `operations_admin`; the reviewer dashboard will correctly deny normal customer accounts. Assign the role only to a named, trusted, verified staff account through an audited admin process.
 4. **Email delivery:** Configure custom SMTP and test signup verification, resend and password recovery on a real device/mailbox.
 5. **Matching operations:** The scheduled worker now expires offers every minute and retries eligible requests every five minutes, with an initial 15-offer cap per request. Queue monitoring, a staffed operations runbook and a production incident/dead-letter dashboard are still required. Offers currently expire after 15 minutes.
