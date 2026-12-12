@@ -27,6 +27,6 @@ An accepted job progresses through assigned → on the way → in progress → a
 
 ## Location
 
-The request form requests foreground device location through Expo Location. The helper can share a current GPS position and, while the app remains open on the active job screen, enable foreground location updates. A demo route control previews movement without claiming to be GPS.
+The request form requests foreground device location through Expo Location. Customer and helper request-detail screens use a native map view with separate helper and service-destination markers when coordinates are available. The helper can share a current GPS position and, while the app remains open on the active job screen, enable foreground location updates. A demo route control previews movement without claiming to be GPS.
 
 iOS and Android control location permission. Background location updates, closed-app tracking and cross-device synchronisation are not included in this local preview.

@@ -7,6 +7,7 @@
 - React 19.3
 - TypeScript
 - Expo Location for foreground device location
+- React Native Maps for native customer/helper location views
 - AsyncStorage for local demo persistence
 - Expo Haptics for interaction feedback
 - Expo Vector Icons and React Native Safe Area Context
@@ -36,4 +37,4 @@ The interface is designed for phone use, not adapted from a desktop website: por
 - Payment authorisation, webhooks, refunds and helper payouts.
 - Data retention, privacy, security controls, monitoring and audit history.
 
-The repository currently contains a local mobile preview, not a production backend.
+The repository currently contains a local mobile preview, not a production backend. Native map tiles are available in Expo Go; app-store builds require the applicable Google Maps configuration and API credentials.

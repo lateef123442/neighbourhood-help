@@ -18,7 +18,7 @@ Install Expo Go on a compatible phone and scan the QR code, or run `npm run andr
 - Home and nearby service discovery.
 - Ten everyday, home-care, repair and delivery services.
 - Request creation with current device location or saved/manual address.
-- Request status, assigned helper and trip-location preview.
+- Request status, assigned helper and native map-based trip-location preview.
 - Recurring routines, support inbox, notifications, profile and saved addresses.
 
 ## Helper experience
@@ -26,11 +26,13 @@ Install Expo Go on a compatible phone and scan the QR code, or run `npm run andr
 - Matching request feed filtered by approved services, coverage area and capacity.
 - Accept or decline requests.
 - Assigned jobs and progression updates.
-- Foreground GPS sharing and a clearly labelled simulated route preview.
+- Foreground GPS sharing, native map markers and a clearly labelled simulated route preview.
 
 ## Important demo boundary
 
 This repository now starts as an Expo React Native app. The included data layer is a **single-device preview**: accounts are sample profiles, requests are persisted locally with AsyncStorage, and customer/helper changes do not sync between separate phones. GPS updates work while the app is open and the operating system grants location permission. Secure multi-device tracking, background tracking, production authentication, server-side matching, identity checks, push notifications, payments and payouts require the backend stage.
+
+The tracking map uses native map tiles and shows helper and service-destination markers when coordinates are available. Expo Go includes the map library for preview; store-distributed native binaries need the applicable map-provider configuration and API key.
 
 The completion code appears only in the customer view after the helper marks a job as ready for confirmation. It is never rendered in the helper workspace.
 
