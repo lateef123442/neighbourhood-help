@@ -19,7 +19,7 @@ export interface HelperSupportMessage { id: string; author: "helper" | "support"
 export interface NotificationPreferences { requestUpdates: boolean; routineReminders: boolean; communityNews: boolean; }
 export interface HelperAvailabilitySchedule { days: number[]; startTime: string; endTime: string; }
 export interface ServiceReview { id: string; requestId: string; helperId: string; rating: number; comment: string; submittedAt: string; }
-export interface SupportCase { id: string; requestId: string; category: string; description: string; status: "open"; createdAt: string; }
+export interface SupportCase { id: string; requestId: string; category: string; description: string; status: string; createdAt: string; }
 export interface HelperEvidenceStatus {
   id: string;
   kind: "profile_photo" | "identity_front" | "identity_back" | "qualification";

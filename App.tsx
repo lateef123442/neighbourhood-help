@@ -1255,6 +1255,37 @@ function NativeApp() {
     return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}><View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>DEMO PREVIEW · Sample jobs are stored only on this device.</Text></View><ScreenHeading title="My jobs" subtitle="Manage sample jobs in the preview." />{jobs.length ? jobs.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="briefcase-outline" title="No jobs assigned" detail="Accepted requests will appear here." />}</ScrollView>;
   };
 
+  const customerYou = () => (
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScreenHeading title="Your account" subtitle="Manage your profile, preferences and help." />
+      <View style={styles.profileCard}>
+        <Avatar initials={state.customerName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.profileName}>{state.customerName}</Text>
+          <Text style={styles.rowSub}>{state.email || "No email added"}</Text>
+          <Text style={styles.memberLabel}>CUSTOMER ACCOUNT</Text>
+        </View>
+      </View>
+      <SectionHeading title="Account settings" />
+      <MenuRow icon="person-outline" title="Personal details" detail={state.phone || "Add or update your contact details"} onPress={() => { setReturnTab("you"); setView("profile-edit"); }} />
+      <MenuRow icon="location-outline" title="Saved addresses" detail={`${state.savedAddresses.length} saved address${state.savedAddresses.length === 1 ? "" : "es"}`} onPress={() => { setReturnTab("you"); setView("addresses"); }} />
+      <MenuRow icon="repeat-outline" title="Service routines" detail={`${state.routines.filter((item) => item.active).length} active routine${state.routines.filter((item) => item.active).length === 1 ? "" : "s"}`} onPress={() => setView("routines")} />
+      <MenuRow icon="notifications-outline" title="Notification preferences" detail="Choose the updates you receive" onPress={() => { setReturnTab("you"); setView("notification-settings"); }} />
+      <MenuRow icon="card-outline" title="Payments and receipts" detail="Checkout, payment status and receipts" onPress={() => { setReturnTab("you"); setView("payments"); }} />
+      <SectionHeading title="Help and privacy" />
+      <MenuRow icon="help-circle-outline" title="Help Centre" detail="Answers to common questions" onPress={() => { setReturnTab("you"); setView("help-centre"); }} />
+      <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Your safety and account protection" onPress={() => { setReturnTab("you"); setView("trust-safety"); }} />
+      <MenuRow icon="lock-closed-outline" title="Data and privacy" detail="Request a copy of your data or account deletion" onPress={() => { setReturnTab("you"); setView("privacy-data"); }} />
+      <View style={styles.modeCard}>
+        <View style={styles.modeIcon}><Ionicons name="briefcase-outline" size={21} color={C.primary} /></View>
+        <View style={{ flex: 1 }}><Text style={styles.cardTitle}>Helper workspace</Text><Text style={styles.rowSub}>Switch to the helper side of the app.</Text></View>
+        <AppButton label="Switch" onPress={() => switchMode("helper")} compact variant="secondary" />
+      </View>
+      <MenuRow icon="log-out-outline" title="Sign out" detail="Sign out of this device" onPress={signOut} />
+      <Text style={styles.versionText}>Neighbourhood Help · Mobile preview 1.0</Text>
+    </ScrollView>
+  );
+
   const helperYou = () => {
     const isLiveApproved = helperSessionStatus === "ready" && Boolean(remoteHelperWork);
     const isLiveBlocked = helperSessionStatus === "blocked";
