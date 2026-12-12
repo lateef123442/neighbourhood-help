@@ -207,6 +207,40 @@ export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onH
   </View>;
 }
 
+
+export function HelperApplicationStatusScreen({ application, onBack, onPreviewHelper }: {
+  application: HelperApplicationDraft;
+  onBack: () => void;
+  onPreviewHelper: () => void;
+}) {
+  return <View style={s.screen}>
+    <View style={{ paddingHorizontal: 22, paddingTop: 12 }}><BackBar onBack={onBack} /></View>
+    <View style={s.centerPage}>
+      <View style={s.successIcon}><Ionicons name="time-outline" size={31} color={C.primary} /></View>
+      <Text style={s.reviewEyebrow}>HELPER APPLICATION</Text>
+      <Text style={[s.formTitle, { textAlign: "center", marginTop: 8 }]}>Under review</Text>
+      <Text style={[s.formDescription, { textAlign: "center" }]}>Your application is saved on this device. Approval checks have not been performed in this preview.</Text>
+      <View style={s.summaryCard}>
+        <Text style={s.summaryLabel}>APPLICATION DETAILS</Text>
+        <Text style={s.summaryValue}>{application.fullName}</Text>
+        <Text style={s.summaryDetail}>{application.email}</Text>
+        <Text style={s.summaryDetail}>{application.phone}</Text>
+        <View style={s.summaryDivider} />
+        <Text style={s.summaryLabel}>SERVICES</Text>
+        <Text style={s.summaryDetail}>{application.services.map((id) => SERVICES.find((item) => item.id === id)?.shortName ?? id).join(" · ")}</Text>
+        <View style={s.summaryDivider} />
+        <Text style={s.summaryLabel}>COVERAGE AREAS</Text>
+        <Text style={s.summaryDetail}>{application.areas.join(" · ")}</Text>
+        <View style={s.summaryDivider} />
+        <Text style={s.summaryLabel}>SUBMITTED</Text>
+        <Text style={s.summaryDetail}>{new Date(application.submittedAt).toLocaleString()}</Text>
+      </View>
+      <View style={s.reviewStatus}><View style={s.pendingDot} /><View style={{ flex: 1 }}><Text style={s.valueTitle}>Waiting for verification</Text><Text style={s.valueDetail}>Real helpers must be approved and photo-checked before they receive customer requests.</Text></View></View>
+      <PrimaryButton label="Preview the approved helper demo" secondary icon="briefcase-outline" onPress={onPreviewHelper} />
+    </View>
+  </View>;
+}
+
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.background },
   welcomeContent: { paddingHorizontal: 22, paddingTop: 18, paddingBottom: 34 },
@@ -262,7 +296,7 @@ const s = StyleSheet.create({
   demoNoteText: { color: C.secondary, fontSize: 10, lineHeight: 15, flex: 1, marginTop: 10 },
   legalNote: { color: C.subtle, fontSize: 10, lineHeight: 15, textAlign: "center", marginTop: 17 },
   centerPage: { flex: 1, backgroundColor: C.background, alignItems: "center", justifyContent: "center", paddingHorizontal: 24, paddingVertical: 28 },
-  largeIcon: { width: 62, height: 62, borderRadius: 21, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center', marginTop: 8 },
+  largeIcon: { width: 62, height: 62, borderRadius: 21, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center", marginTop: 8 },
   successIcon: { width: 72, height: 72, borderRadius: 25, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 17 },
   stepEyebrow: { color: C.primary, fontSize: 9, fontWeight: "900", letterSpacing: 1.3, marginTop: 10, marginBottom: 9 },
   progressTrack: { height: 5, backgroundColor: "#E2E9E3", borderRadius: 8, overflow: "hidden", marginBottom: 14 },
