@@ -1118,13 +1118,15 @@ function NativeApp() {
   };
 
   const customerHome = () => {
+    const hour = new Date().getHours();
+    const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
     const active = state.requests.find((item) => !["completed", "cancelled"].includes(item.status));
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.homeTopRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.eyebrow}>NEIGHBOURHOOD HELP</Text>
-            <Text style={styles.homeTitle}>Good morning, {state.customerName.split(" ")[0]}</Text>
+            <Text style={styles.homeTitle}>{greeting}, {state.customerName.split(" ")[0]}</Text>
             <Pressable accessibilityRole="button" style={styles.locationLine} onPress={() => { setReturnTab("home"); setView("addresses"); }}>
               <Ionicons name="location-outline" size={15} color={C.primary} />
               <Text style={styles.locationText}>{state.area}, Lagos</Text>
@@ -1133,7 +1135,7 @@ function NativeApp() {
           </View>
           <View style={styles.homeActions}>
             <IconButton icon="notifications-outline" label="Open notifications" onPress={() => { setReturnTab("home"); setView("notifications"); }} />
-            <Avatar initials={state.customerName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} />
+            <Pressable accessibilityRole="button" accessibilityLabel="Open your account" onPress={() => setView("you")} style={({ pressed }) => [pressed && styles.pressed]}><Avatar initials={state.customerName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} /></Pressable>
           </View>
         </View>
 
@@ -1188,7 +1190,7 @@ function NativeApp() {
         <ScreenHeading title="Your requests" subtitle="Keep track of the help you've arranged." right={<IconButton icon="add" label="Create a new request" onPress={() => startCompose(null)} />} />
         <View style={styles.filterRow}>
           {(["all", "active", "completed", "cancelled"] as const).map((filter) => (
-            <Pressable accessibilityRole="button" key={filter} onPress={() => setRequestFilter(filter)} style={[styles.filterChip, requestFilter === filter && styles.filterChipActive]}>
+            <Pressable accessibilityRole="button" accessibilityState={{ selected: requestFilter === filter }} key={filter} onPress={() => setRequestFilter(filter)} style={[styles.filterChip, requestFilter === filter && styles.filterChipActive]}>
               <Text style={[styles.filterText, requestFilter === filter && styles.filterTextActive]}>{filter === "all" ? "All" : filter === "active" ? "Active" : filter === "completed" ? "Completed" : "Cancelled"}</Text>
             </Pressable>
           ))}
@@ -1258,11 +1260,11 @@ function NativeApp() {
         <View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>DEMO PREVIEW · This sample helper is not a real approved account and cannot receive live jobs.</Text></View>
         <View style={styles.homeTopRow}>
           <View style={{ flex: 1 }}><Text style={styles.eyebrow}>HELPER WORKSPACE · PREVIEW</Text><Text style={styles.homeTitle}>Hello, {currentHelper.name.split(" ")[0]}</Text><Text style={styles.homeSub}>Ready to help your neighbourhood?</Text></View>
-          <Avatar initials={currentHelper.initials} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Open helper profile" onPress={() => setView("you")} style={({ pressed }) => [pressed && styles.pressed]}><Avatar initials={currentHelper.initials} /></Pressable>
         </View>
         <View style={styles.helperStatusCard}>
           <View style={styles.helperStatusTop}>
-            <View style={{ flex: 1 }}><Text style={styles.helperStatusTitle}>{state.helperOnline ? "You're online" : "You're offline"}</Text><Text style={styles.helperStatusSub}>{state.helperOnline ? "You can receive suitable requests." : "New requests are paused for now."}</Text></View>
+            <View style={{ flex: 1 }}><Text style={styles.helperStatusTitle}>{state.helperOnline ? "Marked online · Preview" : "You're offline"}</Text><Text style={styles.helperStatusSub}>{state.helperOnline ? "This sample workspace cannot receive real customer jobs." : "Your sample availability is paused."}</Text></View>
             <Switch accessibilityLabel="Helper availability" value={state.helperOnline} onValueChange={(value) => setState((previous) => ({ ...previous, helperOnline: value }))} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={state.helperOnline ? C.primary : "#FFFFFF"} />
           </View>
           <View style={styles.helperStats}>
@@ -1283,7 +1285,8 @@ function NativeApp() {
     if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="offers" work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
     if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="Available requests" onBack={goBack} /><View style={styles.subPageContent}><Text style={styles.formTitle}>Live offers unavailable</Text><Text style={styles.formSubtitle}>{helperSessionMessage}</Text><AppButton label="Refresh eligibility" onPress={() => { void refreshLiveHelperWork(); }} /></View></View>;
     return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-      <ScreenHeading title="Available requests" subtitle="Only requests matching your approved services and service area appear here." />
+      <View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>DEMO PREVIEW · These sample requests are stored on this device. They are not live customer assignments.</Text></View>
+      <ScreenHeading title="Available requests" subtitle="Sample requests are shown for exploring the helper workflow. Live offers require a verified helper account." />
       {!state.helperOnline ? <EmptyState icon="pause-circle-outline" title="You're offline" detail="Turn your availability on from the Home tab." /> : eligibleRequests.length ? eligibleRequests.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "requests")} />) : <EmptyState icon="search-outline" title="No matching requests yet" detail="New requests appear when your service, area and capacity match." />}
     </ScrollView>;
   };
