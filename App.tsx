@@ -2232,6 +2232,23 @@ function RoutineComposeScreen(props: {
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const saveLock = useRef(false);
+  useEffect(() => {
+    const routine = props.routine;
+    setServiceId(routine?.serviceId ?? SERVICES[0].id);
+    setTitle(routine?.title ?? "");
+    setAddress(routine?.address ?? props.addresses[0] ?? "");
+    setFrequency(routine?.frequency ?? "Weekly");
+    const next = routine?.scheduledAt ? new Date(routine.scheduledAt) : new Date();
+    if (!routine?.scheduledAt || !Number.isFinite(next.getTime())) {
+      next.setDate(next.getDate() + 1);
+      next.setHours(9, 0, 0, 0);
+    }
+    setFirstRun(next);
+    setShowDatePicker(false);
+    setShowTimePicker(false);
+    setSaving(false);
+    saveLock.current = false;
+  }, [props.routine?.id, props.routine?.serviceId, props.routine?.title, props.routine?.address, props.routine?.frequency, props.routine?.scheduledAt, props.addresses[0]]);
   const nextDate = firstRun.toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
 
   return (
@@ -2415,6 +2432,12 @@ function IssueReportScreen({ request, existingCase, onBack, onSave }: {
   const [description, setDescription] = useState(existingCase?.description ?? "");
   const [saving, setSaving] = useState(false);
   const saveLock = useRef(false);
+  useEffect(() => {
+    setCategory(existingCase?.category ?? "Service quality");
+    setDescription(existingCase?.description ?? "");
+    setSaving(false);
+    saveLock.current = false;
+  }, [request.id, existingCase?.id, existingCase?.category, existingCase?.description]);
   const categories = ["Service quality", "Helper conduct", "Safety concern", "Missing item", "Schedule problem", "Other"];
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
     <BackHeader title="Report an issue" onBack={onBack} />
@@ -2457,6 +2480,12 @@ function CustomerReviewScreen({ request, helper, existingReview, onBack, onSave 
   const [comment, setComment] = useState(existingReview?.comment ?? "");
   const [saving, setSaving] = useState(false);
   const saveLock = useRef(false);
+  useEffect(() => {
+    setRating(existingReview?.rating ?? 5);
+    setComment(existingReview?.comment ?? "");
+    setSaving(false);
+    saveLock.current = false;
+  }, [request.id, existingReview?.id, existingReview?.rating, existingReview?.comment]);
   const labels = ["", "Poor", "Fair", "Good", "Very good", "Excellent"];
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
     <BackHeader title="Rate your service" onBack={onBack} />
@@ -2631,6 +2660,11 @@ function ProfileEditScreen(props: { name: string; email: string; phone: string; 
   const [name, setName] = useState(props.name);
   const [email, setEmail] = useState(props.email);
   const [phone, setPhone] = useState(props.phone);
+  useEffect(() => {
+    setName(props.name);
+    setEmail(props.email);
+    setPhone(props.phone);
+  }, [props.name, props.email, props.phone]);
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}><BackHeader title="Edit profile" onBack={props.onBack} /><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.subPageContent}>
     <Text style={styles.inputLabel}>Full name</Text><TextInput accessibilityLabel="Full name" value={name} onChangeText={setName} autoCapitalize="words" style={styles.textInput} placeholder="Your name" placeholderTextColor={C.subtle} />
     <Text style={styles.inputLabel}>Email address</Text><TextInput accessibilityLabel="Email address" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={styles.textInput} placeholder="you@example.com" placeholderTextColor={C.subtle} />
