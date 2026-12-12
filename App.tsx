@@ -18,7 +18,7 @@ import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "you";
-type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "application-status" | "trust-safety";
+type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "application-status" | "trust-safety";
 const STORAGE_KEY = "neighbourhood-help-native-demo-v1";
 const CURRENT_HELPER_ID = "helper-kemi";
 
@@ -101,7 +101,7 @@ function NativeApp() {
   const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null);
   const [requestFilter, setRequestFilter] = useState<"all" | "active" | "completed" | "cancelled">("all");
 
-  const currentHelper = HELPERS.find((item) => item.id === CURRENT_HELPER_ID) ?? HELPERS[0];
+  const currentHelper = state.helperProfile ?? HELPERS.find((item) => item.id === CURRENT_HELPER_ID) ?? HELPERS[0];
   const selectedRequest = state.requests.find((item) => item.id === selectedRequestId) ?? null;
   const currentHelperJobs = state.requests.filter((item) => item.helperId === currentHelper.id && !["completed", "cancelled"].includes(item.status)).length;
   const eligibleRequests = useMemo(() => state.requests.filter((request) =>
@@ -516,8 +516,9 @@ function NativeApp() {
       <ScreenHeading title="Helper profile" subtitle="Your work profile and availability." />
       <View style={styles.profileCard}><Avatar initials={currentHelper.initials} /><View style={{ flex: 1 }}><Text style={styles.profileName}>{currentHelper.name}</Text><Text style={styles.rowSub}>{currentHelper.specialty}</Text><Text style={styles.memberLabel}>VERIFIED HELPER · {currentHelper.rating.toFixed(1)} ★</Text></View></View>
       <View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Your demo profile is approved and photo-checked.</Text></View>
-      <MenuRow icon="briefcase-outline" title="Services" detail={currentHelper.services.map((id) => serviceFor(id).shortName).join(", ")} onPress={() => Alert.alert("Your services", currentHelper.services.map((id) => serviceFor(id).name).join("\n"))} />
-      <MenuRow icon="location-outline" title="Service areas" detail={currentHelper.areas.join(", ")} onPress={() => Alert.alert("Your areas", currentHelper.areas.join("\n"))} />
+      <MenuRow icon="create-outline" title="Edit work profile" detail="Update your name, skills and service areas" onPress={() => setView("helper-profile-edit")} />
+      <MenuRow icon="briefcase-outline" title="Services" detail={currentHelper.services.map((id) => serviceFor(id).shortName).join(", ")} onPress={() => setView("helper-profile-edit")} />
+      <MenuRow icon="location-outline" title="Service areas" detail={currentHelper.areas.join(", ")} onPress={() => setView("helper-profile-edit")} />
       {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Application status" detail="Your application is awaiting review" onPress={openApplicationStatus} /> : null}
       <MenuRow icon="settings-outline" title="Availability" detail={state.helperOnline ? "Online and receiving requests" : "Offline"} onPress={() => setState((previous) => ({ ...previous, helperOnline: !previous.helperOnline }))} />
       <View style={styles.modeCard}><View style={styles.modeIcon}><Ionicons name="person-outline" size={21} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.cardTitle}>Customer view</Text><Text style={styles.rowSub}>Return to the customer app.</Text></View><AppButton label="Switch" onPress={() => switchMode("customer")} compact variant="secondary" /></View>
@@ -542,6 +543,7 @@ function NativeApp() {
   else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onOpenRequest={(request) => openDetail(request, returnTab)} requests={state.requests} />;
   else if (view === "addresses") body = <AddressesScreen addresses={state.savedAddresses} onBack={goBack} onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))} onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))} />;
   else if (view === "profile-edit") body = <ProfileEditScreen name={state.customerName} email={state.email} phone={state.phone} onBack={goBack} onSave={(name, email, phone) => { setState((previous) => ({ ...previous, customerName: name, email, phone })); setView("you"); }} />;
+  else if (view === "helper-profile-edit") body = <HelperProfileEditScreen helper={currentHelper} onBack={goBack} onSave={(profile) => { setState((previous) => ({ ...previous, helperProfile: { ...currentHelper, ...profile } })); setView("you"); Alert.alert("Work profile updated", "Your local helper preview profile has been saved."); }} />;
   else if (view === "application-status" && state.helperApplication) body = <HelperApplicationStatusScreen application={state.helperApplication} onBack={goBack} onPreviewHelper={previewApprovedHelperDemo} />;
 
   const isTabView = ["home", "requests", "routines", "inbox", "jobs", "you"].includes(view);
@@ -596,6 +598,58 @@ function NativeApp() {
   );
 }
 
+
+
+const HELPER_COVERAGE_AREAS = ["Yaba", "Surulere", "Gbagada", "Ikeja", "Maryland", "Lekki", "Victoria Island", "Agege", "Festac", "Ikorodu", "Ajah"];
+
+function HelperProfileEditScreen({ helper, onBack, onSave }: {
+  helper: Helper;
+  onBack: () => void;
+  onSave: (profile: Pick<Helper, "name" | "initials" | "specialty" | "services" | "areas">) => void;
+}) {
+  const [name, setName] = useState(helper.name);
+  const [specialty, setSpecialty] = useState(helper.specialty);
+  const [services, setServices] = useState(helper.services);
+  const [areas, setAreas] = useState(helper.areas);
+  const toggle = (values: string[], value: string, setValues: (items: string[]) => void) => {
+    setValues(values.includes(value) ? values.filter((item) => item !== value) : [...values, value]);
+  };
+  return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <BackHeader title="Edit work profile" onBack={onBack} />
+    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
+      <Text style={styles.formTitle}>Keep your work profile up to date.</Text>
+      <Text style={styles.formSubtitle}>Customers see an accurate description when you're assigned. Changes here are stored only in this device preview.</Text>
+      <Text style={styles.inputLabel}>Full name</Text>
+      <TextInput value={name} onChangeText={setName} autoCapitalize="words" placeholder="Your full name" placeholderTextColor={C.subtle} style={styles.textInput} />
+      <Text style={styles.inputLabel}>What best describes your work?</Text>
+      <TextInput value={specialty} onChangeText={setSpecialty} placeholder="e.g. Home and errands helper" placeholderTextColor={C.subtle} style={styles.textInput} />
+      <Text style={styles.inputLabel}>Services you provide</Text>
+      <View style={styles.helperChoiceList}>{SERVICES.map((service) => {
+        const selected = services.includes(service.id);
+        return <Pressable key={service.id} onPress={() => toggle(services, service.id, setServices)} style={[styles.helperChoice, selected && styles.helperChoiceActive]}>
+          <ServiceIcon service={service} size={18} /><Text style={[styles.helperChoiceText, selected && styles.helperChoiceTextActive]}>{service.name}</Text>
+          <Ionicons name={selected ? "checkbox" : "square-outline"} size={19} color={selected ? C.primary : C.subtle} />
+        </Pressable>;
+      })}</View>
+      <Text style={styles.inputLabel}>Neighbourhoods you cover</Text>
+      <View style={styles.choiceGrid}>{HELPER_COVERAGE_AREAS.map((area) => {
+        const selected = areas.includes(area);
+        return <Pressable key={area} onPress={() => toggle(areas, area, setAreas)} style={[styles.choiceChip, selected && styles.choiceChipActive]}>
+          <Text style={[styles.choiceText, selected && styles.choiceTextActive]}>{area}</Text>
+          {selected ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}
+        </Pressable>;
+      })}</View>
+      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>In production, changes to skills and coverage may need approval before they affect request matching. This preview updates local helper eligibility immediately.</Text></View>
+      <AppButton label="Save work profile" icon="checkmark" onPress={() => {
+        if (!name.trim() || !specialty.trim()) { Alert.alert("Complete your profile", "Add your name and a short work description."); return; }
+        if (!services.length || !areas.length) { Alert.alert("Choose your coverage", "Select at least one service and one neighbourhood."); return; }
+        const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+        onSave({ name: name.trim(), initials, specialty: specialty.trim(), services, areas });
+      }} />
+      <Text style={styles.formFootnote}>Approval status, photo-check status, rating and completed-job totals are not editable here.</Text>
+    </ScrollView>
+  </KeyboardAvoidingView>;
+}
 
 function SafetyTip(props: { icon: keyof typeof Ionicons.glyphMap; title: string; detail: string }) {
   return <View style={styles.safetyTip}>
@@ -1055,6 +1109,11 @@ const styles = StyleSheet.create({
   notificationAction: { paddingVertical: 16 },
   addressRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line },
   addressText: { flex: 1, color: C.ink, fontSize: 12, lineHeight: 17 },
+  helperChoiceList: { gap: 7 },
+  helperChoice: { minHeight: 52, borderWidth: 1, borderColor: C.line, borderRadius: 13, backgroundColor: C.surface, paddingHorizontal: 11, flexDirection: "row", alignItems: "center", gap: 10 },
+  helperChoiceActive: { borderColor: C.primary, backgroundColor: C.primarySoft },
+  helperChoiceText: { color: C.ink, fontSize: 11, fontWeight: "600", flex: 1 },
+  helperChoiceTextActive: { color: C.primary, fontWeight: "800" },
   safetyIntro: { backgroundColor: C.primaryDark, borderRadius: 19, padding: 18, marginBottom: 16 },
   safetyIntroIcon: { width: 49, height: 49, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.16)", alignItems: "center", justifyContent: "center", marginBottom: 13 },
   safetyIntroTitle: { color: "#FFFFFF", fontSize: 19, fontWeight: "800" },

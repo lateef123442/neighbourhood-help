@@ -33,7 +33,7 @@ export interface AppState {
   entryCompleted: boolean;
   helperApplication: HelperApplicationDraft | null;
   mode: AppMode; customerName: string; email: string; phone: string; area: string; savedAddresses: string[];
-  helperOnline: boolean; requests: ServiceRequest[]; routines: Routine[]; messages: SupportMessage[]; declinedRequestIds: string[];
+  helperOnline: boolean; helperProfile: Helper | null; requests: ServiceRequest[]; routines: Routine[]; messages: SupportMessage[]; declinedRequestIds: string[];
 }
 
 export const SERVICES: Service[] = [
@@ -61,7 +61,7 @@ export const INITIAL_STATE: AppState = {
   entryCompleted: false, helperApplication: null,
   mode: "customer", customerName: "Sarah Adeyemi", email: "sarah.adeyemi@example.com", phone: "+234 803 555 0192",
   area: "Yaba", savedAddresses: ["14 Borno Way, Alagomeji, Yaba", "8 Herbert Macaulay Way, Yaba"],
-  helperOnline: true, declinedRequestIds: [],
+  helperOnline: true, helperProfile: null, declinedRequestIds: [],
   requests: [
     {
       id: "NH-2048", serviceId: "waste", taskTitle: "Household waste pickup",
