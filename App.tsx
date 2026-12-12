@@ -1106,7 +1106,22 @@ function SupportComposer({ onSend }: { onSend: (text: string) => void }) {
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
   const sendLock = useRef(false);
-  return <View style={styles.composerRow}><TextInput accessibilityLabel="Write a support message" value={message} onChangeText={setMessage} placeholder="Write a message..." placeholderTextColor={C.subtle} style={styles.composerInput} multiline /><Pressable accessibilityRole="button" accessibilityLabel="Send support message" accessibilityState={{ disabled: !message.trim() || sending }} disabled={!message.trim() || sending} onPress={() => { if (sendLock.current) return; sendLock.current = true; setSending(true); onSend(message.trim()); setMessage(""); setSending(false); sendLock.current = false; }} style={[styles.sendButton, (!message.trim() || sending) && styles.buttonDisabled]}><Ionicons name="arrow-up" size={19} color="#FFFFFF" /></Pressable></View>;
+  const updateMessage = (value: string) => {
+    setMessage(value);
+    if (value.trim()) {
+      sendLock.current = false;
+      setSending(false);
+    }
+  };
+  const sendMessage = () => {
+    const value = message.trim();
+    if (!value || sendLock.current) return;
+    sendLock.current = true;
+    setSending(true);
+    onSend(value);
+    setMessage("");
+  };
+  return <View style={styles.composerRow}><TextInput accessibilityLabel="Write a support message" value={message} onChangeText={updateMessage} placeholder="Write a message..." placeholderTextColor={C.subtle} style={styles.composerInput} multiline /><Pressable accessibilityRole="button" accessibilityLabel="Send support message" accessibilityState={{ disabled: !message.trim() || sending }} disabled={!message.trim() || sending} onPress={sendMessage} style={[styles.sendButton, (!message.trim() || sending) && styles.buttonDisabled]}><Ionicons name="arrow-up" size={19} color="#FFFFFF" /></Pressable></View>;
 }
 
 function ComposeScreen(props: { initialServiceId: string | null; addresses: string[]; area: string; onBack: () => void; onCreate: (input: { serviceId: string; description: string; address: string; preferredWindow: string; scheduledAt?: string; location?: GeoPoint }) => void }) {
@@ -1384,6 +1399,8 @@ function IssueReportScreen({ request, existingCase, onBack, onSave }: {
 }) {
   const [category, setCategory] = useState(existingCase?.category ?? "Service quality");
   const [description, setDescription] = useState(existingCase?.description ?? "");
+  const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
   const categories = ["Service quality", "Helper conduct", "Safety concern", "Missing item", "Schedule problem", "Other"];
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
     <BackHeader title="Report an issue" onBack={onBack} />
@@ -1404,8 +1421,11 @@ function IssueReportScreen({ request, existingCase, onBack, onSave }: {
       <Text style={styles.reviewCounter}>{description.length}/1000</Text>
       {category === "Safety concern" ? <View style={styles.safetyWarning}><Ionicons name="alert-circle-outline" size={19} color={C.amber} /><Text style={styles.safetyWarningText}>For immediate danger, contact local emergency services first. This preview does not provide live emergency dispatch or urgent response.</Text></View> : null}
       <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>This report is saved to this device only. It is not sent to customer support in this preview.</Text></View>
-      <AppButton label={existingCase ? "Save report changes" : "Save issue report"} icon="flag-outline" onPress={() => {
+      <AppButton label={saving ? "Saving report…" : existingCase ? "Save report changes" : "Save issue report"} icon="flag-outline" disabled={saving} loading={saving} onPress={() => {
+        if (saveLock.current) return;
         if (description.trim().length < 10) { Alert.alert("Add a little more detail", "Please describe the issue in at least 10 characters."); return; }
+        saveLock.current = true;
+        setSaving(true);
         onSave(category, description);
       }} />
     </ScrollView>
@@ -1421,6 +1441,8 @@ function CustomerReviewScreen({ request, helper, existingReview, onBack, onSave 
 }) {
   const [rating, setRating] = useState(existingReview?.rating ?? 5);
   const [comment, setComment] = useState(existingReview?.comment ?? "");
+  const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
   const labels = ["", "Poor", "Fair", "Good", "Very good", "Excellent"];
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
     <BackHeader title="Rate your service" onBack={onBack} />
@@ -1437,7 +1459,7 @@ function CustomerReviewScreen({ request, helper, existingReview, onBack, onSave 
       <TextInput accessibilityLabel="Review comment" value={comment} onChangeText={setComment} style={[styles.textInput, styles.reviewComment]} multiline textAlignVertical="top" maxLength={500} placeholder="What went well? Is there anything we should improve?" placeholderTextColor={C.subtle} />
       <Text style={styles.reviewCounter}>{comment.length}/500</Text>
       <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>This review is saved locally for the preview. It is not published, sent to the helper or used to change public ratings.</Text></View>
-      <AppButton label={existingReview ? "Save review changes" : "Submit review"} icon="checkmark" onPress={() => onSave(rating, comment)} />
+      <AppButton label={saving ? "Saving review…" : existingReview ? "Save review changes" : "Submit review"} icon="checkmark" disabled={saving} loading={saving} onPress={() => { if (saveLock.current) return; saveLock.current = true; setSaving(true); onSave(rating, comment); }} />
     </ScrollView>
   </KeyboardAvoidingView>;
 }
