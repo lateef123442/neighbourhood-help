@@ -1343,7 +1343,7 @@ function NativeApp() {
   else if (view === "review-compose" && reviewingRequest) body = <CustomerReviewScreen request={reviewingRequest} helper={HELPERS.find((item) => item.id === reviewingRequest.helperId)} existingReview={state.reviews.find((item) => item.requestId === reviewingRequest.id)} onBack={() => setView("request-detail")} onSave={saveReview} />;
   else if (view === "issue-report" && reportingRequest) body = <IssueReportScreen request={reportingRequest} existingCase={state.supportCases.find((item) => item.requestId === reportingRequest.id)} onBack={() => setView("request-detail")} onSave={saveIssueReport} />;
   else if (view === "helper-schedule") body = <HelperScheduleScreen schedule={state.helperAvailabilitySchedule} onBack={goBack} onSave={(schedule) => { setState((previous) => ({ ...previous, helperAvailabilitySchedule: schedule })); setView("you"); Alert.alert("Working hours saved", "Your preferred hours are saved in this device preview. They are not shared with a live matching service."); }} />;
-  else if (view === "payments") body = <PaymentsScreen request={state.requests.find((item) => item.id === selectedRequestId) ?? null} onBack={goBack} onPaid={() => { void refreshCustomerRequests(); setView("request-detail"); }} onHelp={() => { setReturnTab("payments"); setView("help-centre"); }} />;
+  else if (view === "payments") body = <PaymentsScreen request={state.requests.find((item) => item.id === selectedRequestId) ?? null} onBack={goBack} onPaid={() => { void (async () => { try { const rows = await getCustomerRequests(); const latest = rows.find((item) => item.id === selectedRequestId); if (latest) patchRequest(latest.id, mapRemoteCustomerRequest(latest)); } catch { /* The next screen refresh will reload the latest payment state. */ } setView("request-detail"); })(); }} onHelp={() => { setReturnTab("payments"); setView("help-centre"); }} />;
   else if (view === "earnings") body = <EarningsScreen onBack={goBack} onHelp={() => { setReturnTab("earnings"); setView("help-centre"); }} />;
   else if (view === "help-centre") body = <HelpCentreScreen mode={state.mode} onBack={goBack} onContact={openSupport} />;
 
@@ -2551,6 +2551,8 @@ const styles = StyleSheet.create({
   helperIdentity: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 13 },
   ratingLine: { color: C.amber, fontSize: 10, fontWeight: "600", marginTop: 5 },
   verifiedMark: { width: 31, height: 31, borderRadius: 11, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
+  pendingBadge: { alignSelf: "flex-start", borderRadius: 20, paddingHorizontal: 9, paddingVertical: 5, backgroundColor: "#FFF4E5" },
+  pendingBadgeText: { color: "#9A5B12", fontSize: 9, fontWeight: "800", letterSpacing: 0.5 },
   liveBadge: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 20, backgroundColor: C.primarySoft },
   liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.primary },
   liveBadgeText: { fontSize: 9, color: C.primary, fontWeight: "800" },
