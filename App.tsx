@@ -99,7 +99,7 @@ function NativeApp() {
   const [selectedServiceId, setSelectedServiceId] = useState<string | null>(null);
   const [trackingEnabled, setTrackingEnabled] = useState(false);
   const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null);
-  const [requestFilter, setRequestFilter] = useState<"all" | "active" | "completed">("all");
+  const [requestFilter, setRequestFilter] = useState<"all" | "active" | "completed" | "cancelled">("all");
 
   const currentHelper = HELPERS.find((item) => item.id === CURRENT_HELPER_ID) ?? HELPERS[0];
   const selectedRequest = state.requests.find((item) => item.id === selectedRequestId) ?? null;
@@ -397,14 +397,14 @@ function NativeApp() {
   };
 
   const customerRequests = () => {
-    const items = state.requests.filter((item) => requestFilter === "all" || (requestFilter === "completed" ? item.status === "completed" : !["completed", "cancelled"].includes(item.status)));
+    const items = state.requests.filter((item) => requestFilter === "all" || (requestFilter === "completed" ? item.status === "completed" : requestFilter === "cancelled" ? item.status === "cancelled" : !["completed", "cancelled"].includes(item.status)));
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <ScreenHeading title="Your requests" subtitle="Keep track of the help you've arranged." right={<IconButton icon="add" onPress={() => startCompose(null)} />} />
         <View style={styles.filterRow}>
-          {(["all", "active", "completed"] as const).map((filter) => (
+          {(["all", "active", "completed", "cancelled"] as const).map((filter) => (
             <Pressable key={filter} onPress={() => setRequestFilter(filter)} style={[styles.filterChip, requestFilter === filter && styles.filterChipActive]}>
-              <Text style={[styles.filterText, requestFilter === filter && styles.filterTextActive]}>{filter === "all" ? "All" : filter === "active" ? "Active" : "Completed"}</Text>
+              <Text style={[styles.filterText, requestFilter === filter && styles.filterTextActive]}>{filter === "all" ? "All" : filter === "active" ? "Active" : filter === "completed" ? "Completed" : "Cancelled"}</Text>
             </Pressable>
           ))}
         </View>
@@ -774,7 +774,7 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
       <BackHeader title="Request details" onBack={props.onBack} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
         <View style={styles.detailIntro}><ServiceIcon service={serviceFor(request.serviceId)} size={25} /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{request.taskTitle}</Text><Text style={styles.smallMuted}>{request.id} · {request.requestedOn}</Text></View><StatusPill status={request.status} /></View>
-        <View style={styles.detailCard}><Text style={styles.sectionTitle}>Request progress</Text><Text style={styles.cardSub}>{request.status === "matching" ? "We're checking for an approved helper who covers " + request.area + " and this service." : "Follow each update here. We'll keep the status current."}</Text><ProgressSteps status={request.status} /></View>
+        <View style={styles.detailCard}><Text style={styles.sectionTitle}>{request.status === "cancelled" ? "Request cancelled" : "Request progress"}</Text><Text style={styles.cardSub}>{request.status === "cancelled" ? "This request was cancelled before helper travel began. No further matching or job updates will happen for this request." : request.status === "matching" ? "We're checking for an approved helper who covers " + request.area + " and this service." : "Follow each update here. We'll keep the status current."}</Text>{request.status !== "cancelled" ? <ProgressSteps status={request.status} /> : null}</View>
         <View style={styles.detailCard}><Text style={styles.sectionTitle}>Service details</Text><DetailRow label="Service" value={serviceFor(request.serviceId).name} /><DetailRow label="Address" value={request.address} /><DetailRow label="Preferred time" value={request.preferredWindow} /><DetailRow label="Instructions" value={request.description} /></View>
         {props.helper ? <View style={styles.detailCard}><Text style={styles.sectionTitle}>Your helper</Text><View style={styles.helperIdentity}><Avatar initials={props.helper.initials} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{props.helper.name}</Text><Text style={styles.rowSub}>{props.helper.specialty}</Text><Text style={styles.ratingLine}>★ {props.helper.rating.toFixed(1)} · {props.helper.completedJobs} completed jobs</Text></View><View style={styles.verifiedMark}><Ionicons name="shield-checkmark" size={16} color={C.primary} /></View></View></View> : null}
         {request.helperId ? (
