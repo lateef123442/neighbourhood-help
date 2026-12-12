@@ -86,6 +86,8 @@ Open the project in Expo Go on a physical device by scanning the QR code. Keep t
 - [ ] Location sharing requires permission, is labelled clearly and is only foreground in the current preview.
 - [ ] Simulated movement is never labelled as device GPS.
 - [ ] Helper profile can access Trust and Safety and Data & Privacy.
+- [ ] Helper support Inbox shows only helper-specific messages and does not display customer support messages.
+- [ ] Helper support Inbox returns to the correct originating screen.
 
 ## 5. Operations preview checklist
 
@@ -113,8 +115,10 @@ Before any release candidate, test on at least one supported Android phone and o
 - [ ] Rapid repeated taps on submit, accept, cancel, save and delete actions.
 - [ ] App background/foreground during a job screen; confirm no false background-location claim.
 - [ ] Screen reader labels, button roles, selected/checked states, contrast and touch target sizes.
+- [ ] Enable OS Reduce Motion and confirm screen route transitions do not animate movement.
 - [ ] Entry routes and main app routes use restrained transitions; reduced-motion behaviour is still a release check.
 - [ ] App restart after a routine, issue report or review is saved.
+- [ ] Rapid repeated taps on request, routine, support message, issue report and review submissions do not create duplicate local records.
 
 ## 7. Production release blockers
 

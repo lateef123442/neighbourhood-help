@@ -36,7 +36,7 @@ The main customer, helper and read-only operations journeys are represented by n
 | Review | Five-star rating and optional comment; can be edited | Local only; not published or sent to helper |
 | Issue report | Request-linked category and description; can be reopened/edited from Inbox | Local only; no agent receives the report |
 | Routines | Create/edit/pause/resume/delete, frequency and first visit date/time | Schedule is stored locally; no background occurrence scheduler |
-| Inbox | Demo support conversation and locally saved issue reports | No live support delivery |
+| Inbox | Demo customer support conversation and locally saved issue reports | No live support delivery |
 | Notifications | Request/routine activity feed respecting local customer preferences | No push/SMS/email delivery |
 | Saved addresses | Add, de-duplicate, select and confirm removal | Local only |
 | Profile editor | Name, valid email and phone | No account verification |
@@ -59,6 +59,7 @@ The main customer, helper and read-only operations journeys are represented by n
 | Work-profile editor | Name, specialty, services and areas | Local profile; not submitted for review |
 | Working hours | Weekdays and start/end time | Local matching preview now checks the saved day/time window |
 | Helper notifications | Eligible offers and own active jobs only | Local activity; no remote push/offer delivery |
+| Support inbox | Separate helper-only demo conversation with its own local message state | Never renders customer messages; no live support delivery |
 | Earnings & payouts | Explicit unavailable state and future payout capability list | No balances, income calculations or payouts |
 | Help Centre | Helper-specific FAQ and support route | Static preview guidance |
 | Application status/edit | Shows pending application and local evidence references; permits edits | Does not contact a reviewer or change approval state |
@@ -88,7 +89,8 @@ The operations concept has no staff authentication, private-document access, acc
 - Notifications differ by role; the customer feed shows requests/routines, while the helper feed shows only matching offers and that helper's own active jobs.
 - Permanent unread dots were removed because the preview does not yet persist a read/unread state.
 - Profile settings return to the originating profile; notification detail returns to Notifications.
-- Entry and main app screen transitions use short, restrained fade/slide motion.
+- Entry and main app screen transitions use short, restrained fade/slide motion, with OS Reduce Motion support that disables the movement when requested.
+- Request, routine, support, review and issue-report submission controls use local duplicate-tap guards and disabled/loading feedback.
 - Reusable buttons, icon actions, form fields and interactive controls expose accessibility roles/labels. Static code inspection found no Pressable without a role and no direct TextInput without an accessibility label; the EntryFlow `Field` component applies its label to the underlying input.
 
 ## 3. Automated checks
@@ -110,8 +112,10 @@ The test suite covers helper approval/photo/service/area/availability/capacity e
 - [ ] Review every route entry and return target against the screen inventory; verify all menus and buttons lead to the intended screen.
 - [ ] Inspect the native date/time picker on both platform render targets and confirm date/time values, dismiss and boundary behaviour.
 - [ ] Check form validation for empty values, invalid email, duplicate addresses, past appointment times, missing helper consent and empty helper schedule.
-- [ ] Confirm no accidental double submit/double save from repeated taps; guard local actions where needed.
-- [ ] Check all role-specific screens show only the relevant customer's or helper's local information.
+- [x] Request, routine, support, review and issue-report save actions include local duplicate-tap guards.
+- [ ] Visually verify disabled/loading feedback and repeated-tap behaviour in a rendered runtime.
+- [x] Customer and helper use separate support message lists and role-specific notification screens.
+- [ ] Check all role-specific screens show only the relevant customer's or helper's local information in a rendered runtime.
 - [ ] Review empty, populated, pending, completed, cancelled and unavailable states for every list/screen.
 - [ ] Review small-screen scrollability, safe-area padding, keyboard avoidance and content overflow by static layout inspection and then runtime visual check.
 - [ ] Review accessible names, selected/checked states, focus order, contrast and touch targets. Automated source inspection cannot replace VoiceOver/TalkBack review.
