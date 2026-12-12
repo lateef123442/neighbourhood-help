@@ -59,3 +59,5 @@ The completion code appears only in the customer view after the helper marks a j
 - [Mobile screen flow](docs/MOBILE_SCREEN_FLOW.md)
 - [Mobile app blueprint](docs/MOBILE_APP_BLUEPRINT.md)
 - [Backend, database and API blueprint](docs/BACKEND_AND_API_BLUEPRINT.md) — proposed architecture only; not implemented.
+
+- [QA and release checklist](docs/QA_AND_RELEASE_CHECKLIST.md) — manual device testing and production launch gates.
