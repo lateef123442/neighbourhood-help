@@ -21,6 +21,7 @@ interface Props {
   hasApplication?: HelperApplicationDraft | null;
   onCustomerAccess: (profile: CustomerEntryProfile) => void;
   onExploreDemo: () => void;
+  onOperationsPreview: () => void;
   onHelperDemo: () => void;
   onHelperApplication: (application: HelperApplicationDraft) => void;
 }
@@ -79,7 +80,7 @@ function EvidenceRow({ title, uri }: { title: string; uri?: string }) {
   </View>;
 }
 
-export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onHelperDemo, onHelperApplication }: Props) {
+export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onOperationsPreview, onHelperDemo, onHelperApplication }: Props) {
   const [route, setRoute] = useState<Route>("welcome");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -188,6 +189,7 @@ export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onH
     <Pressable onPress={() => { setName(""); setEmail(""); setPhone(""); setHelperStep(0); setRoute("helper-application"); }} style={s.helperLink}><Ionicons name="briefcase-outline" size={17} color={C.primary} /><Text style={s.helperLinkText}>I want to become a helper</Text><Ionicons name="chevron-forward" size={16} color={C.primary} /></Pressable>
     {hasApplication ? <Pressable onPress={() => setRoute("helper-review")} style={s.reviewLink}><Text style={s.reviewLinkText}>Check my helper application status</Text><Ionicons name="chevron-forward" size={15} color={C.primary} /></Pressable> : null}
     <Pressable onPress={onExploreDemo} style={s.demoLink}><Text style={s.demoLinkText}>Explore the app preview</Text></Pressable>
+    <Pressable onPress={onOperationsPreview} style={s.operationsPreviewLink}><Ionicons name="business-outline" size={14} color={C.secondary} /><Text style={s.operationsPreviewText}>Operations console preview · read-only</Text></Pressable>
     <Text style={s.bottomNote}>A local app preview · Demo accounts only</Text>
   </ScrollView>;
 
@@ -340,6 +342,8 @@ const s = StyleSheet.create({
   reviewLinkText: { color: C.secondary, fontSize: 11, fontWeight: "700" },
   demoLink: { alignItems: "center", paddingVertical: 10 },
   demoLinkText: { color: C.secondary, fontSize: 11, fontWeight: "700", textDecorationLine: "underline" },
+  operationsPreviewLink: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 8, marginTop: 2 },
+  operationsPreviewText: { color: C.secondary, fontSize: 10, fontWeight: "700" },
   bottomNote: { color: C.subtle, fontSize: 10, lineHeight: 15, textAlign: "center", marginTop: 15 },
   formPage: { paddingHorizontal: 22, paddingTop: 12, paddingBottom: 34 },
   backBar: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 10, marginBottom: 17, alignSelf: "flex-start" },

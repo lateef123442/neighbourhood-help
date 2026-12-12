@@ -18,7 +18,7 @@ import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "you";
-type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety";
+type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview";
 const STORAGE_KEY = "neighbourhood-help-native-demo-v1";
 const CURRENT_HELPER_ID = "helper-kemi";
 
@@ -101,6 +101,7 @@ function NativeApp() {
   const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null);
   const [reviewingRequest, setReviewingRequest] = useState<ServiceRequest | null>(null);
   const [reportingRequest, setReportingRequest] = useState<ServiceRequest | null>(null);
+  const [operationsSection, setOperationsSection] = useState<"overview" | "requests" | "helpers" | "issues">("overview");
   const [requestFilter, setRequestFilter] = useState<"all" | "active" | "completed" | "cancelled">("all");
 
   const currentHelper = state.helperProfile ?? HELPERS.find((item) => item.id === CURRENT_HELPER_ID) ?? HELPERS[0];
@@ -168,6 +169,11 @@ function NativeApp() {
     setReturnTab("home");
     setView("home");
     setTrackingEnabled(false);
+  };
+  const openOperationsPreview = () => {
+    setState((previous) => ({ ...previous, entryCompleted: true, mode: "customer" }));
+    setOperationsSection("overview");
+    setView("operations-preview");
   };
   const openApplicationStatus = () => {
     setReturnTab("you");
@@ -592,6 +598,7 @@ function NativeApp() {
   else if (view === "routine-compose") body = <RoutineComposeScreen routine={editingRoutine} addresses={state.savedAddresses} onBack={() => { setEditingRoutine(null); goBack(); }} onSave={saveRoutine} />;
   else if (view === "notification-settings") body = <NotificationPreferencesScreen preferences={state.notificationPreferences} onBack={goBack} onChange={(preferences) => setState((previous) => ({ ...previous, notificationPreferences: preferences }))} />;
   else if (view === "trust-safety") body = <TrustSafetyScreen onBack={goBack} onContactSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />;
+  else if (view === "operations-preview") body = <OperationsPreviewScreen section={operationsSection} onSectionChange={setOperationsSection} requests={state.requests} application={state.helperApplication} supportCases={state.supportCases} onBack={() => { setState((previous) => ({ ...previous, entryCompleted: false })); setView("home"); }} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
     ? <CustomerRequestDetail request={selectedRequest} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} />;
@@ -628,6 +635,7 @@ function NativeApp() {
       hasApplication={state.helperApplication}
       onCustomerAccess={completeCustomerAccess}
       onExploreDemo={exploreCustomerDemo}
+      onOperationsPreview={openOperationsPreview}
       onHelperDemo={previewApprovedHelperDemo}
       onHelperApplication={(application: HelperApplicationDraft) => setState((previous) => ({ ...previous, helperApplication: application }))}
     /></View>;
@@ -659,6 +667,45 @@ function NativeApp() {
 
 
 
+
+
+function OperationsPreviewScreen({ section, onSectionChange, requests, application, supportCases, onBack }: {
+  section: "overview" | "requests" | "helpers" | "issues";
+  onSectionChange: (next: "overview" | "requests" | "helpers" | "issues") => void;
+  requests: ServiceRequest[];
+  application: HelperApplicationDraft | null;
+  supportCases: SupportCase[];
+  onBack: () => void;
+}) {
+  const activeCount = requests.filter((item) => !["completed", "cancelled"].includes(item.status)).length;
+  const completedCount = requests.filter((item) => item.status === "completed").length;
+  const items: { id: typeof section; label: string }[] = [
+    { id: "overview", label: "Overview" }, { id: "requests", label: "Requests" },
+    { id: "helpers", label: "Helpers" }, { id: "issues", label: "Issues" },
+  ];
+  return <View style={styles.flex}>
+    <BackHeader title="Operations preview" onBack={onBack} />
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
+      <View style={styles.opsPreviewBanner}><View style={styles.opsPreviewTag}><Ionicons name="eye-outline" size={13} color="#FFFFFF" /><Text style={styles.opsPreviewTagText}>READ-ONLY CONCEPT</Text></View><Text style={styles.opsPreviewTitle}>Neighbourhood operations</Text><Text style={styles.opsPreviewSub}>A preview of the team workspace for reviewing requests, helper applications and reported issues.</Text></View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.opsSectionTabs}>{items.map((item) => <Pressable key={item.id} onPress={() => onSectionChange(item.id)} style={[styles.opsSectionTab, section === item.id && styles.opsSectionTabActive]}><Text style={[styles.opsSectionTabText, section === item.id && styles.opsSectionTabTextActive]}>{item.label}</Text></Pressable>)}</ScrollView>
+      {section === "overview" ? <>
+        <Text style={styles.opsSectionTitle}>Today's overview</Text>
+        <View style={styles.opsMetricGrid}>
+          <View style={styles.opsMetricCard}><Text style={styles.opsMetricValue}>{requests.length}</Text><Text style={styles.opsMetricLabel}>Total requests</Text></View>
+          <View style={styles.opsMetricCard}><Text style={styles.opsMetricValue}>{activeCount}</Text><Text style={styles.opsMetricLabel}>Active requests</Text></View>
+          <View style={styles.opsMetricCard}><Text style={styles.opsMetricValue}>{completedCount}</Text><Text style={styles.opsMetricLabel}>Completed</Text></View>
+          <View style={styles.opsMetricCard}><Text style={styles.opsMetricValue}>{supportCases.length}</Text><Text style={styles.opsMetricLabel}>Issue reports</Text></View>
+        </View>
+        <View style={styles.opsSectionCard}><Text style={styles.opsCardTitle}>Helper verification queue</Text><Text style={styles.opsCardValue}>{application ? "1 application waiting" : "No local application submitted"}</Text><Text style={styles.opsCardDetail}>{application ? "A pending application exists in this device preview. No identity checks have been performed." : "Submitted applications will be visible here in a connected operations system."}</Text><View style={styles.opsPendingPill}><View style={styles.pendingDot} /><Text style={styles.opsPendingText}>Approval is not available in this preview</Text></View></View>
+        <View style={styles.opsSectionCard}><Text style={styles.opsCardTitle}>Operational safeguards</Text>{["Only approved and photo-checked helpers can receive real requests.", "The server must enforce eligibility and first-valid-acceptance rules.", "Completion codes stay private to customers.", "Support cases and safety escalations require a monitored team workflow."].map((item) => <View key={item} style={styles.opsRuleRow}><Ionicons name="shield-checkmark-outline" size={16} color={C.primary} /><Text style={styles.opsRuleText}>{item}</Text></View>)}</View>
+      </> : null}
+      {section === "requests" ? <><Text style={styles.opsSectionTitle}>Service requests</Text>{requests.length ? requests.map((request) => <View key={request.id} style={styles.opsListCard}><View style={{ flex: 1 }}><Text style={styles.opsCardTitle}>{request.taskTitle}</Text><Text style={styles.opsCardDetail}>{request.id} · {request.area}</Text><Text style={styles.opsCardDetail}>{request.address}</Text></View><StatusPill status={request.status} /></View>) : <EmptyState icon="file-tray-outline" title="No requests yet" detail="Requests will appear here when the service is connected." />}</> : null}
+      {section === "helpers" ? <><Text style={styles.opsSectionTitle}>Helper applications</Text>{application ? <View style={styles.opsListCard}><View style={{ flex: 1 }}><Text style={styles.opsCardTitle}>Pending helper application</Text><Text style={styles.opsCardDetail}>Local application · {application.services.length} services · {application.areas.length} areas</Text><Text style={styles.opsCardDetail}>Submitted {new Date(application.submittedAt).toLocaleDateString()}</Text></View><View style={styles.opsPendingPill}><Text style={styles.opsPendingText}>PENDING</Text></View></View> : <EmptyState icon="people-outline" title="No applications in preview" detail="A real operations queue needs authenticated reviewers and secure document access." />}</> : null}
+      {section === "issues" ? <><Text style={styles.opsSectionTitle}>Reported issues</Text>{supportCases.length ? supportCases.map((item) => <View key={item.id} style={styles.opsListCard}><View style={{ flex: 1 }}><Text style={styles.opsCardTitle}>{item.category}</Text><Text style={styles.opsCardDetail}>{item.requestId} · {item.status.toUpperCase()}</Text><Text style={styles.opsCardDetail}>{item.description}</Text></View><Ionicons name="flag-outline" size={18} color={C.primary} /></View>) : <EmptyState icon="checkmark-circle-outline" title="No reports in this preview" detail="Request-linked reports will appear here when submitted on this device." />}</> : null}
+      <View style={styles.opsDisclaimer}><Ionicons name="lock-closed-outline" size={17} color={C.amber} /><Text style={styles.opsDisclaimerText}>This is a read-only screen design. It has no admin authentication, no document access, no approve/reject controls and no live operations data. Production access must be role-protected on the server and audited.</Text></View>
+    </ScrollView>
+  </View>;
+}
 
 function HelperApplicationEditScreen({ application, onBack, onSave }: {
   application: HelperApplicationDraft;
@@ -1370,6 +1417,32 @@ const styles = StyleSheet.create({
   issueReportCard: { flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 15, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, padding: 13, marginTop: 8 },
   issueReportTitle: { color: C.ink, fontSize: 12, fontWeight: "800" },
   issueReportDetail: { color: C.secondary, fontSize: 9, lineHeight: 14, marginTop: 3 },
+  opsPreviewBanner: { backgroundColor: C.primaryDark, borderRadius: 18, padding: 16, marginBottom: 14 },
+  opsPreviewTag: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 6, backgroundColor: "rgba(255,255,255,0.14)", borderRadius: 20, paddingHorizontal: 9, paddingVertical: 6, marginBottom: 12 },
+  opsPreviewTagText: { color: "#FFFFFF", fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
+  opsPreviewTitle: { color: "#FFFFFF", fontSize: 20, fontWeight: "800" },
+  opsPreviewSub: { color: "#DCEBE1", fontSize: 11, lineHeight: 17, marginTop: 5 },
+  opsSectionTabs: { gap: 7, paddingBottom: 14 },
+  opsSectionTab: { minHeight: 37, paddingHorizontal: 13, borderRadius: 11, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, justifyContent: "center" },
+  opsSectionTabActive: { backgroundColor: C.primarySoft, borderColor: C.primary },
+  opsSectionTabText: { color: C.secondary, fontSize: 10, fontWeight: "700" },
+  opsSectionTabTextActive: { color: C.primary, fontWeight: "900" },
+  opsSectionTitle: { color: C.ink, fontSize: 15, fontWeight: "800", marginBottom: 11 },
+  opsMetricGrid: { flexDirection: "row", flexWrap: "wrap", gap: 9, marginBottom: 13 },
+  opsMetricCard: { width: "48%", flexGrow: 1, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, borderRadius: 14, padding: 13 },
+  opsMetricValue: { color: C.ink, fontSize: 23, fontWeight: "900" },
+  opsMetricLabel: { color: C.secondary, fontSize: 10, marginTop: 3 },
+  opsSectionCard: { borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, borderRadius: 15, padding: 14, marginBottom: 11 },
+  opsCardTitle: { color: C.ink, fontSize: 12, fontWeight: "800" },
+  opsCardValue: { color: C.primary, fontSize: 16, fontWeight: "900", marginTop: 8 },
+  opsCardDetail: { color: C.secondary, fontSize: 10, lineHeight: 15, marginTop: 4 },
+  opsPendingPill: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 6, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: C.amberSoft, borderRadius: 10, marginTop: 10 },
+  opsPendingText: { color: C.secondary, fontSize: 8, fontWeight: "900", letterSpacing: 0.4 },
+  opsRuleRow: { flexDirection: "row", alignItems: "flex-start", gap: 9, paddingTop: 11 },
+  opsRuleText: { flex: 1, color: C.secondary, fontSize: 10, lineHeight: 15 },
+  opsListCard: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, borderRadius: 14, padding: 12, marginBottom: 8 },
+  opsDisclaimer: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 12, borderRadius: 13, backgroundColor: "#FBF4E8", marginTop: 14 },
+  opsDisclaimerText: { color: C.secondary, fontSize: 9, lineHeight: 14, flex: 1 },
   supportCasesSection: { marginBottom: 13 },
   supportCaseCard: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 14, padding: 12, marginBottom: 7 },
   supportCaseIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
