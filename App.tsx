@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AccessibilityInfo, Alert, Animated, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView,
+  AccessibilityInfo, ActivityIndicator, Alert, Animated, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView,
   StatusBar, StyleSheet, Switch, Text, TextInput, View
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -45,12 +45,12 @@ function trackingRegion(customer?: GeoPoint, helper?: GeoPoint) {
   };
 }
 
-function AppButton(props: { label: string; onPress: () => void; variant?: "primary" | "secondary" | "quiet" | "danger"; icon?: keyof typeof Ionicons.glyphMap; disabled?: boolean; compact?: boolean }) {
+function AppButton(props: { label: string; onPress: () => void; variant?: "primary" | "secondary" | "quiet" | "danger"; icon?: keyof typeof Ionicons.glyphMap; disabled?: boolean; loading?: boolean; compact?: boolean }) {
   const variant = props.variant ?? "primary";
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={props.label} accessibilityState={{ disabled: Boolean(props.disabled) }} disabled={props.disabled} onPress={() => { haptic(); props.onPress(); }}
-      style={({ pressed }) => [styles.button, variant === "primary" && styles.buttonPrimary, variant === "secondary" && styles.buttonSecondary, variant === "quiet" && styles.buttonQuiet, variant === "danger" && styles.buttonDanger, props.compact && styles.buttonCompact, props.disabled && styles.buttonDisabled, pressed && !props.disabled && styles.pressed]}>
-      {props.icon ? <Ionicons name={props.icon} size={17} color={variant === "primary" ? "#FFFFFF" : variant === "danger" ? C.danger : C.primary} /> : null}
+    <Pressable accessibilityRole="button" accessibilityLabel={props.label} accessibilityState={{ disabled: Boolean(props.disabled || props.loading), busy: Boolean(props.loading) }} disabled={props.disabled || props.loading} onPress={() => { haptic(); props.onPress(); }}
+      style={({ pressed }) => [styles.button, variant === "primary" && styles.buttonPrimary, variant === "secondary" && styles.buttonSecondary, variant === "quiet" && styles.buttonQuiet, variant === "danger" && styles.buttonDanger, props.compact && styles.buttonCompact, (props.disabled || props.loading) && styles.buttonDisabled, pressed && !props.disabled && !props.loading && styles.pressed]}>
+      {props.loading ? <ActivityIndicator size="small" color={variant === "primary" ? "#FFFFFF" : variant === "danger" ? C.danger : C.primary} /> : props.icon ? <Ionicons name={props.icon} size={17} color={variant === "primary" ? "#FFFFFF" : variant === "danger" ? C.danger : C.primary} /> : null}
       <Text style={[styles.buttonText, variant === "primary" && styles.buttonTextPrimary, variant === "danger" && styles.buttonTextDanger, props.compact && styles.buttonTextCompact]}>{props.label}</Text>
     </Pressable>
   );
