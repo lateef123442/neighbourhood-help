@@ -15,6 +15,7 @@ import {
   ServiceRequest, SERVICES, canUseLocalCustomerProfile, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
+import { getBackendSnapshot } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 
@@ -93,6 +94,7 @@ function NativeApp() {
   const insets = useSafeAreaInsets();
   const [state, setState] = useState<AppState>(INITIAL_STATE);
   const [loaded, setLoaded] = useState(false);
+  const [backendConnection, setBackendConnection] = useState<{ status: "checking" | "connected" | "offline"; serviceCount: number; areaCount: number }>({ status: "checking", serviceCount: 0, areaCount: 0 });
   const [view, setView] = useState<ViewId>("home");
   const [returnTab, setReturnTab] = useState<ViewId>("home");
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
@@ -132,6 +134,16 @@ function NativeApp() {
   useEffect(() => {
     if (loaded) AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state)).catch(() => undefined);
   }, [state, loaded]);
+
+  useEffect(() => {
+    let mounted = true;
+    getBackendSnapshot().then((snapshot) => {
+      if (mounted) setBackendConnection({ status: "connected", serviceCount: snapshot.services.length, areaCount: snapshot.areas.length });
+    }).catch(() => {
+      if (mounted) setBackendConnection({ status: "offline", serviceCount: 0, areaCount: 0 });
+    });
+    return () => { mounted = false; };
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -633,6 +645,7 @@ function NativeApp() {
         <Ionicons name="refresh-outline" size={17} color={C.danger} /><Text style={styles.resetText}>Reset demo data</Text>
       </Pressable>
       <Text style={styles.versionText}>Neighbourhood Help · Mobile preview 1.0</Text>
+      <Text style={[styles.versionText, { marginTop: 5 }]}>{backendConnection.status === "connected" ? `Supabase connected · ${backendConnection.serviceCount} services · ${backendConnection.areaCount} areas` : backendConnection.status === "checking" ? "Checking Supabase connection…" : "Supabase unavailable · preview data remains on this device"}</Text>
     </ScrollView>
   );
 
@@ -694,6 +707,7 @@ function NativeApp() {
       <View style={styles.modeCard}><View style={styles.modeIcon}><Ionicons name="person-outline" size={21} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.cardTitle}>Customer view</Text><Text style={styles.rowSub}>Return to the customer app.</Text></View><AppButton label="Switch" onPress={() => switchMode("customer")} compact variant="secondary" /></View>
       <MenuRow icon="log-out-outline" title="Sign out" detail="Return to the welcome screen" onPress={signOut} />
       <Text style={styles.versionText}>Neighbourhood Help · Mobile preview 1.0</Text>
+      <Text style={[styles.versionText, { marginTop: 5 }]}>{backendConnection.status === "connected" ? `Supabase connected · ${backendConnection.serviceCount} services · ${backendConnection.areaCount} areas` : backendConnection.status === "checking" ? "Checking Supabase connection…" : "Supabase unavailable · preview data remains on this device"}</Text>
     </ScrollView>
   );
 

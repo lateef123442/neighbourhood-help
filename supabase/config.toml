@@ -1,0 +1,2 @@
+[functions.neighbourhood-help-api]
+verify_jwt = false

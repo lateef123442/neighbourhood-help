@@ -13,13 +13,15 @@
 - API endpoints: `POST /v1/auth/register`, `/verify-email`, `/resend-verification`, `/login`, `/refresh`, `/logout`; `GET /v1/me`; `GET /v1/catalog/services`, `/areas`; `POST/GET /v1/requests`, `GET /v1/requests/:id`, `POST /v1/requests/:id/cancel`; `POST /v1/helper-applications`, `GET /v1/helper-applications/me`, and reviewer-only `POST /v1/helper-applications/:id/decision`.
 - Request creation is server validated and idempotent. Cancellation is server-side restricted to matching/assigned requests. No price, assignment, completion code or helper approval is trusted from the phone.
 - Reviewer approval is blocked unless clean, privately stored and reviewed profile-photo/identity evidence records exist. Local camera/gallery URIs are not accepted as evidence uploads.
-- Vercel serverless handler/config prepared in `backend/api/` and `backend/vercel.json`.
+- Supabase Edge Function `neighbourhood-help-api` deployed with JWT gateway verification disabled and a strict GET-only surface. It uses the function runtime service key internally and returns only health, active services and active neighbourhood areas. Live checks passed: database connected, 10 services, 8 areas.
+- Expo startup now checks the live Supabase API through a client-safe publishable key and reports the connection status. The publishable key is public by design; no service-role key is bundled into the app.
+- GitHub dependency vulnerability alerts enabled for the public repository.
 - Backend TypeScript typecheck, production build and 3 request-state unit tests pass.
 
 ## Not yet live or complete
 
-- The API has not yet been deployed to a public runtime; the Vercel account connection is awaiting authorization.
-- The mobile app still uses AsyncStorage/demo data and has not been connected to the API.
+- The full Node.js API has not yet been deployed. Only the read-only catalogue/area Supabase Edge Function is live; authentication, request writes and private user data remain unconnected.
+- The mobile app now performs a live Supabase health/catalogue/area read on startup, but sign-up, login, requests, routines, reviews, support and helper workflows still use local AsyncStorage/demo state.
 - SMTP is not configured, so real verification emails and password-reset emails cannot yet be delivered.
 - Private object storage, file scanning, signed upload/download URLs and document-retention jobs are not implemented; helper document upload is deliberately disabled.
 - Automatic matching workers, offer expiry/retry, atomic helper offer acceptance endpoints and helper job-state endpoints are not implemented yet.
