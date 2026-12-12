@@ -15,7 +15,7 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 
@@ -90,6 +90,15 @@ function EmptyState(props: { icon: keyof typeof Ionicons.glyphMap; title: string
   return <View style={styles.emptyState}><View style={styles.emptyIcon}><Ionicons name={props.icon} size={27} color={C.primary} /></View><Text style={styles.emptyTitle}>{props.title}</Text><Text style={styles.emptyDetail}>{props.detail}</Text>{props.action && props.onAction ? <AppButton label={props.action} onPress={props.onAction} compact /> : null}</View>;
 }
 
+function mapRemoteCustomerRequest(row: import("./src/native/api").RemoteCustomerRequest): ServiceRequest {
+  return {
+    id: row.id, serviceId: row.service_id, taskTitle: row.task_title, description: row.description,
+    area: row.area, address: row.address_snapshot?.address ?? "", preferredWindow: row.preferred_window,
+    scheduledAt: row.scheduled_at ?? undefined, requestedOn: new Date(row.created_at).toLocaleDateString(),
+    status: row.status, helperId: null, completionCode: null, customerLocation: undefined, trackingProgress: 0,
+  };
+}
+
 function NativeApp() {
   const insets = useSafeAreaInsets();
   const [state, setState] = useState<AppState>(INITIAL_STATE);
@@ -142,6 +151,12 @@ function NativeApp() {
             savedAddresses: authProfile.address && !restoredState.savedAddresses.includes(authProfile.address)
               ? [authProfile.address, ...restoredState.savedAddresses] : restoredState.savedAddresses,
           };
+          try {
+            const remoteRequests = await getCustomerRequests();
+            restoredState = { ...restoredState, requests: remoteRequests.map(mapRemoteCustomerRequest) };
+          } catch (error) {
+            console.warn("Could not refresh saved customer requests", error);
+          }
         }
       } catch {
         // Keep the local preview available if storage or Auth is temporarily unavailable.
@@ -375,8 +390,16 @@ function NativeApp() {
     Alert.alert("Cancel this request?", "The helper match or assignment will be stopped for this local preview.", [
       { text: "Keep request", style: "cancel" },
       { text: "Cancel request", style: "destructive", onPress: () => {
-        patchRequest(request.id, { status: "cancelled", helperId: null, completionCode: null });
-        Alert.alert("Request cancelled", "This request has been cancelled.");
+        void (async () => {
+          try {
+            const authProfile = await getCurrentAuthProfile();
+            if (authProfile) await cancelCustomerRequest(request.id);
+            patchRequest(request.id, { status: "cancelled", helperId: null, completionCode: null });
+            Alert.alert("Request cancelled", authProfile ? "Your request has been cancelled on the server." : "This demo request has been cancelled on this device.");
+          } catch (error) {
+            Alert.alert("Cancellation not completed", error instanceof Error ? error.message : "Please try again.");
+          }
+        })();
       } }
     ]);
   };

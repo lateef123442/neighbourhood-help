@@ -158,3 +158,35 @@ export async function createServiceRequest(input: {
   if (!response.ok || payload.error || !payload.data?.id) throw new Error(payload.error?.message ?? `Your request could not be saved (${response.status}).`);
   return payload.data;
 }
+
+
+export interface RemoteCustomerRequest {
+  id: string; service_id: string; service_name: string; area_id: string; area: string;
+  task_title: string; description: string; address_snapshot: { address?: string; area?: string };
+  preferred_window: string; scheduled_at: string | null; status: "matching" | "assigned" | "on_the_way" | "in_progress" | "awaiting_confirmation" | "completed" | "cancelled";
+  created_at: string; cancelled_at?: string | null;
+}
+
+async function authenticatedRequestFetch(method: "GET" | "POST", body?: unknown) {
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Sign in to access your saved requests.");
+  const response = await fetch(SUPABASE_URL + "/functions/v1/neighbourhood-help-requests", {
+    method,
+    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: "Bearer " + token, Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const payload = await response.json() as { data?: unknown; error?: { message?: string } };
+  if (!response.ok || payload.error) throw new Error(payload.error?.message ?? "The request service is unavailable.");
+  return payload.data;
+}
+
+export async function getCustomerRequests(): Promise<RemoteCustomerRequest[]> {
+  const data = await authenticatedRequestFetch("GET");
+  return Array.isArray(data) ? data as RemoteCustomerRequest[] : [];
+}
+
+export async function cancelCustomerRequest(requestId: string): Promise<void> {
+  await authenticatedRequestFetch("POST", { action: "cancel", requestId });
+}
