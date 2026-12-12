@@ -20,6 +20,10 @@ jobs:
         run: npm install
       - name: Align Expo package versions
         run: npx expo install --fix
+      - name: Report dependency advisories
+        run: |
+          npm audit --json > /tmp/npm-audit.json || true
+          node -e 'const report = require("/tmp/npm-audit.json"); for (const [name, item] of Object.entries(report.vulnerabilities || {})) { const via = (item.via || []).map((entry) => typeof entry === "string" ? entry : `${entry.name || entry.title || "advisory"} (${entry.range || "range unspecified"})`).join("; "); console.log(`${item.severity.toUpperCase()} ${name}: direct=${item.isDirect}; fix=${JSON.stringify(item.fixAvailable)}; via=${via}`); } console.log("npm audit summary:", JSON.stringify(report.metadata?.vulnerabilities || {}));'
       - name: Test service eligibility and state labels
         run: npm test
       - name: Type-check native app
