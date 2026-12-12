@@ -36,6 +36,7 @@ export interface HelperApplicationDraft {
 }
 export interface AppState {
   entryCompleted: boolean;
+  hasLocalCustomerProfile: boolean;
   helperApplication: HelperApplicationDraft | null;
   mode: AppMode; customerName: string; email: string; phone: string; area: string; savedAddresses: string[];
   helperOnline: boolean; helperProfile: Helper | null; helperAvailabilitySchedule: HelperAvailabilitySchedule; notificationPreferences: NotificationPreferences; requests: ServiceRequest[]; routines: Routine[]; messages: SupportMessage[]; helperMessages: HelperSupportMessage[]; reviews: ServiceReview[]; supportCases: SupportCase[]; declinedRequestIds: string[];
@@ -63,7 +64,7 @@ export const HELPERS: Helper[] = [
 ];
 
 export const INITIAL_STATE: AppState = {
-  entryCompleted: false, helperApplication: null,
+  entryCompleted: false, hasLocalCustomerProfile: false, helperApplication: null,
   mode: "customer", customerName: "Sarah Adeyemi", email: "sarah.adeyemi@example.com", phone: "+234 803 555 0192",
   area: "Yaba", savedAddresses: ["14 Borno Way, Alagomeji, Yaba", "8 Herbert Macaulay Way, Yaba"],
   helperOnline: true, helperProfile: null, helperAvailabilitySchedule: { days: [1, 2, 3, 4, 5, 6], startTime: "09:00", endTime: "17:00" }, notificationPreferences: { requestUpdates: true, routineReminders: true, communityNews: false }, helperMessages: [{ id: "helper-msg-1", author: "support", text: "Welcome to the helper workspace. Keep service-related updates in the app and contact support here when you need assistance.", time: "Welcome" }], reviews: [], supportCases: [], declinedRequestIds: [],
@@ -109,6 +110,11 @@ export function helperCanReceiveRequest(helper: Helper, request: ServiceRequest,
 
 export function customerCanCancelRequest(request: Pick<ServiceRequest, "status">): boolean {
   return request.status === "matching" || request.status === "assigned";
+}
+
+export function canUseLocalCustomerProfile(hasProfile: boolean, savedEmail: string, attemptedEmail: string): boolean {
+  if (!hasProfile) return true;
+  return savedEmail.trim().toLowerCase() === attemptedEmail.trim().toLowerCase();
 }
 
 export function customerCanConfirmCompletion(request: Pick<ServiceRequest, "status" | "completionCode">): boolean {

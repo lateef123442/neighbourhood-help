@@ -12,7 +12,7 @@ import MapView, { Marker } from "react-native-maps";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   AppState, GeoPoint, Helper, HELPERS, INITIAL_STATE, HelperAvailabilitySchedule, HelperSupportMessage, NotificationPreferences, RequestStatus, Routine, Service, ServiceReview, SupportCase,
-  ServiceRequest, SERVICES, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
+  ServiceRequest, SERVICES, canUseLocalCustomerProfile, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
@@ -172,9 +172,14 @@ function NativeApp() {
     setView("request-detail");
   };
   const completeCustomerAccess = (profile: CustomerEntryProfile) => {
+    if (!canUseLocalCustomerProfile(state.hasLocalCustomerProfile, state.email, profile.email)) {
+      Alert.alert("This preview has one customer profile", "Sign in with the email already saved on this device. To start a different demo profile, reset to sample data from Data & Privacy first.");
+      return;
+    }
     setState((previous) => ({
       ...previous,
       entryCompleted: true,
+      hasLocalCustomerProfile: true,
       mode: "customer",
       customerName: profile.name || previous.customerName,
       email: profile.email || previous.email,
@@ -191,6 +196,7 @@ function NativeApp() {
     setState((previous) => ({
       ...previous,
       entryCompleted: true,
+      hasLocalCustomerProfile: true,
       mode: "customer",
       customerName: previous.helperApplication?.fullName ?? previous.customerName,
       email: previous.helperApplication?.email ?? previous.email,
@@ -200,7 +206,7 @@ function NativeApp() {
     setView("home");
   };
   const previewApprovedHelperDemo = () => {
-    setState((previous) => ({ ...previous, entryCompleted: true, mode: "helper" }));
+    setState((previous) => ({ ...previous, entryCompleted: true, hasLocalCustomerProfile: true, mode: "helper" }));
     setReturnTab("home");
     setView("home");
     setTrackingEnabled(false);
@@ -744,6 +750,7 @@ function NativeApp() {
   if (!state.entryCompleted) {
     return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" /><EntryFlow
       hasApplication={state.helperApplication}
+      localCustomerEmail={state.hasLocalCustomerProfile ? state.email : null}
       onCustomerAccess={completeCustomerAccess}
       onExploreDemo={exploreCustomerDemo}
       onOperationsPreview={openOperationsPreview}

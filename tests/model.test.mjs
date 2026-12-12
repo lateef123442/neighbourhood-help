@@ -6,6 +6,7 @@ import {
   SERVICES,
   helperCanReceiveRequest,
   customerCanCancelRequest,
+  canUseLocalCustomerProfile,
   customerCanConfirmCompletion,
   helperScheduleAllowsRequest,
   serviceFor,
@@ -110,4 +111,14 @@ test("a previously eligible offer is rejected after the helper shortens working 
   const updated = { days: [1, 2, 3, 4, 5], startTime: "09:00", endTime: "16:00" };
   assert.equal(helperScheduleAllowsRequest(original, { scheduledAt: booked.toISOString() }), true);
   assert.equal(helperScheduleAllowsRequest(updated, { scheduledAt: booked.toISOString() }), false);
+});
+
+
+test("first customer can claim an unused local preview profile", () => {
+  assert.equal(canUseLocalCustomerProfile(false, "", "new@example.com"), true);
+});
+
+test("a claimed local profile rejects another email but normalises case and spaces", () => {
+  assert.equal(canUseLocalCustomerProfile(true, "Ahmed@Example.com", " other@example.com "), false);
+  assert.equal(canUseLocalCustomerProfile(true, " Ahmed@Example.com ", "ahmed@example.com"), true);
 });

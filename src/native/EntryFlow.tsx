@@ -19,6 +19,7 @@ export interface CustomerEntryProfile {
 }
 interface Props {
   hasApplication?: HelperApplicationDraft | null;
+  localCustomerEmail?: string | null;
   onCustomerAccess: (profile: CustomerEntryProfile) => void;
   onExploreDemo: () => void;
   onOperationsPreview: () => void;
@@ -82,7 +83,7 @@ function EvidenceRow({ title, uri }: { title: string; uri?: string }) {
 
 const AnimatedKeyboardAvoidingView = Animated.createAnimatedComponent(KeyboardAvoidingView);
 
-export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onOperationsPreview, onHelperDemo, onHelperApplication }: Props) {
+export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess, onExploreDemo, onOperationsPreview, onHelperDemo, onHelperApplication }: Props) {
   const [route, setRoute] = useState<Route>("welcome");
   const [reduceMotion, setReduceMotion] = useState(false);
   const routeOpacity = useRef(new Animated.Value(1)).current;
@@ -136,6 +137,10 @@ export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onO
   const submitLogin = () => {
     if (!email.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || !password.trim()) {
       Alert.alert("Check your details", "Enter a valid email address and password to continue."); return;
+    }
+    if (localCustomerEmail && localCustomerEmail.trim().toLowerCase() !== email.trim().toLowerCase()) {
+      Alert.alert("Different email", "This device has one saved customer profile. Sign in with " + localCustomerEmail + ", or reset to sample data before starting a new local profile.");
+      return;
     }
     toCustomer();
   };
@@ -229,7 +234,7 @@ export function EntryFlow({ hasApplication, onCustomerAccess, onExploreDemo, onO
     <Pressable accessibilityRole="button" onPress={() => { setRoute("forgot"); setPassword(""); }} style={s.forgotLink}><Text style={s.forgotText}>Forgot password?</Text></Pressable>
     <PrimaryButton label="Sign in" icon="arrow-forward" onPress={submitLogin} />
     <View style={s.authSwitch}><Text style={s.authSwitchText}>New to Neighbourhood Help?</Text><Pressable accessibilityRole="button" onPress={startSignup}><Text style={s.authSwitchAction}>Create account</Text></Pressable></View>
-    <View style={s.demoNote}><Ionicons name="information-circle-outline" size={17} color={C.primary} /><Text style={s.demoNoteText}>This preview does not verify passwords against a server. Use any valid email and a non-empty password to explore the screens.</Text></View>
+    <View style={s.demoNote}><Ionicons name="information-circle-outline" size={17} color={C.primary} /><Text style={s.demoNoteText}>{localCustomerEmail ? "This device has one customer profile. Sign in with " + localCustomerEmail + ". Passwords are not verified by a server in this preview." : "This is the first customer profile on this device. Choose an email you can use again; passwords are not verified by a server in this preview."}</Text></View>
   </ScrollView></AnimatedKeyboardAvoidingView>;
 
   if (route === "signup") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
