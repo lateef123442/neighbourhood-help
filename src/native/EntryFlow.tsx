@@ -177,8 +177,8 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     void toCustomer("login");
   };
   const submitSignup = () => {
-    if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || password.length < 8) {
-      Alert.alert("Complete your details", "Add your name, a valid email and a password with at least 8 characters."); return;
+    if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || password.length < 10) {
+      Alert.alert("Complete your details", "Add your name, a valid email and a password with at least 10 characters."); return;
     }
     if (password !== confirmPassword) { Alert.alert("Passwords don't match", "Check both password fields and try again."); return; }
     setOnboardingStep(0); setRoute("onboarding");
@@ -279,7 +279,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     <Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" />
     <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" />
     <Field label="Phone number" value={phone} onChangeText={setPhone} placeholder="+234 800 000 0000" keyboardType="phone-pad" />
-    <Field label="Password" value={password} onChangeText={setPassword} placeholder="At least 8 characters" secureTextEntry={!showPassword} autoCapitalize="none" />
+    <Field label="Password" value={password} onChangeText={setPassword} placeholder="At least 10 characters" secureTextEntry={!showPassword} autoCapitalize="none" />
     <Field label="Confirm password" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Enter your password again" secureTextEntry={!showPassword} autoCapitalize="none" />
     <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? "Hide passwords" : "Show passwords"} onPress={() => setShowPassword(!showPassword)} style={s.passwordToggle}><Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={16} color={C.secondary} /><Text style={s.passwordToggleText}>{showPassword ? "Hide passwords" : "Show passwords"}</Text></Pressable>
     <PrimaryButton label="Continue" icon="arrow-forward" disabled={authSubmitting} onPress={submitSignup} />
