@@ -98,6 +98,7 @@ function NativeApp() {
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
   const [selectedServiceId, setSelectedServiceId] = useState<string | null>(null);
   const [trackingEnabled, setTrackingEnabled] = useState(false);
+  const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null);
   const [requestFilter, setRequestFilter] = useState<"all" | "active" | "completed">("all");
 
   const currentHelper = HELPERS.find((item) => item.id === CURRENT_HELPER_ID) ?? HELPERS[0];
@@ -205,7 +206,14 @@ function NativeApp() {
     setReturnTab("requests");
     setView("request-detail");
   };
-  const createRoutine = (input: { serviceId: string; title: string; address: string; frequency: string; nextDate: string }) => {
+  const saveRoutine = (input: { serviceId: string; title: string; address: string; frequency: string; nextDate: string }) => {
+    if (editingRoutine) {
+      setState((previous) => ({ ...previous, routines: previous.routines.map((item) => item.id === editingRoutine.id ? { ...item, ...input, title: input.title.trim(), address: input.address.trim() } : item) }));
+      setEditingRoutine(null);
+      setView("routines");
+      Alert.alert("Routine updated", "Your recurring schedule has been updated.");
+      return;
+    }
     const routine: Routine = {
       id: "RT-" + String(Date.now()).slice(-6), serviceId: input.serviceId,
       title: input.title.trim(), address: input.address.trim(), frequency: input.frequency,
@@ -214,6 +222,17 @@ function NativeApp() {
     setState((previous) => ({ ...previous, routines: [routine, ...previous.routines] }));
     setView("routines");
     Alert.alert("Routine created", "Your recurring schedule has been added. Each visit will still go through normal helper matching.");
+  };
+  const openRoutineEditor = (routine: Routine) => {
+    setEditingRoutine(routine);
+    setReturnTab("routines");
+    setView("routine-compose");
+  };
+  const deleteRoutine = (routine: Routine) => {
+    Alert.alert("Delete this routine?", "This removes the saved schedule from this device. It does not cancel any separate request already created.", [
+      { text: "Keep routine", style: "cancel" },
+      { text: "Delete routine", style: "destructive", onPress: () => setState((previous) => ({ ...previous, routines: previous.routines.filter((item) => item.id !== routine.id) })) }
+    ]);
   };
 
   const acceptRequest = (request: ServiceRequest) => {
@@ -405,8 +424,8 @@ function NativeApp() {
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
       <ScreenHeading title="Your routines" subtitle="Set up regular help that keeps life moving." />
       <View style={styles.infoStrip}><Ionicons name="repeat-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>A routine is a schedule. Each visit is still matched to an available helper.</Text></View>
-      {state.routines.map((routine) => <RoutineCard key={routine.id} routine={routine} onToggle={() => setState((previous) => ({ ...previous, routines: previous.routines.map((item) => item.id === routine.id ? { ...item, active: !item.active } : item) }))} />)}
-      <AppButton label="Create a routine" icon="add" variant="secondary" onPress={() => { setReturnTab("routines"); setView("routine-compose"); }} />
+      {state.routines.length ? state.routines.map((routine) => <RoutineCard key={routine.id} routine={routine} onToggle={() => setState((previous) => ({ ...previous, routines: previous.routines.map((item) => item.id === routine.id ? { ...item, active: !item.active } : item) }))} onEdit={() => openRoutineEditor(routine)} onDelete={() => deleteRoutine(routine)} />) : <EmptyState icon="repeat-outline" title="No routines yet" detail="Create a schedule for regular household help." action="Create a routine" onAction={() => { setEditingRoutine(null); setReturnTab("routines"); setView("routine-compose"); }} />} }
+      <AppButton label="Create a routine" icon="add" variant="secondary" onPress={() => { setEditingRoutine(null); setReturnTab("routines"); setView("routine-compose"); }} />
     </ScrollView>
   );
 
@@ -515,7 +534,7 @@ function NativeApp() {
   else if (view === "jobs") body = helperJobs();
   else if (view === "you") body = state.mode === "customer" ? customerYou() : helperYou();
   else if (view === "compose") body = <ComposeScreen initialServiceId={selectedServiceId} addresses={state.savedAddresses} area={state.area} onBack={goBack} onCreate={createRequest} />;
-  else if (view === "routine-compose") body = <RoutineComposeScreen addresses={state.savedAddresses} onBack={goBack} onCreate={createRoutine} />;
+  else if (view === "routine-compose") body = <RoutineComposeScreen routine={editingRoutine} addresses={state.savedAddresses} onBack={() => { setEditingRoutine(null); goBack(); }} onSave={saveRoutine} />;
   else if (view === "trust-safety") body = <TrustSafetyScreen onBack={goBack} onContactSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
     ? <CustomerRequestDetail request={selectedRequest} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onSupport={() => { setReturnTab("inbox"); setView("inbox"); }} />
@@ -606,12 +625,12 @@ function TrustSafetyScreen({ onBack, onContactSupport }: { onBack: () => void; o
   </View>;
 }
 
-function RoutineCard({ routine, onToggle }: { routine: Routine; onToggle: () => void }) {
+function RoutineCard({ routine, onToggle, onEdit, onDelete }: { routine: Routine; onToggle: () => void; onEdit: () => void; onDelete: () => void }) {
   return (
     <View style={styles.requestCard}>
       <View style={styles.requestCardTop}><ServiceIcon service={serviceFor(routine.serviceId)} size={21} /><View style={[styles.statusPill, { backgroundColor: routine.active ? "#E8F3EC" : C.surfaceMuted }]}><Text style={[styles.statusText, { color: routine.active ? C.primary : C.secondary }]}>{routine.active ? "Active" : "Paused"}</Text></View></View>
       <Text style={styles.cardTitle}>{routine.title}</Text><Text style={styles.cardSub}>{routine.address}</Text>
-      <View style={styles.cardFooter}><View><Text style={styles.smallMuted}>{routine.frequency}</Text><Text style={styles.rowSub}>{routine.active ? "Next: " + routine.nextDate : "Paused · next: " + routine.nextDate}</Text></View><AppButton label={routine.active ? "Pause" : "Resume"} variant="secondary" compact onPress={onToggle} /></View>
+      <View style={styles.cardFooter}><View><Text style={styles.smallMuted}>{routine.frequency}</Text><Text style={styles.rowSub}>{routine.active ? "Next: " + routine.nextDate : "Paused · next: " + routine.nextDate}</Text></View><View style={styles.routineActions}><Pressable accessibilityRole="button" onPress={onEdit} style={styles.routineEdit}><Ionicons name="create-outline" size={14} color={C.primary} /><Text style={styles.routineEditText}>Edit</Text></Pressable><AppButton label={routine.active ? "Pause" : "Resume"} variant="secondary" compact onPress={onToggle} /><Pressable accessibilityRole="button" accessibilityLabel="Delete routine" onPress={onDelete} style={styles.routineDelete}><Ionicons name="trash-outline" size={17} color={C.danger} /></Pressable></View></View>
     </View>
   );
 }
@@ -691,21 +710,22 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
 
 
 function RoutineComposeScreen(props: {
+  routine: Routine | null;
   addresses: string[];
   onBack: () => void;
-  onCreate: (input: { serviceId: string; title: string; address: string; frequency: string; nextDate: string }) => void;
+  onSave: (input: { serviceId: string; title: string; address: string; frequency: string; nextDate: string }) => void;
 }) {
-  const [serviceId, setServiceId] = useState(SERVICES[0].id);
-  const [title, setTitle] = useState("");
-  const [address, setAddress] = useState(props.addresses[0] ?? "");
-  const [frequency, setFrequency] = useState("Weekly");
-  const [nextDate, setNextDate] = useState("Tomorrow");
+  const [serviceId, setServiceId] = useState(props.routine?.serviceId ?? SERVICES[0].id);
+  const [title, setTitle] = useState(props.routine?.title ?? "");
+  const [address, setAddress] = useState(props.routine?.address ?? props.addresses[0] ?? "");
+  const [frequency, setFrequency] = useState(props.routine?.frequency ?? "Weekly");
+  const [nextDate, setNextDate] = useState(props.routine?.nextDate ?? "Tomorrow");
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <BackHeader title="New routine" onBack={props.onBack} />
+      <BackHeader title={props.routine ? "Edit routine" : "New routine"} onBack={props.onBack} />
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
-        <Text style={styles.formTitle}>Set up regular help.</Text>
+        <Text style={styles.formTitle}>{props.routine ? "Update your schedule." : "Set up regular help."}</Text>
         <Text style={styles.formSubtitle}>Choose what you need and how often. Each visit is a separate request matched to an available helper.</Text>
         <Text style={styles.inputLabel}>Service</Text>
         <View style={styles.allServicesGrid}>
@@ -727,10 +747,10 @@ function RoutineComposeScreen(props: {
         <Text style={styles.inputLabel}>First visit</Text>
         <View style={styles.windowOptions}>{["Tomorrow", "In 3 days", "Next week"].map((option) => <Pressable key={option} onPress={() => setNextDate(option)} style={[styles.windowOption, nextDate === option && styles.windowOptionActive]}><Text style={[styles.windowOptionText, nextDate === option && styles.windowOptionTextActive]}>{option}</Text></Pressable>)}</View>
         <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>A routine is a schedule, not a standing booking. We'll still confirm each visit through the usual request and helper-matching process.</Text></View>
-        <AppButton label="Save routine" icon="checkmark" onPress={() => {
+        <AppButton label={props.routine ? "Save changes" : "Save routine"} icon="checkmark" onPress={() => {
           if (!title.trim()) { Alert.alert("Add a routine name", "Give this schedule a short name so you can recognise it later."); return; }
           if (!address.trim()) { Alert.alert("Add an address", "Enter or choose where the service should happen."); return; }
-          props.onCreate({ serviceId, title, address, frequency, nextDate });
+          props.onSave({ serviceId, title, address, frequency, nextDate });
         }} />
         <Text style={styles.formFootnote}>Saved on this device in the current frontend preview.</Text>
       </ScrollView>
@@ -946,6 +966,10 @@ const styles = StyleSheet.create({
   menuIcon: { width: 39, height: 39, borderRadius: 13, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   modeCard: { flexDirection: "row", gap: 10, alignItems: "center", backgroundColor: C.surface, borderRadius: 17, padding: 14, borderWidth: 1, borderColor: C.line, marginTop: 22 },
   modeIcon: { width: 39, height: 39, borderRadius: 13, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
+  routineActions: { flexDirection: "row", alignItems: "center", gap: 7 },
+  routineEdit: { minHeight: 36, paddingHorizontal: 9, borderRadius: 11, backgroundColor: C.primarySoft, flexDirection: "row", alignItems: "center", gap: 4 },
+  routineEditText: { color: C.primary, fontSize: 10, fontWeight: "800" },
+  routineDelete: { width: 34, height: 36, borderRadius: 11, backgroundColor: C.dangerSoft, alignItems: "center", justifyContent: "center" },
   resetButton: { flexDirection: "row", gap: 7, alignItems: "center", justifyContent: "center", paddingVertical: 17 },
   resetText: { color: C.danger, fontSize: 12, fontWeight: "700" },
   versionText: { color: C.subtle, textAlign: "center", fontSize: 10, marginTop: 12 },
