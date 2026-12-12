@@ -10,7 +10,7 @@ import * as Location from "expo-location";
 import MapView, { Marker } from "react-native-maps";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  AppState, GeoPoint, HELPERS, INITIAL_STATE, NotificationPreferences, RequestStatus, Routine, Service,
+  AppState, GeoPoint, Helper, HELPERS, INITIAL_STATE, NotificationPreferences, RequestStatus, Routine, Service,
   ServiceRequest, SERVICES, helperCanReceiveRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
@@ -657,10 +657,10 @@ function HelperProfileEditScreen({ helper, onBack, onSave }: {
         </Pressable>;
       })}</View>
       <Text style={styles.inputLabel}>Neighbourhoods you cover</Text>
-      <View style={styles.choiceGrid}>{HELPER_COVERAGE_AREAS.map((area) => {
+      <View style={styles.helperAreaGrid}>{HELPER_COVERAGE_AREAS.map((area) => {
         const selected = areas.includes(area);
-        return <Pressable key={area} onPress={() => toggle(areas, area, setAreas)} style={[styles.choiceChip, selected && styles.choiceChipActive]}>
-          <Text style={[styles.choiceText, selected && styles.choiceTextActive]}>{area}</Text>
+        return <Pressable key={area} onPress={() => toggle(areas, area, setAreas)} style={[styles.helperAreaChip, selected && styles.helperAreaChipActive]}>
+          <Text style={[styles.helperAreaText, selected && styles.helperAreaTextActive]}>{area}</Text>
           {selected ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}
         </Pressable>;
       })}</View>
@@ -668,7 +668,7 @@ function HelperProfileEditScreen({ helper, onBack, onSave }: {
       <AppButton label="Save work profile" icon="checkmark" onPress={() => {
         if (!name.trim() || !specialty.trim()) { Alert.alert("Complete your profile", "Add your name and a short work description."); return; }
         if (!services.length || !areas.length) { Alert.alert("Choose your coverage", "Select at least one service and one neighbourhood."); return; }
-        const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+        const initials = name.trim().split(/\s+/).slice(0, 2).map((part: string) => part[0]).join("").toUpperCase();
         onSave({ name: name.trim(), initials, specialty: specialty.trim(), services, areas });
       }} />
       <Text style={styles.formFootnote}>Approval status, photo-check status, rating and completed-job totals are not editable here.</Text>
@@ -1138,6 +1138,11 @@ const styles = StyleSheet.create({
   preferenceRow: { minHeight: 82, flexDirection: "row", alignItems: "center", gap: 16, borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 12 },
   preferenceTitle: { color: C.ink, fontSize: 13, fontWeight: "800" },
   preferenceDetail: { color: C.secondary, fontSize: 10, lineHeight: 15, marginTop: 4 },
+  helperAreaGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 2, marginBottom: 10 },
+  helperAreaChip: { flexDirection: "row", alignItems: "center", gap: 5, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, paddingHorizontal: 11, paddingVertical: 9 },
+  helperAreaChipActive: { borderColor: C.primary, backgroundColor: C.primarySoft },
+  helperAreaText: { color: C.secondary, fontSize: 11, fontWeight: "600" },
+  helperAreaTextActive: { color: C.primary, fontWeight: "800" },
   helperChoiceList: { gap: 7 },
   helperChoice: { minHeight: 52, borderWidth: 1, borderColor: C.line, borderRadius: 13, backgroundColor: C.surface, paddingHorizontal: 11, flexDirection: "row", alignItems: "center", gap: 10 },
   helperChoiceActive: { borderColor: C.primary, backgroundColor: C.primarySoft },
