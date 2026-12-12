@@ -46,9 +46,9 @@ The repository currently contains an Expo React Native phone-first preview:
 7. Completion: mark work ready for customer confirmation; the customer's private completion code is never shown in helper screens.
 8. Profile: services, skills, areas, schedule, documents, verification status, ratings, support and payout details.
 
-### Operations and administration journey — not yet implemented
+### Operations and administration journey — read-only concept preview only
 
-- Secure staff sign-in, role-based permissions and audit history.
+- Secure staff sign-in, role-based permissions and audit history. The current read-only concept screen shows Overview, Requests, Helpers and Issues but does not authenticate staff or perform operational actions.
 - Helper application queue with document review, image comparison, approval/rejection, notes, expiry and re-verification.
 - Service and coverage-area catalogue management.
 - Live request, assignment, cancellation and dispute dashboard.
@@ -76,7 +76,7 @@ Status: implemented as a local preview, including request cancellation/history, 
 
 ### Stage B — helper application and trust UI
 
-Status: initial frontend includes camera/gallery selection, evidence checklist, local helper work-profile editing, and Trust and Safety guidance. Remaining UI work includes document expiry/type fields, explicit consent versions, reviewer-facing status reasons and an accessible privacy explanation. The edit form exists locally, but real reviewer resubmission and review history still require backend workflows. Do not use real ID images before secure upload and retention controls exist.
+Status: initial frontend includes camera/gallery selection, evidence checklist, local helper work-profile editing, Trust and Safety guidance, and a read-only operations dashboard concept. The actual staff console, review actions and role-based access are not implemented. Remaining UI work includes document expiry/type fields, explicit consent versions, reviewer-facing status reasons and an accessible privacy explanation. The edit form exists locally, but real reviewer resubmission and review history still require backend workflows. Do not use real ID images before secure upload and retention controls exist.
 
 ### Stage C — backend foundation
 
