@@ -320,7 +320,7 @@ function NativeApp() {
   useEffect(() => {
     if (!loaded) return;
     let mounted = true;
-    let unsubscribe = () => undefined;
+    let unsubscribe: () => void = () => {};
     const connectNotifications = async () => {
       setNotificationsLoading(true);
       try {
@@ -340,7 +340,7 @@ function NativeApp() {
     };
     void connectNotifications();
     return () => { mounted = false; unsubscribe(); };
-  }, [loaded]);
+  }, [loaded, state.entryCompleted, state.email]);
 
   useEffect(() => {
     if (loaded) AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state)).catch(() => undefined);
