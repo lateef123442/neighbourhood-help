@@ -160,3 +160,10 @@ Keep the state model independent of the persistence implementation so a real API
 - Make final prices, terms, cancellation/refund policies and payment authorisation clear before any real charge in a production product.
 - Keep local prototype code replaceable by future API services.
 - Run TypeScript/Vite production build on every change.
+
+
+## Frontend location and tracking prototype
+
+The current browser prototype includes a customer one-tap geolocation attempt when opening the request composer, reverse address lookup, saved-address fallback, a Google Maps preview, helper-side browser GPS watch while a job is open and underway, plus a simulated trip movement control. The customer request detail displays the latest known helper pin and offers a Google Maps directions link.
+
+This stage is strictly a frontend/local demo. Browser location permission is controlled by the user's browser and operating system; it cannot be silently bypassed. Browser GPS updates are saved only in the same local demo state. They do not broadcast to another phone, continue in the background when the helper app is closed, or provide a trusted live ETA. A backend with authenticated helper sessions, realtime transport and server-side authorization is required for production tracking.

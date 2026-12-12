@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import {
   ArrowLeft, ArrowRight, Bell, CalendarDays, Camera, Check, CheckCheck, BriefcaseBusiness,
   ChevronDown, ChevronRight, CircleAlert, CircleCheck, Headphones,
   HeartHandshake, KeyRound, MapPin, MoreHorizontal,
-  Plus, RefreshCw, Search, Send, ShieldCheck, Sparkles,
-  X, BadgeCheck, Phone, Settings2, RotateCcw, LogOut, LocateFixed, ExternalLink,
+  Plus, RefreshCw, Search, Send, ShieldCheck, Sparkles, Clock3, Navigation,
+  X, BadgeCheck, Settings2, RotateCcw, LogOut, LocateFixed, ExternalLink,
 } from "lucide-react";
 import { AuthScreen } from "./features/auth/AuthScreen";
 import { hasDemoAccess, setDemoAccess as saveDemoAccess } from "./features/auth/authMode";
@@ -13,7 +13,7 @@ import { OnboardingScreen } from "./features/onboarding/OnboardingScreen";
 import type { CustomerOnboardingInput } from "./features/onboarding/onboarding.types";
 import { createInitials, getNeighbourhoodDetails, NEIGHBOURHOODS, stripNeighbourhoodSuffix } from "./features/onboarding/onboarding.utils";
 import type {
-  DemoState, Helper, NotificationItem, RequestStatus, Routine,
+  DemoState, GeoPoint, Helper, NotificationItem, RequestStatus, Routine, TrackingSource,
   RoutineFrequency, ScreenId, ServiceRequest,
 } from "./app/types";
 import { REQUEST_STATUS_LABELS } from "./app/types";
@@ -36,6 +36,7 @@ interface RequestDraft {
   preferredWindow: string;
   recurring: RoutineFrequency | "Once";
   attachmentName: string;
+  locationCoordinates: GeoPoint | null;
 }
 
 const emptyDraft = (address = ""): RequestDraft => ({
@@ -46,6 +47,7 @@ const emptyDraft = (address = ""): RequestDraft => ({
   preferredWindow: "As soon as available",
   recurring: "Once",
   attachmentName: "",
+  locationCoordinates: null,
 });
 
 const serviceFor = (id: string) => SERVICES.find((service) => service.id === id);
@@ -80,8 +82,27 @@ function App() {
   const [helperMode, setHelperMode] = useState(false);
   const [mapCoordinates, setMapCoordinates] = useState<string | null>(null);
   const [mapLocationError, setMapLocationError] = useState("");
+  const [locationBusy, setLocationBusy] = useState(false);
+  const [profileEditorOpen, setProfileEditorOpen] = useState(false);
+  const [profileForm, setProfileForm] = useState({ name: "", email: "", phone: "" });
+  const [addressManagerOpen, setAddressManagerOpen] = useState(false);
+  const [addressDraft, setAddressDraft] = useState("");
 
-  const startDemoOnboarding = () => setShowOnboarding(true);
+  const startDemoOnboarding = (profile?: { fullName?: string; email?: string; phone?: string }) => {
+    if (profile) {
+      setDemo((current) => ({
+        ...current,
+        customer: {
+          ...current.customer,
+          name: profile.fullName?.trim() || current.customer.name,
+          initials: profile.fullName?.trim() ? createInitials(profile.fullName) : current.customer.initials,
+          email: profile.email?.trim() || current.customer.email,
+          phone: profile.phone?.trim() || current.customer.phone,
+        },
+      }));
+    }
+    setShowOnboarding(true);
+  };
 
   const completeDemoOnboarding = (profile: CustomerOnboardingInput) => {
     setDemo((current) => ({
@@ -143,22 +164,58 @@ function App() {
     setComposerStep(1);
     setOverlay("composer");
     setShowAllServices(false);
+    setMapCoordinates(null);
+    setMapLocationError("");
+    locateCurrentPosition();
   };
 
   const locateCurrentPosition = () => {
     setMapLocationError("");
     if (!navigator.geolocation) {
-      setMapLocationError("Location is not available in this browser. You can still enter your address above.");
+      setLocationBusy(false);
+      setMapLocationError("Your browser cannot share device location here. Your saved address is still available.");
       return;
     }
+    setLocationBusy(true);
     navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const coordinates = position.coords.latitude.toFixed(6) + "," + position.coords.longitude.toFixed(6);
-        setMapCoordinates(coordinates);
-        updateDraft("address", coordinates);
+      async (position) => {
+        const latitude = Number(position.coords.latitude.toFixed(6));
+        const longitude = Number(position.coords.longitude.toFixed(6));
+        const coordinateText = `${latitude},${longitude}`;
+        const point: GeoPoint = {
+          latitude,
+          longitude,
+          accuracy: position.coords.accuracy,
+          heading: position.coords.heading,
+          updatedAt: new Date().toISOString(),
+        };
+        setMapCoordinates(coordinateText);
+        setDraft((current) => ({ ...current, address: coordinateText, locationCoordinates: point }));
+        try {
+          const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=18&addressdetails=1`, {
+            headers: { "Accept-Language": "en" },
+          });
+          if (response.ok) {
+            const result = await response.json() as { display_name?: string };
+            if (result.display_name) {
+              setDraft((current) => current.address === coordinateText
+                ? { ...current, address: result.display_name ?? coordinateText }
+                : current);
+            }
+          }
+        } catch {
+          // The pin is already saved. A readable address can be entered if reverse geocoding is unavailable.
+        } finally {
+          setLocationBusy(false);
+        }
       },
-      () => setMapLocationError("We couldn't access your location. Allow location permission or enter the address manually."),
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
+      (error) => {
+        setLocationBusy(false);
+        setMapLocationError(error.code === error.PERMISSION_DENIED
+          ? "Location permission is off. We kept your saved address, so you can continue without typing it again."
+          : "We couldn't read your device location just now. Your saved address is still available.");
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 },
     );
   };
 
@@ -190,6 +247,7 @@ function App() {
         { id: makeId("UP"), title: "Finding an available helper", detail: "Checking approved helpers who serve your neighbourhood.", dateLabel: "Now", done: false },
       ],
       attachmentName: draft.attachmentName || undefined,
+      locationCoordinates: draft.locationCoordinates ?? undefined,
     };
     const newRequest: ServiceRequest = requestBase;
 
@@ -256,6 +314,18 @@ function App() {
     setDemo((current) => ({ ...current, notifications: [{ id: makeId("NT"), title: "A helper accepted your request", body: `${helper.name} accepted a local demo request.`, time: "Just now", unread: true, kind: "request" }, ...current.notifications] }));
   };
 
+  const updateHelperLocation = useCallback((requestId: string, point: GeoPoint, source: TrackingSource, progress?: number) => {
+    setDemo((current) => ({
+      ...current,
+      requests: current.requests.map((request) => request.id === requestId ? {
+        ...request,
+        helperLocation: point,
+        trackingSource: source,
+        trackingProgress: progress ?? request.trackingProgress,
+      } : request),
+    }));
+  }, []);
+
   const updateHelperRequest = (requestId: string, status: RequestStatus) => {
     const stage: Partial<Record<RequestStatus, { title: string; detail: string }>> = {
       on_the_way: { title: "Helper is on the way", detail: "Your helper has started travelling to the service address." },
@@ -264,7 +334,12 @@ function App() {
     };
     const update = stage[status];
     if (!update) return;
-    updateRequest(requestId, (current) => current.helperId ? ({ ...current, status, updates: [...current.updates.map((item) => ({ ...item, done: true })), { id: makeId("UP"), title: update.title, detail: update.detail, dateLabel: "Just now", done: true }] }) : current);
+    updateRequest(requestId, (current) => current.helperId ? ({
+      ...current,
+      status,
+      trackingProgress: status === "in_progress" ? 100 : current.trackingProgress ?? 0,
+      updates: [...current.updates.map((item) => ({ ...item, done: true })), { id: makeId("UP"), title: update.title, detail: update.detail, dateLabel: "Just now", done: true }],
+    }) : current);
     setDemo((current) => ({ ...current, notifications: [{ id: makeId("NT"), title: update.title, body: update.detail, time: "Just now", unread: true, kind: "request" }, ...current.notifications] }));
   };
 
@@ -668,22 +743,69 @@ function App() {
     </div>
   );
 
+  const openProfileEditor = () => {
+    setProfileForm({ name: demo.customer.name, email: demo.customer.email, phone: demo.customer.phone });
+    setProfileEditorOpen(true);
+  };
+
+  const saveProfileEditor = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setDemo((current) => ({ ...current, customer: {
+      ...current.customer,
+      name: profileForm.name.trim(),
+      initials: createInitials(profileForm.name),
+      email: profileForm.email.trim(),
+      phone: profileForm.phone.trim(),
+    } }));
+    setProfileEditorOpen(false);
+    setToast("Your local demo profile has been updated.");
+  };
+
+  const addSavedAddress = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const address = addressDraft.trim();
+    if (!address) return;
+    setDemo((current) => ({ ...current, savedAddresses: [address, ...current.savedAddresses.filter((item) => item !== address)].slice(0, 5) }));
+    setAddressDraft("");
+    setToast("Address saved on this device.");
+  };
+
+  const removeSavedAddress = (address: string) => {
+    setDemo((current) => ({ ...current, savedAddresses: current.savedAddresses.filter((item) => item !== address) }));
+    setToast("Saved address removed from this device.");
+  };
+
   const renderProfile = () => (
     <div className="screen">
       <ScreenHeading eyebrow="YOUR SPACE" title="You" subtitle="Your details, preferences and peace of mind." />
       <div className="profile-card">
         <div className="profile-avatar">{demo.customer.initials}</div>
         <div className="profile-main"><h2>{demo.customer.name}</h2><p>{demo.customer.email}</p><span className="member-tag"><BadgeCheck size={13} /> Customer account · Demo</span></div>
-        <button type="button" className="profile-edit" onClick={() => setToast("Profile editing will be connected to customer accounts later.")}><Settings2 size={17} /></button>
+        <button type="button" className="profile-edit" onClick={openProfileEditor} aria-label="Edit profile"><Settings2 size={17} /></button>
       </div>
+      {profileEditorOpen && <form className="profile-edit-form" onSubmit={saveProfileEditor}>
+        <div className="profile-section-heading"><h3>Edit your details</h3><button type="button" onClick={() => setProfileEditorOpen(false)}>Cancel</button></div>
+        <label className="field-label">Full name<input className="form-control" value={profileForm.name} onChange={(event) => setProfileForm((current) => ({ ...current, name: event.target.value }))} required /></label>
+        <label className="field-label">Email address<input className="form-control" type="email" value={profileForm.email} onChange={(event) => setProfileForm((current) => ({ ...current, email: event.target.value }))} required /></label>
+        <label className="field-label">Phone number<input className="form-control" type="tel" value={profileForm.phone} onChange={(event) => setProfileForm((current) => ({ ...current, phone: event.target.value }))} required /></label>
+        <button className="primary-button" type="submit"><Check size={16}/> Save profile</button>
+      </form>}
       <div className="profile-section">
-        <div className="profile-section-heading"><h3>Saved places</h3><button type="button" onClick={() => setToast("Address management will be connected in the backend stage.")}>Manage</button></div>
+        <div className="profile-section-heading"><h3>Saved places</h3><button type="button" onClick={() => setAddressManagerOpen((open) => !open)}>{addressManagerOpen ? "Done" : "Manage"}</button></div>
         {demo.savedAddresses.map((address, index) => (
           <div className="address-row" key={address}>
             <span className="address-icon"><MapPin size={17} /></span><span><strong>{index === 0 ? "Home" : "Other address"}</strong><small>{address}</small></span>
             {index === 0 && <span className="default-tag">Default</span>}
           </div>
         ))}
+        {addressManagerOpen && <div className="address-manager">
+          <form className="address-manager-form" onSubmit={addSavedAddress}>
+            <input className="form-control" value={addressDraft} onChange={(event) => setAddressDraft(event.target.value)} placeholder="Add another service address" aria-label="New saved address" required />
+            <button className="primary-button" type="submit"><Plus size={15}/> Save</button>
+          </form>
+          {demo.savedAddresses.map((address) => <div className="address-manage-row" key={`manage-${address}`}><span>{address}</span><button type="button" onClick={() => removeSavedAddress(address)} aria-label={`Remove ${address}`}><X size={15}/></button></div>)}
+          <p className="field-hint">Saved addresses stay in this browser demo.</p>
+        </div>}
       </div>
       <div className="profile-section preference-section">
         <div className="profile-section-heading"><h3>Notifications</h3><span className="soft-label">Your preferences</span></div>
@@ -723,11 +845,8 @@ function App() {
               <span className="code-warning"><KeyRound size={13} /> Keep this code private until you're ready.</span>
             </div>
           )}
-          {["assigned", "on_the_way", "in_progress"].includes(request.status) && (
-            <button className="demo-advance-button" type="button" onClick={() => advanceDemoRequest(request)}>
-              <Sparkles size={15} /> Preview next job update <ArrowRight size={15} />
-            </button>
-          )}
+          {request.status === "assigned" && <div className="customer-waiting-update"><Clock3 size={16}/><span>Your helper has accepted. You'll see their trip once they start heading to you.</span></div>}
+          {["on_the_way", "in_progress"].includes(request.status) && <div className="customer-waiting-update"><Navigation size={16}/><span>Your helper controls job updates from their app. This screen follows those updates.</span></div>}
           {request.status === "awaiting_confirmation" && (
             <button className="primary-button confirm-button" type="button" onClick={() => advanceDemoRequest(request)}>
               <CheckCheck size={17} /> Confirm task is complete
@@ -742,10 +861,30 @@ function App() {
             <div className="assigned-helper-card">
               <div className={`helper-avatar large ${helper.colour}`}>{helper.initials}</div>
               <div className="assigned-helper-main"><h3>{helper.name}</h3><p>{helper.specialty}</p><span><StarRating rating={helper.rating} /> {helper.rating.toFixed(1)} · {helper.completedJobs} tasks</span></div>
-              <button className="icon-button contact-helper" type="button" onClick={() => setToast("Calling is not connected in the local preview.")}><Phone size={17} /></button>
+              <span className="icon-button contact-helper" aria-label="Verified helper"><ShieldCheck size={17} /></span>
             </div>
             <p className="helper-bio">{helper.bio}</p>
             <div className="helper-proof"><span><Camera size={14} /> Photo checked</span><span><ShieldCheck size={14} /> Identity reviewed</span></div>
+          </section>
+        )}
+
+        {helper && !["completed", "cancelled"].includes(request.status) && (
+          <section className="detail-section customer-trip-section">
+            <div className="section-title-row"><div><p className="eyebrow">YOUR HELPER'S JOURNEY</p><h2>Track your helper</h2></div><span className={`trip-status-label ${request.trackingSource === "device" ? "is-live" : ""}`}><i/>{request.trackingSource === "device" ? "GPS update" : request.trackingSource === "simulation" ? "Demo preview" : "Waiting for GPS"}</span></div>
+            <div className="customer-trip-map">
+              <iframe title="Helper location map" loading="lazy" referrerPolicy="no-referrer-when-downgrade" src={`https://www.google.com/maps?q=${encodeURIComponent(request.helperLocation ? `${request.helperLocation.latitude},${request.helperLocation.longitude}` : request.locationCoordinates ? `${request.locationCoordinates.latitude},${request.locationCoordinates.longitude}` : request.address)}&z=15&output=embed`} />
+              <div className="customer-trip-map-chip"><span className={request.trackingSource === "device" ? "trip-dot live" : "trip-dot"}/>{request.trackingSource === "device" ? "Helper position from device" : request.trackingSource === "simulation" ? "Simulated trip movement" : request.status === "assigned" ? "Helper accepted · trip not started" : "Waiting for first location"}</div>
+            </div>
+            <div className="customer-trip-summary">
+              <div className="customer-trip-avatar">{helper.initials}</div>
+              <div><strong>{helper.name}</strong><small>{request.status === "assigned" ? "Preparing to head out" : request.status === "in_progress" ? "Arrived at your address" : request.status === "awaiting_confirmation" ? "Work marked complete" : "On the way to your address"}</small></div>
+              {request.trackingProgress !== undefined && <span className="trip-progress-number">{request.trackingProgress}%</span>}
+            </div>
+            {request.trackingProgress !== undefined && <div className="customer-trip-progress"><i><b style={{ width: `${request.trackingProgress}%` }}/></i></div>}
+            {request.helperLocation?.updatedAt && <p className="trip-updated-time">Last location update: {new Date(request.helperLocation.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>}
+            <a className="customer-trip-directions" href={request.helperLocation && request.locationCoordinates ? `https://www.google.com/maps/dir/?api=1&origin=${request.helperLocation.latitude},${request.helperLocation.longitude}&destination=${request.locationCoordinates.latitude},${request.locationCoordinates.longitude}&travelmode=driving` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(request.address)}`} target="_blank" rel="noreferrer"><Navigation size={16}/> Open route in Google Maps <ExternalLink size={14}/></a>
+            {request.trackingSource === "simulation" && <p className="trip-demo-note">This is a frontend trip preview. The moving location is simulated, not the helper's real-world GPS.</p>}
+            {!request.helperLocation && <p className="trip-demo-note">The helper's device location appears here after they start sharing their trip. You can still open the service location on the map.</p>}
           </section>
         )}
 
@@ -788,6 +927,7 @@ function App() {
         onExit={() => setHelperMode(false)}
         onAcceptRequest={acceptHelperRequest}
         onUpdateRequest={updateHelperRequest}
+        onUpdateHelperLocation={updateHelperLocation}
       />
     );
   }
@@ -892,22 +1032,23 @@ function App() {
                     <div className="composer-fields">
                       <label className="field-label" htmlFor="request-address">Service address</label>
                       <div className="map-address-picker">
-                        <input id="request-address" className="form-control" value={draft.address} onChange={(event) => { updateDraft("address", event.target.value); setMapCoordinates(null); }} placeholder="Search street, house number or landmark" required />
+                        <input id="request-address" className="form-control" value={draft.address} onChange={(event) => { updateDraft("address", event.target.value); updateDraft("locationCoordinates", null); setMapCoordinates(null); }} placeholder="Search street, house number or landmark" required />
                         <div className="map-address-actions">
-                          <button className="map-address-action primary" type="button" onClick={locateCurrentPosition}><LocateFixed size={17} /> Use my current location</button>
+                          <button className="map-address-action primary" type="button" onClick={locateCurrentPosition} disabled={locationBusy}><LocateFixed size={17} /> {locationBusy ? "Finding your location…" : "Refresh my location"}</button>
                           <a className="map-address-action" href={"https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(mapCoordinates ?? draft.address ?? demo.area)} target="_blank" rel="noreferrer"><MapPin size={16} /> Open in Google Maps <ExternalLink size={13} /></a>
                         </div>
                         <div className="map-preview">
                           <iframe title="Google Maps address preview" loading="lazy" referrerPolicy="no-referrer-when-downgrade" src={"https://www.google.com/maps?q=" + encodeURIComponent(mapCoordinates ?? draft.address ?? demo.area) + "&output=embed"} />
                         </div>
-                        <p className="map-preview-caption"><MapPin size={14} /> {mapCoordinates ? "Showing the coordinates found for your current device location." : "Google Maps preview for the address you entered. Confirm the pin before submitting."}</p>
+                        <p className="map-preview-caption"><MapPin size={14} /> {mapCoordinates ? "Your device location is pinned to this request." : "Your saved or entered service address is shown on the map."}</p>
                         {mapLocationError && <p className="map-location-error" role="alert">{mapLocationError}</p>}
+                        <p className="map-attribution">Location is read from your device when available. Map data © OpenStreetMap contributors.</p>
                       </div>
                       {demo.savedAddresses.some((address) => address.includes(demo.area)) && (
                         <div className="saved-address-choices">
                           <span>Saved in {demo.area}</span>
                           {demo.savedAddresses.filter((address) => address.includes(demo.area)).map((address) => (
-                            <button type="button" key={address} className={draft.address === address ? "saved-address-chip selected" : "saved-address-chip"} onClick={() => updateDraft("address", address)}>
+                            <button type="button" key={address} className={draft.address === address ? "saved-address-chip selected" : "saved-address-chip"} onClick={() => { updateDraft("address", address); updateDraft("locationCoordinates", null); setMapCoordinates(null); }}>
                               <MapPin size={12} /> {address}
                             </button>
                           ))}
@@ -940,7 +1081,7 @@ function App() {
                       <div className="review-line"><MapPin size={16} /><span><small>Service address</small><strong>{draft.address}</strong></span></div>
                       <div className="review-line"><CalendarDays size={16} /><span><small>Preferred time</small><strong>{draft.preferredDate} · {draft.preferredWindow}</strong></span></div>
                       {draft.recurring !== "Once" && <div className="review-line"><RefreshCw size={16} /><span><small>Repeat schedule</small><strong>{draft.recurring}</strong></span></div>}
-                      <div className="matching-promise"><ShieldCheck size={18} /><span><strong>We'll find an available helper.</strong><small>Only approved helpers who cover {demo.area} and offer this service can be matched.</small></span></div>
+                      <div className="matching-promise"><ShieldCheck size={18} /><span><strong>We'll find an available helper.</strong><small>Your request goes to approved helpers who cover {demo.area} and offer this service. A helper must accept before assignment.</small></span></div>
                       <p className="demo-small-note">Local demo only. No real worker will be contacted and no payment will be taken.</p>
                     </div>
                   )}

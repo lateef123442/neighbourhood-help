@@ -87,3 +87,14 @@
 - Switch back to the customer app.
 
 A helper acceptance updates the request visible in the customer role in the same local browser demo. This is a simulated state transition, not a real-time service.
+
+
+## Location and trip tracking interactions
+- Opening the customer request composer triggers a one-tap device geolocation lookup; the explicit refresh button retries it.
+- Successful coordinates are saved on the request and reverse-resolved to a readable address when the geocoder responds.
+- If location permission is denied or unavailable, the customer can continue using the saved address or enter another address.
+- After the helper accepts, the customer request includes a trip-tracking panel. It shows the helper's latest location, the data source and a directions link.
+- When the helper marks a job on-the-way, the helper screen watches browser GPS while the job detail is open.
+- A separate demo movement action moves the map marker toward the saved customer pin for testing without a second device. The UI labels that source as simulated.
+- Helper arrival, work-in-progress and completion updates are triggered from the helper screen; the customer only confirms the one-time completion code.
+- The helper's live browser GPS and the customer's request are shared in local demo state only. Cross-device sync, background tracking and live ETA are not available before backend integration.

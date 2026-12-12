@@ -19,7 +19,7 @@ import type { AuthScreenView } from "./auth.types";
 import "./auth.css";
 
 interface AuthScreenProps {
-  onContinueDemo: () => void;
+  onContinueDemo: (profile?: { fullName?: string; email?: string; phone?: string }) => void;
   onOpenHelper: () => void;
 }
 
@@ -47,7 +47,7 @@ export function AuthScreen({ onContinueDemo, onOpenHelper }: AuthScreenProps) {
 
   const submitSignIn = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setNotice("Sign-in is ready for the authentication backend. Your details were not sent or stored in this preview.");
+    onContinueDemo({ email: fields.email });
   };
 
   const submitSignUp = (event: FormEvent<HTMLFormElement>) => {
@@ -56,7 +56,7 @@ export function AuthScreen({ onContinueDemo, onOpenHelper }: AuthScreenProps) {
       setNotice("Those passwords do not match. Check them and try again.");
       return;
     }
-    setNotice("The account creation screen is ready. No account has been created because the authentication backend is not connected yet.");
+    onContinueDemo({ fullName: fields.fullName, email: fields.email, phone: fields.phone });
   };
 
   const submitPasswordReset = (event: FormEvent<HTMLFormElement>) => {
@@ -261,7 +261,7 @@ export function AuthScreen({ onContinueDemo, onOpenHelper }: AuthScreenProps) {
           </div>
           <button type="button" onClick={onContinueDemo}>Continue with demo <ArrowRight size={16} /></button>
           <button className="auth-helper-entry" type="button" onClick={onOpenHelper}>I provide local services <ArrowRight size={15} /></button>
-          <small>Local preview only. Account access, verification and password recovery are not connected yet.</small>
+          <small>Local preview only. Sign-in and sign-up open a sample profile; credentials are not sent to a server.</small>
         </footer>
       </main>
     </div>

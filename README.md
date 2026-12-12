@@ -37,12 +37,13 @@ The local demo now includes a three-step first-run customer setup for neighbourh
 **Working interactions:**
 - Five-tab mobile app navigation: Home, Requests, Routines, Inbox and You.
 - Service discovery and search.
-- Three-step request composer.
+- Three-step request composer with automatic device-location capture, reverse-geocoded service address, Google Maps preview and saved-address fallback.
 - Customer request broadcast to the local helper feed, filtered by service, neighbourhood, approval, photo-check status, availability and capacity.
 - Separate helper welcome, sign-in preview and three-step application/review journey.
 - Helper workspace with online/offline status, incoming requests, accept/decline, assigned jobs, job progress, earnings placeholder and profile.
 - Helper acceptance and job progress update the same local request shown in the customer app.
-- Helper assignment and task progress simulator.
+- Helper assignment and task progress driven from the helper workspace.
+- Customer trip-tracking screen with helper GPS snapshots, Google Maps directions and an explicitly labelled simulated route preview.
 - Customer-only completion code reveal at the confirmation step.
 - Local completion confirmation.
 - Create, pause, resume, skip and remove routines.
@@ -51,6 +52,18 @@ The local demo now includes a three-step first-run customer setup for neighbourh
 - State saved in browser localStorage and restored after refresh.
 
 All names, photos/initials, ratings, task updates, verification labels and helper assignments shown in this build are fictional demo data. Customer requests and helper acceptances are shared only inside this browser demo. No worker is contacted, no identity document is verified, no support message is transmitted and no money is charged, held or released. Helper document selections are local filenames only; file content is not uploaded.
+
+
+## Location and trip tracking preview
+
+- Opening the request composer automatically attempts to read the customer's current device location. The user can refresh it with one tap.
+- The location is reverse-resolved into a readable address through OpenStreetMap Nominatim when available; the map pin is retained even if address lookup fails. Saved/manual addresses remain available as a fallback.
+- The helper app starts watching device GPS when an accepted job is marked on-the-way or in-progress, while that job is open.
+- The helper can also use **Move along demo route** to preview a simulated helper marker moving toward the customer's saved pin.
+- The customer request detail displays the latest helper position, location source and a Google Maps directions link.
+- A route preview is not a real navigation ETA. The embedded map shows the latest known pin; Google Maps opens the full directions route.
+
+The browser may show a location permission prompt the first time. A website cannot silently bypass Android/iOS browser location permission. Real cross-device tracking, background tracking after the helper closes the app, realtime notifications and authoritative route/ETA calculations require the next backend/mobile integration stage.
 
 ## Run locally
 

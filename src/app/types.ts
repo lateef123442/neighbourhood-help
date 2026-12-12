@@ -54,6 +54,16 @@ export interface JobUpdate {
   done: boolean;
 }
 
+export interface GeoPoint {
+  latitude: number;
+  longitude: number;
+  accuracy?: number;
+  heading?: number | null;
+  updatedAt: string;
+}
+
+export type TrackingSource = "device" | "simulation";
+
 export interface ServiceRequest {
   id: string;
   serviceId: string;
@@ -70,6 +80,10 @@ export interface ServiceRequest {
   completionCode: string | null;
   updates: JobUpdate[];
   attachmentName?: string;
+  locationCoordinates?: GeoPoint;
+  helperLocation?: GeoPoint;
+  trackingProgress?: number;
+  trackingSource?: TrackingSource;
 }
 
 export interface Routine {
