@@ -696,7 +696,7 @@ function NativeApp() {
   if (view === "home") body = state.mode === "customer" ? customerHome() : helperHome();
   else if (view === "requests") body = state.mode === "customer" ? customerRequests() : helperRequests();
   else if (view === "routines") body = customerRoutines();
-  else if (view === "inbox") body = state.mode === "customer" ? customerInbox() : <HelperInboxScreen messages={state.helperMessages} onBack={goBack} onSend={(message) => setState((previous) => ({ ...previous, helperMessages: [...previous.helperMessages, { id: "helper-msg-" + Date.now(), author: "helper", text: message, time: "Just now" }, { id: "helper-reply-" + Date.now(), author: "support", text: "Thanks for your message. This has been added to the helper demo conversation.", time: "Just now" }] }))} />;
+  else if (view === "inbox") body = state.mode === "customer" ? customerInbox() : <HelperInboxScreen messages={state.helperMessages} onBack={goBack} onSend={(message) => setState((previous) => ({ ...previous, helperMessages: [...previous.helperMessages, { id: "helper-msg-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 5), author: "helper", text: message, time: "Just now" }] }))} />;
   else if (view === "jobs") body = helperJobs();
   else if (view === "you") body = state.mode === "customer" ? customerYou() : helperYou();
   else if (view === "compose") body = <ComposeScreen initialServiceId={selectedServiceId} addresses={state.savedAddresses} area={state.area} onBack={goBack} onCreate={createRequest} />;
