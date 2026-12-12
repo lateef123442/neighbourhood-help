@@ -5,7 +5,7 @@ Project: `neighbourhood-help-backend` (London, `eu-west-2`). The app uses the pr
 ## Deployed functions
 
 - `neighbourhood-help-api`: public, GET-only health, active service catalogue and active neighbourhood area reads.
-- `neighbourhood-help-requests`: authenticated GET request listing and POST request creation/cancellation. It validates a Supabase Auth access token with `auth.getUser`, checks the active customer in PostgreSQL, then calls service-role-only RPCs. Request creation is atomic/idempotent; cancellation is locked and audit logged.
+- `neighbourhood-help-requests`: authenticated GET request listing and POST request creation/cancellation. It validates a Supabase Auth access token with `auth.getUser`, checks the active customer in PostgreSQL, then calls service-role-only RPCs. Request creation is atomic/idempotent; cancellation is locked and audit logged. Customers can cancel while matching or assigned, before the helper begins travel; active assignments and offers are closed in the same transaction.
 - `neighbourhood-help-helper-applications`: authenticated GET/POST for the signed-in user's helper application. It validates the bearer session, then calls `submit_helper_application`, which requires an active email-verified customer account and atomically records the application, selections, audit event and outbox event. Device-local image URIs are not accepted as uploaded evidence.
 
 These functions deliberately use `verify_jwt = false` at the Edge Gateway because each handler performs explicit bearer-token validation with Supabase Auth. Service-role access stays inside Edge Function secrets; the mobile app never contains the service-role key.
@@ -19,6 +19,7 @@ These functions deliberately use `verify_jwt = false` at the Edge Gateway becaus
 5. `20261212175256` — atomic customer request creation
 6. `20261212182355` — customer request listing and cancellation
 7. `20261212183354` — atomic helper application submission
+8. `20261212184200` — customer cancellation through the assigned-before-travel stage
 
 The corresponding SQL is versioned in `supabase/migrations/`; the original Express backend migrations remain under `backend/migrations/`.
 
