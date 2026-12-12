@@ -65,7 +65,7 @@ Open the project in Expo Go on a physical device by scanning the QR code. Keep t
 - [ ] The UI does not claim that remote push, SMS or email has been sent.
 - [ ] Help Centre, Payments & Receipts, Trust and Safety and Data & Privacy screens are reachable.
 - [ ] Payments screen shows no fake prices, methods, charges or receipts.
-- [ ] Clear local preview data requires confirmation and returns to the welcome flow.
+- [ ] Reset to sample data requires confirmation, restores seeded demo records and returns to the sample workspace; it does not claim to delete an online account.
 
 ## 4. Helper journey checklist
 

@@ -44,7 +44,7 @@ The main customer, helper and read-only operations journeys are represented by n
 | Help Centre | Customer FAQ with expandable answers and contact-support route | Content is static preview guidance |
 | Payments & receipts | Explicit unavailable state and future capability list | No pricing, checkout, card storage or receipts |
 | Trust and Safety | Completion code, helper checks, location and privacy guidance | Guidance only; no live emergency/support operation |
-| Data & Privacy | Explains local AsyncStorage, foreground location and local preview reset | Not a real account deletion/privacy-request service |
+| Data & Privacy | Explains local AsyncStorage, foreground location and reset-to-sample-data action | Reset restores seeded demo data; it is not a real account deletion/privacy-request service |
 
 ### Helper workspace
 
