@@ -11,7 +11,7 @@ export interface Helper {
 }
 export interface ServiceRequest {
   id: string; serviceId: string; taskTitle: string; description: string; area: string; address: string;
-  preferredWindow: string; scheduledAt?: string; requestedOn: string; status: RequestStatus; paymentState?: PaymentState; helperId: string | null; completionCode: string | null;
+  preferredWindow: string; scheduledAt?: string; requestedOn: string; status: RequestStatus; paymentState?: PaymentState; helperId: string | null; helperName?: string | null; helperPhone?: string | null; completionCode: string | null;
   customerLocation?: GeoPoint; helperLocation?: GeoPoint; trackingSource?: TrackingSource; locationSharingActive?: boolean; trackingProgress: number;
 }
 export interface Routine { id: string; serviceId: string; title: string; address: string; frequency: string; nextDate: string; scheduledAt?: string; active: boolean; }

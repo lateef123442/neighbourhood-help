@@ -35,7 +35,47 @@ Deno.serve(async (request: Request) => {
       preferred_window: row.preferred_window, scheduled_at: row.scheduled_at,
       status: row.status, payment_state: row.payment_state ?? "not_required", created_at: row.created_at, cancelled_at: row.cancelled_at,
     }));
-    return json({ data: rows });
+
+    // Customer/helper telephone contact is disclosed only after the helper has
+    // accepted this exact request and remains assigned. Offers never expose phone.
+    const requestIds = rows.map((row: Record<string, any>) => row.id);
+    const contactByRequest = new Map<string, { helper_id: string; helper_name: string; helper_phone: string }>();
+    if (requestIds.length > 0) {
+      const { data: assignments, error: assignmentError } = await admin.from("assignments")
+        .select("request_id,helper_id,status,assigned_at")
+        .in("request_id", requestIds)
+        .in("status", ["assigned", "on_the_way", "in_progress", "awaiting_confirmation"])
+        .order("assigned_at", { ascending: false });
+      if (assignmentError) {
+        console.error("Assigned helper contact lookup failed", { code: assignmentError.code });
+      } else {
+        const uniqueHelperIds = Array.from(new Set((assignments ?? []).map((item: Record<string, any>) => item.helper_id)));
+        if (uniqueHelperIds.length > 0) {
+          const [profileResult, userResult] = await Promise.all([
+            admin.from("helper_profiles").select("user_id,public_name,verified_phone,approval_state,photo_check_state")
+              .in("user_id", uniqueHelperIds).eq("verified_phone", true).eq("approval_state", "approved").eq("photo_check_state", "verified"),
+            admin.from("users").select("id,phone_e164,phone_verified_at,status,deleted_at")
+              .in("id", uniqueHelperIds).eq("status", "active").is("deleted_at", null).not("phone_verified_at", "is", null),
+          ]);
+          if (!profileResult.error && !userResult.error) {
+            const profiles = new Map((profileResult.data ?? []).map((profile: Record<string, any>) => [profile.user_id, profile]));
+            const users = new Map((userResult.data ?? []).map((user: Record<string, any>) => [user.id, user]));
+            for (const assignment of assignments ?? []) {
+              const profile = profiles.get(assignment.helper_id);
+              const user = users.get(assignment.helper_id);
+              if (!profile || !user || typeof user.phone_e164 !== "string" || !/^\+[1-9][0-9]{7,14}$/.test(user.phone_e164)) continue;
+              if (!contactByRequest.has(assignment.request_id)) contactByRequest.set(assignment.request_id, {
+                helper_id: assignment.helper_id, helper_name: profile.public_name, helper_phone: user.phone_e164,
+              });
+            }
+          } else {
+            console.error("Verified helper contact verification failed", { profileCode: profileResult.error?.code, userCode: userResult.error?.code });
+          }
+        }
+      }
+    }
+    const enrichedRows = rows.map((row: Record<string, any>) => ({ ...row, ...(contactByRequest.get(row.id) ?? {}) }));
+    return json({ data: enrichedRows });
   }
 
   let input: Record<string, unknown>;
