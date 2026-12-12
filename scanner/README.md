@@ -1,6 +1,6 @@
 # Private helper evidence scanner
 
-This is a single-replica, private-network ClamAV worker for `helper-verification-evidence`. It downloads quarantined objects from the Neighbourhood Help Supabase Storage bucket using server-side credentials, verifies byte size and SHA-256 again, scans the temporary local file with ClamAV, and calls the server-role-only `record_helper_evidence_scan_result` RPC. The identity file contents are not uploaded to VirusTotal or a public scanning service. ClamAV signature updates download signatures only; file scanning occurs inside this container.
+This is a single-replica, private-network ClamAV worker for `helper-verification-evidence`. It downloads quarantined objects from the Neighbourhood Help Supabase Storage bucket using server-side credentials, verifies byte size and SHA-256 again, scans the temporary local file with ClamAV, and calls the server-role-only `record_helper_evidence_scan_result` RPC. The identity file contents are not uploaded to VirusTotal or a public scanning service. ClamAV signature updates download signatures only; file scanning occurs inside this container. The container fails closed if `freshclam` cannot refresh signatures; configure the private orchestrator to restart it and alert an operator.
 
 ## Required container secrets
 
@@ -18,7 +18,7 @@ Build with `docker build -t neighbourhood-help-evidence-scanner .`, then run on 
 - The scanner reads only rows with `scan_state = 'quarantined'` and `deleted_at IS NULL`.
 - Size or checksum mismatch is reported as rejected.
 - ClamAV clean -> `scan_state = 'clean'`; infected -> `scan_state = 'rejected'`.
-- Network, database or scanner errors do not mark a file clean or rejected; the row stays quarantined for retry.
+- Network, database or scanner errors do not mark a file clean or rejected; the row stays quarantined for retry. If freshclam fails, the scanner process does not start and no files are scanned with stale signatures.
 - The worker logs evidence IDs and outcome only, never names, phone numbers, object keys, file contents or credentials.
 - Reviewer access remains blocked until the scan result is clean and the human reviewer separately accepts the evidence.
 

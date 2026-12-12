@@ -1,5 +1,5 @@
 #!/bin/sh
 set -eu
-# Download/update only the public ClamAV signature database; evidence contents stay in this container.
-freshclam --quiet || echo "Initial signature update unavailable; worker remains quarantined until a scan succeeds."
+# Fail closed: never scan identity documents if a current signature database is unavailable.
+freshclam --quiet
 exec node /app/worker.mjs
