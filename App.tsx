@@ -445,11 +445,11 @@ function NativeApp() {
     ];
 
   if (!isTabView) {
-    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" backgroundColor={C.background} />{body}</View>;
+    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content"  />{body}</View>;
   }
   return (
     <View style={[styles.app, { paddingTop: insets.top }]}>
-      <StatusBar barStyle="dark-content" backgroundColor={C.background} />
+      <StatusBar barStyle="dark-content"  />
       {body}
       <View style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
         {tabs.map((tab) => {
