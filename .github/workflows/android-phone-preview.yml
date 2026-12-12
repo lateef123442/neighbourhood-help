@@ -20,6 +20,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Install project dependencies
+        run: npm install --no-audit --no-fund
+
       - name: Check Expo access token
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
