@@ -122,12 +122,22 @@ function LiveHelperWorkspaceScreen(props: {
   section: "all" | "offers" | "jobs";
   work: RemoteHelperWork;
   onRefresh: () => void;
-  onAvailability: (available: boolean) => void;
-  onRespond: (offerId: string, accept: boolean) => void;
-  onAdvance: (requestId: string, status: HelperJobStage) => void;
-  onConfirm: (requestId: string, code: string) => void;
+  onAvailability: (available: boolean) => Promise<void>;
+  onRespond: (offerId: string, accept: boolean) => Promise<void>;
+  onAdvance: (requestId: string, status: HelperJobStage) => Promise<void>;
+  onConfirm: (requestId: string, code: string) => Promise<void>;
 }) {
   const [codes, setCodes] = useState<Record<string, string>>({});
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
+  const pendingActionRef = useRef(false);
+  const runAction = async (key: string, action: () => Promise<void>) => {
+    if (pendingActionRef.current) return;
+    pendingActionRef.current = true;
+    setPendingAction(key);
+    try { await action(); }
+    catch (error) { Alert.alert("Action not completed", error instanceof Error ? error.message : "Please try again."); }
+    finally { pendingActionRef.current = false; setPendingAction(null); }
+  };
   const { work, section } = props;
   const showOffers = section !== "jobs";
   const showJobs = section !== "offers";
@@ -146,7 +156,7 @@ function LiveHelperWorkspaceScreen(props: {
     <View style={styles.helperStatusCard}>
       <View style={styles.helperStatusTop}>
         <View style={{ flex: 1 }}><Text style={styles.helperStatusTitle}>{work.availability_state === "online" ? "You're online" : work.availability_state === "busy" ? "You're at capacity" : "You're offline"}</Text><Text style={styles.helperStatusSub}>{work.availability_state === "online" ? "You can receive requests that match your approved services and area." : work.availability_state === "busy" ? "You have reached your active job limit." : "Turn on availability when you're ready to receive work."}</Text></View>
-        <Switch accessibilityLabel="Live helper availability" value={work.availability_state === "online"} disabled={work.availability_state === "busy"} onValueChange={props.onAvailability} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={work.availability_state === "online" ? C.primary : "#FFFFFF"} />
+        <Switch accessibilityLabel="Live helper availability" value={work.availability_state === "online"} disabled={work.availability_state === "busy" || pendingAction !== null} onValueChange={(value) => { void runAction("availability", () => props.onAvailability(value)); }} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={work.availability_state === "online" ? C.primary : "#FFFFFF"} />
       </View>
       <View style={styles.helperStats}>
         <View><Text style={styles.helperStatValue}>{work.offers.length}</Text><Text style={styles.helperStatLabel}>Open offers</Text></View><View style={styles.statDivider} />
@@ -159,7 +169,7 @@ function LiveHelperWorkspaceScreen(props: {
         <View style={styles.requestCardTop}><ServiceIcon service={serviceFor(offer.service_id)} size={21} /><Text style={styles.smallMuted}>Expires {new Date(offer.expires_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</Text></View>
         <Text style={styles.cardTitle}>{offer.task_title}</Text><Text style={styles.cardSub}>{offerLabel(offer)}</Text><Text style={styles.cardSub}>{offer.description}</Text><Text style={styles.smallMuted}>{offer.preferred_window}{offer.scheduled_at ? ` · ${new Date(offer.scheduled_at).toLocaleString()}` : ""}</Text>
         <Text style={styles.formFootnote}>The exact service address is shared only after you accept the offer.</Text>
-        <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}><View style={{ flex: 1 }}><AppButton label="Decline" variant="secondary" onPress={() => props.onRespond(offer.offer_id, false)} /></View><View style={{ flex: 1 }}><AppButton label="Accept job" icon="checkmark" onPress={() => props.onRespond(offer.offer_id, true)} /></View></View>
+        <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}><View style={{ flex: 1 }}><AppButton label="Decline" variant="secondary" loading={pendingAction === `offer:${offer.offer_id}:decline`} disabled={pendingAction !== null} onPress={() => { void runAction(`offer:${offer.offer_id}:decline`, () => props.onRespond(offer.offer_id, false)); }} /></View><View style={{ flex: 1 }}><AppButton label="Accept job" icon="checkmark" loading={pendingAction === `offer:${offer.offer_id}:accept`} disabled={pendingAction !== null} onPress={() => { void runAction(`offer:${offer.offer_id}:accept`, () => props.onRespond(offer.offer_id, true)); }} /></View></View>
       </View>) : <EmptyState icon="mail-open-outline" title="No open offers" detail="New requests will appear here only when they match your verified services and neighbourhood." />}
     </> : null}
     {showJobs ? <>
@@ -169,11 +179,11 @@ function LiveHelperWorkspaceScreen(props: {
         return <View key={job.assignment_id} style={styles.requestCard}>
           <View style={styles.requestCardTop}><ServiceIcon service={serviceFor(job.service_id)} size={21} /><Text style={styles.smallMuted}>{job.status.replaceAll("_", " ").toUpperCase()}</Text></View>
           <Text style={styles.cardTitle}>{job.task_title}</Text><Text style={styles.cardSub}>{job.service_name} · {job.area}</Text><Text style={styles.cardSub}>{job.address_snapshot.address ?? "Customer address unavailable"}</Text><Text style={styles.cardSub}>{job.description}</Text><Text style={styles.smallMuted}>{job.preferred_window}{job.scheduled_at ? ` · ${new Date(job.scheduled_at).toLocaleString()}` : ""}</Text>
-          {next ? <AppButton label={next === "on_the_way" ? "I'm on my way" : next === "in_progress" ? "Start job" : "Mark work ready"} icon="arrow-forward" onPress={() => props.onAdvance(job.request_id, next)} /> : null}
+          {next ? <AppButton label={next === "on_the_way" ? "I'm on my way" : next === "in_progress" ? "Start job" : "Mark work ready"} icon="arrow-forward" loading={pendingAction === `job:${job.request_id}`} disabled={pendingAction !== null} onPress={() => { void runAction(`job:${job.request_id}`, () => props.onAdvance(job.request_id, next)); }} /> : null}
           {job.status === "awaiting_confirmation" ? <View style={{ marginTop: 10, gap: 8 }}>
             <Text style={styles.sectionTitle}>Customer completion code</Text><Text style={styles.cardSub}>Ask the customer to open their app and share the six-digit code. Do not mark the work complete without the code.</Text>
             <TextInput accessibilityLabel="Customer six-digit completion code" value={codes[job.request_id] ?? ""} onChangeText={(value) => setCodes((previous) => ({ ...previous, [job.request_id]: value.replace(/[^0-9]/g, "").slice(0, 6) }))} keyboardType="number-pad" maxLength={6} placeholder="Enter 6-digit code" placeholderTextColor={C.subtle} style={styles.textInput} />
-            <AppButton label="Confirm completion" icon="shield-checkmark-outline" disabled={(codes[job.request_id] ?? "").length !== 6} onPress={() => props.onConfirm(job.request_id, codes[job.request_id] ?? "")} />
+            <AppButton label="Confirm completion" icon="shield-checkmark-outline" loading={pendingAction === `complete:${job.request_id}`} disabled={pendingAction !== null || (codes[job.request_id] ?? "").length !== 6} onPress={() => { void runAction(`complete:${job.request_id}`, () => props.onConfirm(job.request_id, codes[job.request_id] ?? "")); }} />
           </View> : null}
         </View>;
       }) : <EmptyState icon="briefcase-outline" title="No active jobs" detail="An accepted offer will appear here with the customer's service address." />}
@@ -2537,10 +2547,10 @@ function HelperInboxScreen({ messages, onBack, onSend }: {
         <View style={styles.supportAvatar}><Ionicons name="chatbubbles-outline" size={22} color="#FFFFFF" /></View>
         <View style={{ flex: 1 }}><Text style={styles.cardTitle}>Helper support</Text><Text style={styles.rowSub}>Your helper-only demo conversation</Text></View>
       </View>
-      {messages.map((message) => <View key={message.id} style={[styles.messageBubble, message.author === "helper" ? styles.messageCustomer : styles.messageSupport]}>
+      {messages.length ? messages.map((message) => <View key={message.id} style={[styles.messageBubble, message.author === "helper" ? styles.messageCustomer : styles.messageSupport]}>
         <Text style={[styles.messageText, message.author === "helper" && styles.messageTextCustomer]}>{message.text}</Text>
         <Text style={[styles.messageTime, message.author === "helper" && styles.messageTimeCustomer]}>{message.time}</Text>
-      </View>)}
+      </View>) : <EmptyState icon="chatbubble-ellipses-outline" title="No messages yet" detail="Messages you send to helper support will appear here." />}
       <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>This is a separate local helper conversation. It is not shared with the customer and no live support agent receives it.</Text></View>
       <SupportComposer onSend={onSend} />
     </ScrollView>
@@ -2937,13 +2947,15 @@ function AdminServicesScreen({ onBack }: { onBack: () => void }) {
   const [quoteCurrency, setQuoteCurrency] = useState("");
   const [replies, setReplies] = useState<Record<string, string>>({});
 
-  const refresh = async () => {
+  const refresh = async (preferredServiceId?: string) => {
     setLoading(true); setError("");
     try {
       const [nextOverview, nextSupport] = await Promise.all([getAdminOverview(), getAdminSupportQueue()]);
       setOverview(nextOverview); setSupportQueue(nextSupport);
       setSupportPhone(nextOverview.support_contact?.phone_e164 ?? "");
-      if (!selectedServiceId && nextOverview.services[0]) setSelectedServiceId(nextOverview.services[0].id);
+      const nextSelectedServiceId = preferredServiceId ?? selectedServiceId;
+      if (nextSelectedServiceId && nextOverview.services.some((item) => item.id === nextSelectedServiceId)) setSelectedServiceId(nextSelectedServiceId);
+      else setSelectedServiceId(nextOverview.services[0]?.id ?? "");
       if (!quoteRequestId && nextOverview.requests[0]) setQuoteRequestId(nextOverview.requests[0].id);
     } catch (e) { setError(e instanceof Error ? e.message : "This account cannot access the operations workspace."); }
     finally { setLoading(false); }
@@ -2955,9 +2967,8 @@ function AdminServicesScreen({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     if (!selectedService) return;
     setServiceName(selectedService.name); setServiceDescription(selectedService.description); setServiceIcon(selectedService.icon); setServiceActive(selectedService.active);
-    const price = overview?.fixed_prices.find((item) => item.service_id === selectedService.id && item.active);
-    setFixedPrice(price ? (price.amount_minor / 100).toFixed(2) : ""); setPriceCurrency(price?.currency ?? "");
-  }, [selectedService?.id, overview?.fixed_prices.length, selectedService?.updated_at]);
+    setFixedPrice(currentPrice ? (currentPrice.amount_minor / 100).toFixed(2) : ""); setPriceCurrency(currentPrice?.currency ?? "");
+  }, [selectedService?.id, selectedService?.updated_at, currentPrice?.amount_minor, currentPrice?.currency]);
   const selectedArea = overview?.areas.find((item) => item.id === areaId) ?? null;
   const selectedRequest = overview?.requests.find((item) => item.id === quoteRequestId) ?? null;
   useEffect(() => { if (selectedArea) { setAreaName(selectedArea.name); setAreaActive(selectedArea.active); } }, [selectedArea?.id]);
@@ -2967,7 +2978,7 @@ function AdminServicesScreen({ onBack }: { onBack: () => void }) {
     const id = newServiceMode ? newServiceId.trim().toLowerCase() : selectedService!.id;
     if (!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(id)) { setNotice("Use a service ID with 2–40 lowercase letters, numbers, hyphens or underscores."); return; }
     setBusy(true); setNotice("");
-    try { await saveAdminService({ id, name: serviceName.trim(), description: serviceDescription.trim(), icon: serviceIcon.trim(), active: serviceActive }); setNewServiceMode(false); setSelectedServiceId(id); await refresh(); setNotice("Service catalogue entry saved."); }
+    try { await saveAdminService({ id, name: serviceName.trim(), description: serviceDescription.trim(), icon: serviceIcon.trim(), active: serviceActive }); setNewServiceMode(false); setSelectedServiceId(id); await refresh(id); setNotice("Service catalogue entry saved."); }
     catch (e) { setNotice(e instanceof Error ? e.message : "Service could not be saved."); }
     finally { setBusy(false); }
   };
@@ -2999,6 +3010,16 @@ function AdminServicesScreen({ onBack }: { onBack: () => void }) {
     setBusy(true); setNotice("");
     try { await setAdminSupportPhone(normalized || null); await refresh(); setNotice(normalized ? "Official support number saved. Call Support buttons will use this number." : "Support phone cleared. In-app messaging remains available."); }
     catch (e) { setNotice(e instanceof Error ? e.message : "Support phone could not be saved."); }
+    finally { setBusy(false); }
+  };
+  const clearSupportPhone = async () => {
+    setBusy(true); setNotice("");
+    try {
+      await setAdminSupportPhone(null);
+      setSupportPhone("");
+      await refresh();
+      setNotice("Support phone cleared. In-app messaging remains available.");
+    } catch (e) { setNotice(e instanceof Error ? e.message : "Could not clear the support number."); }
     finally { setBusy(false); }
   };
   const createQuote = async () => {
@@ -3093,7 +3114,7 @@ function AdminServicesScreen({ onBack }: { onBack: () => void }) {
             {!["resolved", "closed"].includes(item.status) ? <><TextInput value={replies[item.id] ?? ""} onChangeText={(value) => setReplies((previous) => ({ ...previous, [item.id]: value }))} placeholder="Write a reply to the customer..." placeholderTextColor={C.subtle} multiline style={[inputStyle, { minHeight: 65, textAlignVertical: "top" }]} /><AppButton label="Send reply" icon="send-outline" compact loading={busy} disabled={busy || !(replies[item.id] ?? "").trim()} onPress={() => { void sendReply(item.id); }} /><AppButton label="Mark resolved" icon="checkmark-done-outline" compact variant="secondary" disabled={busy} onPress={() => { void closeCase(item.id); }} /></> : null}
           </View>) : <Text style={styles.smallMuted}>No support cases are available to this account.</Text>}
         </View> : null}
-        {section === "settings" ? <View style={sectionCard}><Text style={styles.sectionTitle}>Official customer support phone</Text><Text style={styles.cardSub}>This number appears behind the Call Support action in customer and helper Help Centre screens. Use the official number in international E.164 format.</Text><TextInput value={supportPhone} onChangeText={setSupportPhone} keyboardType="phone-pad" placeholder="+234..." placeholderTextColor={C.subtle} style={inputStyle} /><Text style={styles.smallMuted}>{overview.support_contact?.phone_e164 ? `Current number: ${overview.support_contact.phone_e164}` : "No official support number is configured yet. Call Support will offer the in-app inbox instead."}</Text><AppButton label="Save official support number" icon="call-outline" loading={busy} disabled={busy} onPress={() => { void saveSupportContact(); }} /><AppButton label="Clear phone number" icon="close-circle-outline" variant="secondary" disabled={busy} onPress={() => { setSupportPhone(""); void setAdminSupportPhone(null).then(() => refresh()).then(() => setNotice("Support phone cleared." )).catch((e) => setNotice(e instanceof Error ? e.message : "Could not clear the number.")); }} /></View> : null}
+        {section === "settings" ? <View style={sectionCard}><Text style={styles.sectionTitle}>Official customer support phone</Text><Text style={styles.cardSub}>This number appears behind the Call Support action in customer and helper Help Centre screens. Use the official number in international E.164 format.</Text><TextInput value={supportPhone} onChangeText={setSupportPhone} keyboardType="phone-pad" placeholder="+234..." placeholderTextColor={C.subtle} style={inputStyle} /><Text style={styles.smallMuted}>{overview.support_contact?.phone_e164 ? `Current number: ${overview.support_contact.phone_e164}` : "No official support number is configured yet. Call Support will offer the in-app inbox instead."}</Text><AppButton label="Save official support number" icon="call-outline" loading={busy} disabled={busy} onPress={() => { void saveSupportContact(); }} /><AppButton label="Clear phone number" icon="close-circle-outline" variant="secondary" loading={busy} disabled={busy || !overview.support_contact?.phone_e164} onPress={() => { void clearSupportPhone(); }} /></View> : null}
       </> : null}
       {loading && !overview ? <View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading protected operations data…</Text></View> : null}
       <AppButton label="Back to verification workspace" icon="arrow-back-outline" variant="secondary" onPress={onBack} />
