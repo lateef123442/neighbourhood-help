@@ -3,3 +3,9 @@ verify_jwt = false
 
 [functions.neighbourhood-help-requests]
 verify_jwt = false
+
+[functions.neighbourhood-help-admin]
+verify_jwt = true
+
+[functions.neighbourhood-help-payments]
+verify_jwt = false

@@ -16,13 +16,13 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
-import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemotePrivacyRequest, PaystackCheckout, PaystackQuote } from "./src/native/api";
+import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemotePrivacyRequest, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage } from "./src/native/api";
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "you";
-type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "helper-phone-verification" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre";
+type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "helper-phone-verification" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre" | "admin-services";
 const STORAGE_KEY = "neighbourhood-help-native-demo-v1";
 const CURRENT_HELPER_ID = "helper-kemi";
 
@@ -91,6 +91,13 @@ function StatusPill({ status }: { status: RequestStatus }) {
 }
 function ServiceIcon({ service, size = 23 }: { service: Service; size?: number }) {
   return <View style={[styles.serviceIconWrap, { backgroundColor: service.background }]}><Ionicons name={service.icon as keyof typeof Ionicons.glyphMap} size={size} color={service.color} /></View>;
+}
+function servicePriceLabel(service: Service): string {
+  if (service.amountMinor != null && service.currency) {
+    try { return new Intl.NumberFormat("en-NG", { style: "currency", currency: service.currency }).format(service.amountMinor / 100); }
+    catch { return `${service.currency} ${(service.amountMinor / 100).toFixed(2)}`; }
+  }
+  return "Price confirmed before payment";
 }
 function ScreenHeading(props: { title: string; subtitle?: string; right?: React.ReactNode }) {
   return <View style={styles.screenHeading}><View style={{ flex: 1 }}><Text style={styles.screenTitle}>{props.title}</Text>{props.subtitle ? <Text style={styles.screenSubtitle}>{props.subtitle}</Text> : null}</View>{props.right}</View>;
@@ -223,6 +230,7 @@ function OperationsReviewDashboardScreen(props: {
   onOpenEvidence: (evidenceId: string) => void;
   onReviewEvidence: (evidenceId: string, decision: "accepted" | "rejected") => void;
   onDecideApplication: (applicationId: string, decision: "approved" | "rejected" | "more_information_required") => void;
+  onOpenAdmin: () => void;
 }) {
   const applications = props.queue?.applications ?? [];
   const requiredKinds = ["profile_photo", "identity_front", "identity_back"];
@@ -231,6 +239,7 @@ function OperationsReviewDashboardScreen(props: {
     <BackHeader title="Verification operations" onBack={props.onBack} />
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
       <View style={styles.opsPreviewBanner}><View style={styles.opsPreviewTag}><Ionicons name="shield-checkmark-outline" size={13} color="#FFFFFF" /><Text style={styles.opsPreviewTagText}>ROLE-PROTECTED WORKSPACE</Text></View><Text style={styles.opsPreviewTitle}>Helper verification</Text><Text style={styles.opsPreviewSub}>Live applications and evidence status from Supabase. Access is checked on the server.</Text></View>
+      <AppButton label="Open service & support administration" icon="settings-outline" variant="secondary" onPress={props.onOpenAdmin} />
       <AppButton label="Refresh review queue" icon="refresh-outline" variant="secondary" loading={props.loading} onPress={props.onRefresh} />
       {props.error ? <View style={styles.noticeBox}><Ionicons name="lock-closed-outline" size={18} color={C.danger} /><Text style={styles.noticeText}>{props.error}</Text></View> : null}
       {props.queue ? <View style={styles.infoStrip}><Ionicons name="time-outline" size={17} color={C.primary} /><Text style={styles.infoStripText}>{applications.length} applications waiting · refreshed {new Date(props.queue.generated_at).toLocaleTimeString()}</Text></View> : null}
@@ -508,6 +517,25 @@ function NativeApp() {
   const openSupport = () => {
     setReturnTab(view);
     setView("inbox");
+  };
+  const openAdminWorkspace = () => {
+    setView("admin-services");
+  };
+  const callOfficialSupport = async () => {
+    try {
+      const contact = await getSupportContact();
+      if (!contact.phone_e164) {
+        Alert.alert("Call support is not configured", "The official customer-support phone number has not been saved yet. You can still contact the team through the in-app support inbox.", [
+          { text: "Cancel", style: "cancel" }, { text: "Open support inbox", onPress: openSupport },
+        ]);
+        return;
+      }
+      await Linking.openURL(`tel:${contact.phone_e164}`);
+    } catch (error) {
+      Alert.alert("Call unavailable", error instanceof Error ? error.message : "Your device could not open the phone dialler. You can still use the in-app support inbox.", [
+        { text: "OK" }, { text: "Open support inbox", onPress: openSupport },
+      ]);
+    }
   };
   const startCompose = (serviceId: string | null) => {
     setReturnTab(["home", "requests", "routines", "inbox", "jobs", "you"].includes(view) ? view as TabId : "home");
@@ -1114,6 +1142,7 @@ function NativeApp() {
               <ServiceIcon service={service} />
               <Text style={styles.serviceTileTitle}>{service.shortName}</Text>
               <Text style={styles.serviceTileDetail}>{service.name}</Text>
+              <Text style={styles.smallMuted}>{servicePriceLabel(service)}</Text>
             </Pressable>
           ))}
         </View>
@@ -1326,9 +1355,10 @@ function NativeApp() {
   else if (view === "compose") body = <ComposeScreen initialServiceId={selectedServiceId} addresses={state.savedAddresses} area={state.area} onBack={goBack} onCreate={createRequest} />;
   else if (view === "routine-compose") body = <RoutineComposeScreen routine={editingRoutine} addresses={state.savedAddresses} onBack={() => { setEditingRoutine(null); goBack(); }} onSave={saveRoutine} />;
   else if (view === "notification-settings") body = <NotificationPreferencesScreen preferences={state.notificationPreferences} onBack={goBack} onChange={(preferences) => { void saveNotificationPreferences(preferences); }} />;
-  else if (view === "trust-safety") body = <TrustSafetyScreen onBack={goBack} onContactSupport={openSupport} />;
+  else if (view === "trust-safety") body = <TrustSafetyScreen onBack={goBack} onContactSupport={openSupport} onCallSupport={() => { void callOfficialSupport(); }} />;
   else if (view === "helper-phone-verification") body = <HelperPhoneVerificationScreen phone={state.helperApplication?.phone ?? state.phone} onBack={goBack} onVerified={() => { void refreshLiveHelperWork(); setView("you"); }} />;
-  else if (view === "operations-dashboard") body = <OperationsReviewDashboardScreen queue={reviewQueue} loading={reviewQueueLoading} error={reviewQueueError} onBack={goBack} onRefresh={() => { void loadReviewQueue(); }} onOpenEvidence={openReviewerEvidence} onReviewEvidence={(id, decision) => { void decideEvidence(id, decision); }} onDecideApplication={(id, decision) => { void decideApplication(id, decision); }} />;
+  else if (view === "operations-dashboard") body = <OperationsReviewDashboardScreen queue={reviewQueue} loading={reviewQueueLoading} error={reviewQueueError} onBack={goBack} onRefresh={() => { void loadReviewQueue(); }} onOpenEvidence={openReviewerEvidence} onReviewEvidence={(id, decision) => { void decideEvidence(id, decision); }} onDecideApplication={(id, decision) => { void decideApplication(id, decision); }} onOpenAdmin={openAdminWorkspace} />;
+  else if (view === "admin-services") body = <AdminServicesScreen onBack={goBack} />;
   else if (view === "operations-preview") body = <OperationsPreviewScreen section={operationsSection} onSectionChange={setOperationsSection} requests={state.requests} application={state.helperApplication} supportCases={state.supportCases} onBack={() => { setState((previous) => ({ ...previous, entryCompleted: false })); setView("home"); }} />;
   else if (view === "privacy-data") body = <PrivacyDataScreen authenticated={Boolean(currentAuthUserId)} onBack={goBack} onClear={() => Alert.alert("Reset to sample data?", "This resets only the local demo profile and its sample activity. It does not delete a signed-in online account.", [{ text: "Keep my changes", style: "cancel" }, { text: "Reset preview", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setTrackingRequestId(null); setSelectedRequestId(null); } }])} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
@@ -1345,7 +1375,7 @@ function NativeApp() {
   else if (view === "helper-schedule") body = <HelperScheduleScreen schedule={state.helperAvailabilitySchedule} onBack={goBack} onSave={(schedule) => { setState((previous) => ({ ...previous, helperAvailabilitySchedule: schedule })); setView("you"); Alert.alert("Working hours saved", "Your preferred hours are saved in this device preview. They are not shared with a live matching service."); }} />;
   else if (view === "payments") body = <PaymentsScreen request={state.requests.find((item) => item.id === selectedRequestId) ?? null} onBack={goBack} onPaid={() => { void (async () => { try { const rows = await getCustomerRequests(); const latest = rows.find((item) => item.id === selectedRequestId); if (latest) patchRequest(latest.id, mapRemoteCustomerRequest(latest)); } catch { /* The next screen refresh will reload the latest payment state. */ } setView("request-detail"); })(); }} onHelp={() => { setReturnTab("payments"); setView("help-centre"); }} />;
   else if (view === "earnings") body = <EarningsScreen onBack={goBack} onHelp={() => { setReturnTab("earnings"); setView("help-centre"); }} />;
-  else if (view === "help-centre") body = <HelpCentreScreen mode={state.mode} onBack={goBack} onContact={openSupport} />;
+  else if (view === "help-centre") body = <HelpCentreScreen mode={state.mode} onBack={goBack} onContact={openSupport} onCall={() => { void callOfficialSupport(); }} />;
 
   const isTabView = ["home", "requests", "routines", "jobs", "you"].includes(view) || (view === "inbox" && state.mode === "customer");
   const tabs: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap; activeIcon: keyof typeof Ionicons.glyphMap }[] = state.mode === "customer"
@@ -1451,22 +1481,22 @@ function HelperScheduleScreen({ schedule, onBack, onSave }: {
   </KeyboardAvoidingView>;
 }
 
-function HelpCentreScreen({ mode, onBack, onContact }: { mode: "customer" | "helper"; onBack: () => void; onContact: () => void }) {
+function HelpCentreScreen({ mode, onBack, onContact, onCall }: { mode: "customer" | "helper"; onBack: () => void; onContact: () => void; onCall: () => void }) {
   const [expanded, setExpanded] = useState<number | null>(0);
   const customerFaq = [
-    { q: "How does a service request work?", a: "Choose a service, describe what you need, add the service address and choose when you need it. The platform then matches the request with an eligible helper. In this preview, matching is local demo behaviour." },
+    { q: "How does a service request work?", a: "Choose a service, describe the work, add the address and select a suitable time. Your request is saved securely. Where payment is required, matching begins only after the server confirms payment; variable jobs may need a quote that you approve first." },
     { q: "Can I choose a particular helper?", a: "No. Neighbourhood Help is designed to match the request for you. Customers do not browse providers or compare bids." },
-    { q: "When can I cancel a request?", a: "The preview allows cancellation while a request is matching or newly assigned, before helper travel begins. Later cancellation requires support. A production policy must be defined before launch." },
+    { q: "When can I cancel a request?", a: "You can cancel while the request is still matching or before the helper has started travelling, subject to the status shown in the app. For later changes, contact support so the team can review the request." },
     { q: "How does completion confirmation work?", a: "The helper marks the job ready. The customer checks the work and uses the private completion code shown in the customer app. Never share it before the work is finished." },
-    { q: "Are payments enabled?", a: "No. Pricing, checkout, refunds and receipts are not connected in this frontend preview." },
-    { q: "Are notifications delivered to my phone?", a: "The preview shows local activity and stores your preferences. Push, SMS and email delivery are not connected." },
+    { q: "How do payments work?", a: "The app shows the approved total before checkout. Paystack confirmation is checked by the server before a paid request can proceed. A price that has not been configured or quoted will not be charged." },
+    { q: "How will I receive updates?", a: "In-app notifications and your notification preferences are supported. SMS and email delivery depend on the relevant provider settings being configured and verified." },
   ];
   const helperFaq = [
-    { q: "How do I receive requests?", a: "Real helpers must be approved and photo-checked, active, available, within capacity, and approved for the requested service and area. The current app uses local demo data." },
-    { q: "Does submitting an application make me approved?", a: "No. The application remains pending in this preview. Camera and gallery selections are local image references and no identity verification has taken place." },
-    { q: "Can I control when I work?", a: "You can set preferred working days and hours in the preview, and use the Home switch to go online or offline. The schedule is not yet enforced by a server." },
+    { q: "How do I receive requests?", a: "Your account must be approved, identity evidence reviewed, phone verified, available, within capacity and approved for the service. Only then can the matching service offer you eligible jobs." },
+    { q: "Does submitting an application make me approved?", a: "No. Your application and evidence are submitted for review. You cannot receive real jobs until the required evidence has been scanned, accepted and your application approved." },
+    { q: "Can I control when I work?", a: "Use the availability switch to go online or offline. Your approved services, verification state and current job capacity are checked before matching offers are sent." },
     { q: "How do I progress an accepted job?", a: "Use the job detail actions to mark that you are heading out, start work and mark the work ready for customer confirmation." },
-    { q: "Can I see payouts?", a: "No. Earnings, fees and payouts are not calculated or connected in this preview." },
+    { q: "When will I receive my earnings?", a: "Payouts are not yet enabled. The payout schedule, platform fee and verified payout-account process must be approved and connected before earnings can be released." },
     { q: "Can the customer see my location?", a: "Only when you choose to share it for an active job and the operating system grants foreground location access. Stop sharing from the job screen when you are done." },
   ];
   const faq = mode === "customer" ? customerFaq : helperFaq;
@@ -1482,8 +1512,9 @@ function HelpCentreScreen({ mode, onBack, onContact }: { mode: "customer" | "hel
           {isOpen ? <Text style={styles.faqAnswer}>{item.a}</Text> : null}
         </View>;
       })}
-      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>The answers describe the current frontend preview. Features marked as not connected are not live services.</Text></View>
-      <AppButton label="Contact support" icon="chatbubble-ellipses-outline" onPress={onContact} />
+      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Availability of payments, messaging and notifications depends on production configuration. The app will not take payment when a confirmed service total is missing.</Text></View>
+      <AppButton label="Call official support" icon="call-outline" variant="secondary" onPress={onCall} />
+      <AppButton label="Message support" icon="chatbubble-ellipses-outline" onPress={onContact} />
     </ScrollView>
   </View>;
 }
@@ -1491,6 +1522,7 @@ function HelpCentreScreen({ mode, onBack, onContact }: { mode: "customer" | "hel
 function PaymentsScreen({ request, onBack, onHelp, onPaid }: { request: ServiceRequest | null; onBack: () => void; onHelp: () => void; onPaid: () => void }) {
   const [quote, setQuote] = useState<PaystackQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteDecisionLoading, setQuoteDecisionLoading] = useState(false);
   const [checkout, setCheckout] = useState<PaystackCheckout | null>(null);
   const [busy, setBusy] = useState<"checkout" | "verify" | null>(null);
   const [notice, setNotice] = useState("");
@@ -1617,6 +1649,24 @@ This is the amount Neighbourhood Help will send to Paystack. Check it before con
     ]);
   };
 
+
+  const decideEstimate = (decision: "approved" | "rejected") => {
+    const estimate = quote?.quote;
+    if (!estimate || quoteDecisionLoading) return;
+    const amount = formatAmount(estimate.total_minor, estimate.currency);
+    Alert.alert(decision === "approved" ? "Approve this estimate?" : "Decline this estimate?",
+      decision === "approved" ? `You are approving ${amount} for this service request. The total will be locked to this request. You will still review and confirm payment separately.` : "The estimate will be declined. No payment will be started.",
+      [{ text: "Go back", style: "cancel" }, { text: decision === "approved" ? "Approve estimate" : "Decline estimate", style: decision === "rejected" ? "destructive" : "default", onPress: () => { void (async () => {
+        setQuoteDecisionLoading(true); setNotice("");
+        try {
+          await respondToServiceQuote(estimate.id, decision);
+          await loadQuote();
+          setNotice(decision === "approved" ? "Estimate approved. Review the locked total and confirm payment separately." : "Estimate declined. No payment has been started. Contact support if you need a revised estimate.");
+        } catch (error) { setNotice(error instanceof Error ? error.message : "Your estimate decision could not be saved. Refresh and try again."); }
+        finally { setQuoteDecisionLoading(false); }
+      })(); } }]);
+  };
+
   const isPaid = quote?.status === "paid" || request?.paymentState === "paid";
   const hasTotal = quote?.amount_minor != null && Boolean(quote.currency);
   return <View style={styles.flex}>
@@ -1629,6 +1679,19 @@ This is the amount Neighbourhood Help will send to Paystack. Check it before con
           <Text style={styles.placeholderSub}>{request.taskTitle} · {quote?.service_name ?? serviceFor(request.serviceId).name}. You will see the exact amount and currency here before opening Paystack.</Text>
         </View>
         {quoteLoading ? <View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading the approved service total…</Text></View> : null}
+        {quote?.status === "quote_pending" && quote.quote ? <View style={styles.detailCard}>
+          <Text style={styles.sectionTitle}>Review your service estimate</Text>
+          <Text style={styles.cardSub}>{quote.quote.scope_description}</Text>
+          <DetailRow label="Labour" value={formatAmount(quote.quote.labour_minor, quote.quote.currency)} />
+          <DetailRow label="Materials" value={formatAmount(quote.quote.materials_minor, quote.quote.currency)} />
+          <DetailRow label="Transport" value={formatAmount(quote.quote.transport_minor, quote.quote.currency)} />
+          <DetailRow label="Platform fee" value={formatAmount(quote.quote.platform_fee_minor, quote.quote.currency)} />
+          <View style={{ height: 1, backgroundColor: "#EEF0ED", marginVertical: 10 }} />
+          <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Total estimate</Text><Text style={styles.priceTotal}>{formatAmount(quote.quote.total_minor, quote.quote.currency)}</Text></View>
+          <Text style={styles.formFootnote}>Expires {new Date(quote.quote.expires_at).toLocaleString()}. Approving locks this amount to your request. Payment is a separate step.</Text>
+          <AppButton label="Approve estimate" icon="checkmark-circle-outline" loading={quoteDecisionLoading} disabled={quoteDecisionLoading} onPress={() => decideEstimate("approved")} />
+          <AppButton label="Decline estimate" icon="close-circle-outline" variant="secondary" disabled={quoteDecisionLoading} onPress={() => decideEstimate("rejected")} />
+        </View> : null}
         {hasTotal ? <View style={styles.detailCard}>
           <Text style={styles.sectionTitle}>Order summary</Text>
           <DetailRow label="Service" value={quote?.service_name ?? serviceFor(request.serviceId).name} />
@@ -1952,7 +2015,7 @@ function SafetyTip(props: { icon: keyof typeof Ionicons.glyphMap; title: string;
   </View>;
 }
 
-function TrustSafetyScreen({ onBack, onContactSupport }: { onBack: () => void; onContactSupport: () => void }) {
+function TrustSafetyScreen({ onBack, onContactSupport, onCallSupport }: { onBack: () => void; onContactSupport: () => void; onCallSupport: () => void }) {
   return <View style={styles.flex}>
     <BackHeader title="Trust and safety" onBack={onBack} />
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
@@ -1964,10 +2027,11 @@ function TrustSafetyScreen({ onBack, onContactSupport }: { onBack: () => void; o
       <SafetyTip icon="person-circle-outline" title="Use approved helpers" detail="Before real customer requests can be assigned, a helper must pass identity, profile-photo and service checks. An application or uploaded image alone is not approval." />
       <SafetyTip icon="clipboard-outline" title="Keep requests inside the app" detail="Use the request details and support flow to keep instructions and updates connected to the service. Do not rely on an unrecorded change to the job." />
       <SafetyTip icon="key-outline" title="Protect your completion code" detail="The code belongs to the customer. Share it only after the work is finished and you have checked it. A helper should never ask for it before starting or while work is still in progress." />
-      <SafetyTip icon="location-outline" title="You control location sharing" detail="Location permission is requested when a feature needs it. This preview supports foreground sharing while the app is open; it does not provide background tracking or cross-device live tracking." />
-      <SafetyTip icon="lock-closed-outline" title="Keep private information private" detail="Do not send passwords, one-time sign-in codes or identity documents in chat. The current preview does not process payments or securely verify identity documents." />
-      <View style={styles.safetyWarning}><Ionicons name="alert-circle-outline" size={19} color={C.amber} /><Text style={styles.safetyWarningText}>Frontend preview notice: helper verification, emergency escalation, payment protection and live support operations are not connected yet. For immediate danger, contact local emergency services first.</Text></View>
-      <AppButton label="Contact support" icon="chatbubble-ellipses-outline" variant="secondary" onPress={onContactSupport} />
+      <SafetyTip icon="location-outline" title="You control location sharing" detail="Location permission is requested when an active job needs it. Sharing is controlled from the job screen and should be stopped when it is no longer needed." />
+      <SafetyTip icon="lock-closed-outline" title="Keep private information private" detail="Never share your password, sign-in code or private completion code. Identity evidence is uploaded through the private verification flow; a submitted document is not the same as an approved helper account." />
+      <View style={styles.safetyWarning}><Ionicons name="alert-circle-outline" size={19} color={C.amber} /><Text style={styles.safetyWarningText}>Some provider connections, including SMS, email, document scanning and payouts, still require production configuration. For immediate danger, contact local emergency services first.</Text></View>
+      <AppButton label="Call official support" icon="call-outline" variant="secondary" onPress={onCallSupport} />
+      <AppButton label="Message support" icon="chatbubble-ellipses-outline" variant="secondary" onPress={onContactSupport} />
       <Text style={styles.formFootnote}>These are product guidelines for the preview, not a substitute for local emergency or professional assistance.</Text>
     </ScrollView>
   </View>;
@@ -2083,7 +2147,7 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
           {SERVICES.map((service) => (
             <Pressable accessibilityRole="radio" accessibilityState={{ selected: serviceId === service.id }} accessibilityLabel={service.name} key={service.id} onPress={() => setServiceId(service.id)} style={[styles.chooseService, serviceId === service.id && styles.chooseServiceSelected]}>
               <ServiceIcon service={service} size={19} />
-              <Text style={[styles.chooseServiceText, serviceId === service.id && styles.chooseServiceTextSelected]}>{service.shortName}</Text>
+              <View style={{ flex: 1 }}><Text style={[styles.chooseServiceText, serviceId === service.id && styles.chooseServiceTextSelected]}>{service.shortName}</Text><Text style={styles.smallMuted}>{servicePriceLabel(service)}</Text></View>
               {serviceId === service.id ? <Ionicons name="checkmark-circle" size={16} color={C.primary} /> : null}
             </Pressable>
           ))}
@@ -2831,4 +2895,207 @@ const styles = StyleSheet.create({
 
 export default function App() {
   return <SafeAreaProvider><NativeApp /></SafeAreaProvider>;
+}
+
+
+function amountToMinor(value: string): number | null {
+  const trimmed = value.trim();
+  if (!/^[0-9]+(?:\.[0-9]{1,2})?$/.test(trimmed)) return null;
+  const amount = Number(trimmed);
+  if (!Number.isFinite(amount) || amount < 0 || amount > 1000000000) return null;
+  return Math.round(amount * 100);
+}
+
+function AdminServicesScreen({ onBack }: { onBack: () => void }) {
+  const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [supportQueue, setSupportQueue] = useState<AdminSupportQueue | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [section, setSection] = useState<"services" | "areas" | "quotes" | "support" | "settings">("services");
+  const [selectedServiceId, setSelectedServiceId] = useState("");
+  const [newServiceMode, setNewServiceMode] = useState(false);
+  const [newServiceId, setNewServiceId] = useState("");
+  const [serviceName, setServiceName] = useState("");
+  const [serviceDescription, setServiceDescription] = useState("");
+  const [serviceIcon, setServiceIcon] = useState("apps-outline");
+  const [serviceActive, setServiceActive] = useState(true);
+  const [fixedPrice, setFixedPrice] = useState("");
+  const [priceCurrency, setPriceCurrency] = useState("");
+  const [areaId, setAreaId] = useState<string | null>(null);
+  const [areaName, setAreaName] = useState("");
+  const [areaActive, setAreaActive] = useState(true);
+  const [supportPhone, setSupportPhone] = useState("");
+  const [quoteRequestId, setQuoteRequestId] = useState("");
+  const [quoteScope, setQuoteScope] = useState("");
+  const [quoteLabour, setQuoteLabour] = useState("");
+  const [quoteMaterials, setQuoteMaterials] = useState("");
+  const [quoteTransport, setQuoteTransport] = useState("");
+  const [quoteFee, setQuoteFee] = useState("");
+  const [quoteCurrency, setQuoteCurrency] = useState("");
+  const [replies, setReplies] = useState<Record<string, string>>({});
+
+  const refresh = async () => {
+    setLoading(true); setError("");
+    try {
+      const [nextOverview, nextSupport] = await Promise.all([getAdminOverview(), getAdminSupportQueue()]);
+      setOverview(nextOverview); setSupportQueue(nextSupport);
+      setSupportPhone(nextOverview.support_contact?.phone_e164 ?? "");
+      if (!selectedServiceId && nextOverview.services[0]) setSelectedServiceId(nextOverview.services[0].id);
+      if (!quoteRequestId && nextOverview.requests[0]) setQuoteRequestId(nextOverview.requests[0].id);
+    } catch (e) { setError(e instanceof Error ? e.message : "This account cannot access the operations workspace."); }
+    finally { setLoading(false); }
+  };
+  useEffect(() => { void refresh(); }, []);
+
+  const selectedService = overview?.services.find((item) => item.id === selectedServiceId) ?? null;
+  const currentPrice = overview?.fixed_prices.find((item) => item.service_id === selectedServiceId && item.active) ?? null;
+  useEffect(() => {
+    if (!selectedService) return;
+    setServiceName(selectedService.name); setServiceDescription(selectedService.description); setServiceIcon(selectedService.icon); setServiceActive(selectedService.active);
+    const price = overview?.fixed_prices.find((item) => item.service_id === selectedService.id && item.active);
+    setFixedPrice(price ? (price.amount_minor / 100).toFixed(2) : ""); setPriceCurrency(price?.currency ?? "");
+  }, [selectedService?.id, overview?.fixed_prices.length, selectedService?.updated_at]);
+  const selectedArea = overview?.areas.find((item) => item.id === areaId) ?? null;
+  const selectedRequest = overview?.requests.find((item) => item.id === quoteRequestId) ?? null;
+  useEffect(() => { if (selectedArea) { setAreaName(selectedArea.name); setAreaActive(selectedArea.active); } }, [selectedArea?.id]);
+
+  const saveService = async () => {
+    if (!selectedService && !newServiceMode) return;
+    const id = newServiceMode ? newServiceId.trim().toLowerCase() : selectedService!.id;
+    if (!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(id)) { setNotice("Use a service ID with 2–40 lowercase letters, numbers, hyphens or underscores."); return; }
+    setBusy(true); setNotice("");
+    try { await saveAdminService({ id, name: serviceName.trim(), description: serviceDescription.trim(), icon: serviceIcon.trim(), active: serviceActive }); setNewServiceMode(false); setSelectedServiceId(id); await refresh(); setNotice("Service catalogue entry saved."); }
+    catch (e) { setNotice(e instanceof Error ? e.message : "Service could not be saved."); }
+    finally { setBusy(false); }
+  };
+  const savePrice = async () => {
+    const minor = amountToMinor(fixedPrice);
+    if (!selectedService || minor === null || minor <= 0 || !/^[A-Z]{3}$/.test(priceCurrency.trim().toUpperCase())) { setNotice("Enter a positive price and a three-letter currency code. Do not enter an unapproved price."); return; }
+    setBusy(true); setNotice("");
+    try { await setAdminFixedPrice({ serviceId: selectedService.id, amountMinor: minor, currency: priceCurrency.trim().toUpperCase() }); await refresh(); setNotice("Fixed service price saved. The catalogue price is now active."); }
+    catch (e) { setNotice(e instanceof Error ? e.message : "Price could not be saved."); }
+    finally { setBusy(false); }
+  };
+  const clearPrice = async () => {
+    if (!selectedService) return;
+    setBusy(true); setNotice("");
+    try { await clearAdminFixedPrice(selectedService.id); await refresh(); setFixedPrice(""); setNotice("Fixed price removed. New requests for this service will not be charged until a new fixed price or approved quote exists."); }
+    catch (e) { setNotice(e instanceof Error ? e.message : "Price could not be cleared."); }
+    finally { setBusy(false); }
+  };
+  const saveArea = async () => {
+    if (areaName.trim().length < 2) { setNotice("Enter a neighbourhood name."); return; }
+    setBusy(true); setNotice("");
+    try { await saveAdminArea({ id: areaId, name: areaName.trim(), active: areaActive }); await refresh(); setAreaId(null); setAreaName(""); setAreaActive(true); setNotice("Service area saved."); }
+    catch (e) { setNotice(e instanceof Error ? e.message : "Area could not be saved."); }
+    finally { setBusy(false); }
+  };
+  const saveSupportContact = async () => {
+    const normalized = supportPhone.trim();
+    if (normalized && !/^\+[1-9][0-9]{7,14}$/.test(normalized)) { setNotice("Use the official number in international format, for example +2348012345678."); return; }
+    setBusy(true); setNotice("");
+    try { await setAdminSupportPhone(normalized || null); await refresh(); setNotice(normalized ? "Official support number saved. Call Support buttons will use this number." : "Support phone cleared. In-app messaging remains available."); }
+    catch (e) { setNotice(e instanceof Error ? e.message : "Support phone could not be saved."); }
+    finally { setBusy(false); }
+  };
+  const createQuote = async () => {
+    const labour = amountToMinor(quoteLabour || "0");
+    const materials = quoteMaterials.trim() ? amountToMinor(quoteMaterials) : 0;
+    const transport = quoteTransport.trim() ? amountToMinor(quoteTransport) : 0;
+    const fee = quoteFee.trim() ? amountToMinor(quoteFee) : 0;
+    if (!selectedRequest || quoteScope.trim().length < 10 || labour === null || materials === null || transport === null || fee === null || !/^[A-Z]{3}$/.test(quoteCurrency.trim().toUpperCase())) { setNotice("Choose an unpaid matching request and enter the scope, itemised amounts and currency. Use 0 for any item that does not apply."); return; }
+    setBusy(true); setNotice("");
+    try {
+      await createAdminServiceQuote({ requestId: selectedRequest.id, scopeDescription: quoteScope.trim(), labourMinor: labour, materialsMinor: materials, transportMinor: transport, platformFeeMinor: fee, currency: quoteCurrency.trim().toUpperCase(), expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() });
+      await refresh(); setQuoteScope(""); setQuoteLabour(""); setQuoteMaterials(""); setQuoteTransport(""); setQuoteFee(""); setNotice("Itemised estimate sent to the customer for approval. Checkout remains unavailable until the customer approves it.");
+    } catch (e) { setNotice(e instanceof Error ? e.message : "Estimate could not be sent."); }
+    finally { setBusy(false); }
+  };
+  const sendReply = async (caseId: string) => {
+    const message = (replies[caseId] ?? "").trim(); if (!message) return;
+    setBusy(true); setNotice("");
+    try { await replyAdminSupportCase(caseId, message); setReplies((previous) => ({ ...previous, [caseId]: "" })); await refresh(); setNotice("Reply sent to the customer."); }
+    catch (e) { setNotice(e instanceof Error ? e.message : "Reply could not be sent."); }
+    finally { setBusy(false); }
+  };
+  const closeCase = async (caseId: string) => {
+    setBusy(true); setNotice("");
+    try { await closeAdminSupportCase(caseId, true); await refresh(); setNotice("Support case marked resolved."); }
+    catch (e) { setNotice(e instanceof Error ? e.message : "Support case could not be closed."); }
+    finally { setBusy(false); }
+  };
+
+  const tabs: Array<{ id: typeof section; label: string }> = [
+    { id: "services", label: "Services" }, { id: "areas", label: "Areas" }, { id: "quotes", label: "Quotes" }, { id: "support", label: "Support" }, { id: "settings", label: "Settings" },
+  ];
+  const inputStyle = [styles.textInput, { backgroundColor: C.surface, borderColor: C.line, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, marginTop: 6, marginBottom: 10 }];
+  const labelStyle = { color: C.secondary, fontSize: 12, fontWeight: "700" as const, marginTop: 8 };
+  const sectionCard = { backgroundColor: C.surface, borderColor: C.line, borderWidth: 1, borderRadius: 16, padding: 14, marginTop: 12, gap: 6 };
+
+  return <View style={styles.flex}>
+    <BackHeader title="Operations administration" onBack={onBack} />
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
+      <View style={styles.opsPreviewBanner}><View style={styles.opsPreviewTag}><Ionicons name="shield-checkmark-outline" size={13} color="#FFFFFF" /><Text style={styles.opsPreviewTagText}>ROLE-PROTECTED WORKSPACE</Text></View><Text style={styles.opsPreviewTitle}>Services & support</Text><Text style={styles.opsPreviewSub}>Manage the public catalogue, price approvals, customer estimates and support contact. Every change is permission-checked and audited on the server.</Text></View>
+      <AppButton label="Refresh operations data" icon="refresh-outline" variant="secondary" loading={loading} onPress={() => { void refresh(); }} />
+      {error ? <View style={styles.noticeBox}><Ionicons name="lock-closed-outline" size={18} color={C.danger} /><Text style={styles.noticeText}>{error}</Text></View> : null}
+      {notice ? <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>{notice}</Text></View> : null}
+      {overview ? <>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 12 }}>{tabs.map((tab) => <Pressable key={tab.id} onPress={() => setSection(tab.id)} style={{ paddingVertical: 10, paddingHorizontal: 14, borderRadius: 20, backgroundColor: section === tab.id ? C.primary : C.surfaceMuted }}><Text style={{ color: section === tab.id ? "#FFFFFF" : C.secondary, fontWeight: "700" }}>{tab.label}</Text></Pressable>)}</ScrollView>
+        {section === "services" ? <>
+          <View style={sectionCard}><Text style={styles.sectionTitle}>Service catalogue</Text><Text style={styles.cardSub}>Select a service to edit how customers see it. Turning a service off prevents new requests for it.</Text>
+            <AppButton label="Add a new service" icon="add-circle-outline" variant="secondary" onPress={() => { setNewServiceMode(true); setSelectedServiceId(""); setNewServiceId(""); setServiceName(""); setServiceDescription(""); setServiceIcon("apps-outline"); setServiceActive(true); }} />
+            {overview.services.map((item) => <Pressable key={item.id} onPress={() => { setNewServiceMode(false); setSelectedServiceId(item.id); }} style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: C.line, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><View style={{ flex: 1 }}><Text style={{ color: C.ink, fontWeight: "700" }}>{item.name}</Text><Text style={styles.smallMuted}>{item.id} · {item.active ? "Active" : "Hidden"}</Text></View><Ionicons name={selectedServiceId === item.id ? "radio-button-on" : "radio-button-off"} size={20} color={C.primary} /></Pressable>)}
+          </View>
+          {selectedService || newServiceMode ? <View style={sectionCard}><Text style={styles.sectionTitle}>{newServiceMode ? "Create a service" : `Edit ${selectedService!.name}`}</Text>
+            <Text style={labelStyle}>Service ID</Text><TextInput value={newServiceMode ? newServiceId : selectedService!.id} onChangeText={newServiceMode ? setNewServiceId : undefined} editable={newServiceMode} autoCapitalize="none" style={inputStyle} placeholder="e.g. home_repairs" />
+            <Text style={labelStyle}>Customer-facing name</Text><TextInput value={serviceName} onChangeText={setServiceName} style={inputStyle} maxLength={80} />
+            <Text style={labelStyle}>Description</Text><TextInput value={serviceDescription} onChangeText={setServiceDescription} style={inputStyle} maxLength={500} multiline />
+            <Text style={labelStyle}>Icon name</Text><TextInput value={serviceIcon} onChangeText={setServiceIcon} style={inputStyle} maxLength={80} />
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 8 }}><Text style={styles.cardTitle}>Service active</Text><Switch value={serviceActive} onValueChange={setServiceActive} trackColor={{ true: C.primary }} /></View>
+            <AppButton label={newServiceMode ? "Create service" : "Save service"} icon="save-outline" loading={busy} disabled={busy} onPress={() => { void saveService(); }} />
+          </View> : null}
+        </> : null}
+        {section === "areas" ? <>
+          <View style={sectionCard}><Text style={styles.sectionTitle}>Service areas</Text>{overview.areas.map((item) => <Pressable key={item.id} onPress={() => setAreaId(item.id)} style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: C.line, flexDirection: "row", justifyContent: "space-between" }}><View><Text style={{ color: C.ink, fontWeight: "700" }}>{item.name}</Text><Text style={styles.smallMuted}>{item.active ? "Available" : "Inactive"}</Text></View><Ionicons name={areaId === item.id ? "radio-button-on" : "radio-button-off"} size={20} color={C.primary} /></Pressable>)}
+          </View>
+          <View style={sectionCard}><Text style={styles.sectionTitle}>{areaId ? "Edit service area" : "Add service area"}</Text><TextInput value={areaName} onChangeText={setAreaName} placeholder="Neighbourhood name" placeholderTextColor={C.subtle} style={inputStyle} /><View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 8 }}><Text style={styles.cardTitle}>Area active</Text><Switch value={areaActive} onValueChange={setAreaActive} trackColor={{ true: C.primary }} /></View><AppButton label="Save area" icon="save-outline" loading={busy} disabled={busy} onPress={() => { void saveArea(); }} /><AppButton label="Clear form / add new area" variant="secondary" onPress={() => { setAreaId(null); setAreaName(""); setAreaActive(true); }} /></View>
+        </> : null}
+        {section === "quotes" ? <>
+          <View style={sectionCard}><Text style={styles.sectionTitle}>Fixed catalogue prices</Text><Text style={styles.cardSub}>Set a fixed amount only for predictable services. Enter the final amount in major currency units; the app stores it in minor units.</Text>
+            <Text style={labelStyle}>Service</Text><Text style={styles.cardTitle}>{selectedService?.name ?? "Choose a service in the Services tab"}</Text>
+            <Text style={labelStyle}>Price</Text><TextInput value={fixedPrice} onChangeText={setFixedPrice} keyboardType="decimal-pad" placeholder="e.g. 2500.00" placeholderTextColor={C.subtle} style={inputStyle} />
+            <Text style={labelStyle}>Currency code</Text><TextInput value={priceCurrency} onChangeText={setPriceCurrency} autoCapitalize="characters" placeholder="Enter approved code (e.g. NGN)" placeholderTextColor={C.subtle} style={inputStyle} maxLength={3} />
+            {currentPrice ? <Text style={styles.smallMuted}>Current price: {currentPrice.currency} {(currentPrice.amount_minor / 100).toFixed(2)}</Text> : <Text style={styles.smallMuted}>No active fixed price for this service.</Text>}
+            <AppButton label="Save fixed price" icon="pricetag-outline" loading={busy} disabled={busy || !selectedService} onPress={() => { void savePrice(); }} />
+            {currentPrice ? <AppButton label="Remove fixed price" variant="secondary" disabled={busy} onPress={() => { void clearPrice(); }} /> : null}
+          </View>
+          <View style={sectionCard}><Text style={styles.sectionTitle}>Create a customer estimate</Text><Text style={styles.cardSub}>For variable work, itemise the estimate. It is not payable until the customer approves it.</Text>
+            <Text style={labelStyle}>Unpaid matching request</Text>
+            {overview.requests.length ? overview.requests.map((item) => <Pressable key={item.id} onPress={() => setQuoteRequestId(item.id)} style={{ paddingVertical: 9, borderTopWidth: 1, borderTopColor: C.line, flexDirection: "row", justifyContent: "space-between" }}><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{item.services?.name ?? item.service_id} · {item.task_title}</Text><Text style={styles.smallMuted}>{item.id.slice(0, 8)} · {item.areas?.name ?? "Area pending"}</Text></View><Ionicons name={quoteRequestId === item.id ? "radio-button-on" : "radio-button-off"} size={20} color={C.primary} /></Pressable>) : <Text style={styles.smallMuted}>No unpaid matching requests are waiting for estimates.</Text>}
+            <Text style={labelStyle}>Scope and work description</Text><TextInput value={quoteScope} onChangeText={setQuoteScope} multiline placeholder="Describe exactly what is included and excluded..." placeholderTextColor={C.subtle} style={[inputStyle, { minHeight: 88, textAlignVertical: "top" }]} />
+            <Text style={labelStyle}>Labour amount</Text><TextInput value={quoteLabour} onChangeText={setQuoteLabour} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor={C.subtle} style={inputStyle} />
+            <Text style={labelStyle}>Materials amount</Text><TextInput value={quoteMaterials} onChangeText={setQuoteMaterials} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor={C.subtle} style={inputStyle} />
+            <Text style={labelStyle}>Transport amount</Text><TextInput value={quoteTransport} onChangeText={setQuoteTransport} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor={C.subtle} style={inputStyle} />
+            <Text style={labelStyle}>Platform fee</Text><TextInput value={quoteFee} onChangeText={setQuoteFee} keyboardType="decimal-pad" placeholder="0.00" placeholderTextColor={C.subtle} style={inputStyle} />
+            <Text style={labelStyle}>Currency code</Text><TextInput value={quoteCurrency} onChangeText={setQuoteCurrency} autoCapitalize="characters" maxLength={3} placeholder="Enter approved currency" placeholderTextColor={C.subtle} style={inputStyle} />
+            <Text style={styles.smallMuted}>The estimate expires after 24 hours. The exact same total is locked to the request when the customer approves it.</Text>
+            <AppButton label="Send estimate for customer approval" icon="send-outline" loading={busy} disabled={busy || !selectedRequest} onPress={() => { void createQuote(); }} />
+          </View>
+          <View style={sectionCard}><Text style={styles.sectionTitle}>Pending customer approvals</Text>{overview.pending_quotes.length ? overview.pending_quotes.map((item) => <View key={item.id} style={{ borderTopWidth: 1, borderTopColor: C.line, paddingVertical: 10 }}><Text style={styles.cardTitle}>{item.currency} {(item.total_minor / 100).toFixed(2)}</Text><Text style={styles.smallMuted}>{item.scope_description}</Text><Text style={styles.smallMuted}>Request {item.request_id.slice(0, 8)} · expires {new Date(item.expires_at).toLocaleString()}</Text></View>) : <Text style={styles.smallMuted}>No quotes are currently waiting for customer approval.</Text>}</View>
+        </> : null}
+        {section === "support" ? <View style={sectionCard}><Text style={styles.sectionTitle}>Customer support inbox</Text>
+          {supportQueue?.support_cases.length ? supportQueue.support_cases.map((item) => <View key={item.id} style={{ borderTopWidth: 1, borderTopColor: C.line, paddingTop: 12, marginTop: 8, gap: 7 }}>
+            <Text style={styles.cardTitle}>{item.category.replaceAll("_", " ")} · {item.priority.toUpperCase()}</Text><Text style={styles.smallMuted}>Case {item.id.slice(0, 8)} · {item.status.replaceAll("_", " ")}</Text>
+            {supportQueue.support_messages.filter((message) => message.case_id === item.id).map((message: AdminSupportMessage) => <View key={message.id} style={{ backgroundColor: C.surfaceMuted, borderRadius: 10, padding: 10 }}><Text style={styles.smallMuted}>{message.author_id === item.customer_id ? "Customer" : "Support"} · {new Date(message.created_at).toLocaleString()}</Text><Text style={styles.cardSub}>{message.body}</Text></View>)}
+            {!["resolved", "closed"].includes(item.status) ? <><TextInput value={replies[item.id] ?? ""} onChangeText={(value) => setReplies((previous) => ({ ...previous, [item.id]: value }))} placeholder="Write a reply to the customer..." placeholderTextColor={C.subtle} multiline style={[inputStyle, { minHeight: 65, textAlignVertical: "top" }]} /><AppButton label="Send reply" icon="send-outline" compact loading={busy} disabled={busy || !(replies[item.id] ?? "").trim()} onPress={() => { void sendReply(item.id); }} /><AppButton label="Mark resolved" icon="checkmark-done-outline" compact variant="secondary" disabled={busy} onPress={() => { void closeCase(item.id); }} /></> : null}
+          </View>) : <Text style={styles.smallMuted}>No support cases are available to this account.</Text>}
+        </View> : null}
+        {section === "settings" ? <View style={sectionCard}><Text style={styles.sectionTitle}>Official customer support phone</Text><Text style={styles.cardSub}>This number appears behind the Call Support action in customer and helper Help Centre screens. Use the official number in international E.164 format.</Text><TextInput value={supportPhone} onChangeText={setSupportPhone} keyboardType="phone-pad" placeholder="+234..." placeholderTextColor={C.subtle} style={inputStyle} /><Text style={styles.smallMuted}>{overview.support_contact?.phone_e164 ? `Current number: ${overview.support_contact.phone_e164}` : "No official support number is configured yet. Call Support will offer the in-app inbox instead."}</Text><AppButton label="Save official support number" icon="call-outline" loading={busy} disabled={busy} onPress={() => { void saveSupportContact(); }} /><AppButton label="Clear phone number" icon="close-circle-outline" variant="secondary" disabled={busy} onPress={() => { setSupportPhone(""); void setAdminSupportPhone(null).then(() => refresh()).then(() => setNotice("Support phone cleared." )).catch((e) => setNotice(e instanceof Error ? e.message : "Could not clear the number.")); }} /></View> : null}
+      </> : null}
+      {loading && !overview ? <View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading protected operations data…</Text></View> : null}
+      <AppButton label="Back to verification workspace" icon="arrow-back-outline" variant="secondary" onPress={onBack} />
+    </ScrollView>
+  </View>;
 }

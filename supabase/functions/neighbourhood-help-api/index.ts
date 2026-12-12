@@ -29,14 +29,28 @@ Deno.serve(async (request: Request) => {
       return json({ data: { status: "ok", database: "connected", activeServices: count ?? 0 } });
     }
     if (action === "services") {
-      const { data, error } = await db.from("services").select("id, name, description, icon").eq("active", true).order("name", { ascending: true });
-      if (error) throw error;
-      return json({ data: data ?? [] });
+      const [{ data: serviceRows, error: serviceError }, { data: priceRows, error: priceError }] = await Promise.all([
+        db.from("services").select("id, name, description, icon").eq("active", true).order("name", { ascending: true }),
+        db.from("service_pricing").select("service_id, amount_minor, currency").is("request_id", null).eq("active", true),
+      ]);
+      if (serviceError || priceError) throw serviceError ?? priceError;
+      const prices = new Map((priceRows ?? []).map((price: { service_id: string; amount_minor: number; currency: string }) => [price.service_id, price]));
+      return json({ data: (serviceRows ?? []).map((service: { id: string; name: string; description: string; icon: string }) => {
+        const price = prices.get(service.id);
+        return { ...service, amount_minor: price?.amount_minor ?? null, currency: price ? String(price.currency).trim() : null };
+      }) });
     }
     if (action === "areas") {
       const { data, error } = await db.from("areas").select("id, name").eq("active", true).order("name", { ascending: true });
       if (error) throw error;
       return json({ data: data ?? [] });
+    }
+
+    if (action === "support_contact") {
+      const { data, error } = await db.from("app_settings").select("setting_value").eq("setting_key", "support_contact").maybeSingle();
+      if (error) throw error;
+      const phone = data?.setting_value?.phone_e164 ?? null;
+      return json({ data: { phone_e164: typeof phone === "string" && /^\+[1-9][0-9]{7,14}$/.test(phone) ? phone : null } });
     }
     return json({ error: { code: "NOT_FOUND", message: "This API route does not exist." } }, 404);
   } catch (error) {

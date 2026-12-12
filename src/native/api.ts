@@ -99,14 +99,14 @@ export async function handleAuthRedirect(url: string): Promise<AuthenticatedProf
   throw new Error("The confirmation link is incomplete or expired. Please sign in or request a new link.");
 }
 
-export interface RemoteService { id: string; name: string; description: string; icon: string; }
+export interface RemoteService { id: string; name: string; description: string; icon: string; amount_minor?: number | null; currency?: string | null; }
 export interface RemoteArea { id: string; name: string; }
 interface HealthResponse { status: "ok"; database: "connected"; activeServices: number; }
 export interface BackendSnapshot { health: HealthResponse; services: RemoteService[]; areas: RemoteArea[]; }
 
 const FUNCTION_URL = `${SUPABASE_URL}/functions/v1/neighbourhood-help-api`;
 
-async function readEndpoint<T>(action: "health" | "services" | "areas"): Promise<T> {
+async function readEndpoint<T>(action: "health" | "services" | "areas" | "support_contact"): Promise<T> {
   const response = await fetch(`${FUNCTION_URL}?action=${action}`, {
     method: "GET",
     headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Accept: "application/json" },
@@ -521,7 +521,7 @@ export async function cancelMyPrivacyRequest(requestId: string): Promise<{ id: s
 
 
 export interface PaystackQuote {
-  status: "ready" | "not_configured" | "payment_pending" | "initializing" | "paid" | "refund_pending" | "no_payment_required";
+  status: "ready" | "not_configured" | "payment_pending" | "initializing" | "paid" | "refund_pending" | "no_payment_required" | "quote_pending";
   request_id: string;
   service_name: string;
   pricing_id?: string | null;
@@ -532,6 +532,7 @@ export interface PaystackQuote {
   authorization_url?: string | null;
   paid_at?: string | null;
   message?: string;
+  quote?: { id: string; scope_description: string; labour_minor: number; materials_minor: number; transport_minor: number; platform_fee_minor: number; total_minor: number; currency: string; expires_at: string };
 }
 export interface PaystackCheckout {
   status: "ready" | "initializing" | "payment_pending" | "captured" | "refund_pending" | "failed" | "abandoned";
@@ -551,3 +552,34 @@ export async function createPaystackCheckout(requestId: string, pricingId: strin
 export async function verifyPaystackPayment(paymentIntentId: string): Promise<{ status: string; request_id: string; matching?: unknown; intent_id?: string; amount_minor?: number; currency?: string; reference?: string }> {
   return authenticatedFunctionFetch("neighbourhood-help-payments", "POST", { action: "verify", paymentIntentId });
 }
+
+
+export interface SupportContact { phone_e164: string | null; }
+export async function getSupportContact(): Promise<SupportContact> { return readEndpoint<SupportContact>("support_contact"); }
+export interface AdminService { id: string; name: string; description: string; icon: string; active: boolean; updated_at?: string; }
+export interface AdminArea { id: string; name: string; parent_area_id: string | null; active: boolean; }
+export interface AdminFixedPrice { id: string; service_id: string; amount_minor: number; currency: string; active: boolean; updated_at?: string; }
+export interface AdminPendingQuote {
+  id: string; request_id: string; customer_id: string; scope_description: string;
+  labour_minor: number; materials_minor: number; transport_minor: number; platform_fee_minor: number;
+  total_minor: number; currency: string; status: string; expires_at: string; created_at: string;
+}
+export interface AdminOverview {
+  services: AdminService[]; areas: AdminArea[]; fixed_prices: AdminFixedPrice[];
+  pending_quotes: AdminPendingQuote[]; support_contact: SupportContact;
+  requests: Array<{ id: string; service_id: string; task_title: string; description: string; customer_id: string; status: string; payment_state: string; created_at: string; areas?: { name: string } | null; services?: { name: string } | null }>;
+}
+export interface AdminSupportCase { id: string; customer_id: string; request_id: string | null; category: string; priority: string; status: string; assigned_agent_id: string | null; created_at: string; updated_at: string; }
+export interface AdminSupportMessage { id: string; case_id: string; author_id: string; body: string; created_at: string; }
+export interface AdminSupportQueue { support_cases: AdminSupportCase[]; support_messages: AdminSupportMessage[]; }
+export async function getAdminOverview(): Promise<AdminOverview> { return authenticatedFunctionFetch<AdminOverview>("neighbourhood-help-admin?action=overview", "GET"); }
+export async function getAdminSupportQueue(): Promise<AdminSupportQueue> { return authenticatedFunctionFetch<AdminSupportQueue>("neighbourhood-help-admin?action=support", "GET"); }
+export async function saveAdminService(input: { id: string; name: string; description: string; icon: string; active: boolean }): Promise<AdminService> { return authenticatedFunctionFetch("neighbourhood-help-admin", "POST", { action: "save_service", ...input }); }
+export async function saveAdminArea(input: { id?: string | null; name: string; parentAreaId?: string | null; active: boolean }): Promise<AdminArea> { return authenticatedFunctionFetch("neighbourhood-help-admin", "POST", { action: "save_area", ...input }); }
+export async function setAdminFixedPrice(input: { serviceId: string; amountMinor: number; currency: string }): Promise<AdminFixedPrice> { return authenticatedFunctionFetch("neighbourhood-help-admin", "POST", { action: "set_fixed_price", ...input }); }
+export async function clearAdminFixedPrice(serviceId: string): Promise<{ service_id: string; deactivated: number }> { return authenticatedFunctionFetch("neighbourhood-help-admin", "POST", { action: "clear_fixed_price", serviceId }); }
+export async function setAdminSupportPhone(phone: string | null): Promise<{ configured: boolean }> { return authenticatedFunctionFetch("neighbourhood-help-admin", "POST", { action: "set_support_phone", phone }); }
+export async function createAdminServiceQuote(input: { requestId: string; scopeDescription: string; labourMinor: number; materialsMinor: number; transportMinor: number; platformFeeMinor: number; currency: string; expiresAt: string }): Promise<AdminPendingQuote> { return authenticatedFunctionFetch("neighbourhood-help-admin", "POST", { action: "create_quote", ...input }); }
+export async function replyAdminSupportCase(caseId: string, message: string): Promise<AdminSupportMessage> { return authenticatedFunctionFetch("neighbourhood-help-admin", "POST", { action: "reply_support", caseId, message }); }
+export async function closeAdminSupportCase(caseId: string, resolved = true): Promise<{ id: string; status: string }> { return authenticatedFunctionFetch("neighbourhood-help-admin", "POST", { action: "close_support", caseId, resolved }); }
+export async function respondToServiceQuote(quoteId: string, decision: "approved" | "rejected"): Promise<{ id: string; request_id: string; status: string; pricing_id?: string | null }> { return authenticatedFunctionFetch("neighbourhood-help-payments", "POST", { action: "respond_quote", quoteId, decision }); }

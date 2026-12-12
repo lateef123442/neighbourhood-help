@@ -4,7 +4,7 @@ export type PaymentState = "not_required" | "unpaid" | "paid" | "waived" | "refu
 export type TrackingSource = "device" | "simulation";
 
 export interface GeoPoint { latitude: number; longitude: number; accuracy?: number; updatedAt: string; }
-export interface Service { id: string; name: string; shortName: string; description: string; icon: string; color: string; background: string; }
+export interface Service { id: string; name: string; shortName: string; description: string; icon: string; color: string; background: string; amountMinor?: number | null; currency?: string | null; }
 export interface Helper {
   id: string; name: string; initials: string; specialty: string; services: string[]; areas: string[];
   approved: boolean; photoChecked: boolean; available: boolean; rating: number; completedJobs: number; maxActiveJobs: number;
@@ -71,7 +71,7 @@ export let SERVICES: Service[] = [
 export let SERVICE_AREAS: string[] = ["Yaba", "Surulere", "Gbagada", "Ikeja", "Lekki", "Maryland", "Victoria Island", "Ajah"];
 
 export function applyRemoteCatalogue(
-  remoteServices: Array<{ id: string; name: string; description: string; icon: string }>,
+  remoteServices: Array<{ id: string; name: string; description: string; icon: string; amount_minor?: number | null; currency?: string | null }>,
   remoteAreas: string[],
 ): void {
   const existing = new Map(SERVICES.map((service) => [service.id, service]));
@@ -85,6 +85,8 @@ export function applyRemoteCatalogue(
       icon: remote.icon || fallback?.icon || "apps-outline",
       color: fallback?.color ?? "#26765E",
       background: fallback?.background ?? "#E5F2EC",
+      amountMinor: remote.amount_minor ?? null,
+      currency: remote.currency ?? null,
     };
   });
   if (nextServices.length > 0) SERVICES = nextServices;

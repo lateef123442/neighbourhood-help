@@ -114,13 +114,50 @@ Deno.serve(async (request: Request) => {
         currency: String(latestIntent.currency).trim(), reference: latestIntent.provider_reference,
         authorization_url: latestIntent.checkout_url ?? null } });
     }
-    const { data: price, error: priceError } = await admin.from("service_pricing")
-      .select("id,amount_minor,currency,updated_at").eq("service_id", requestRow.service_id).eq("active", true).maybeSingle();
+    const { data: pendingQuote, error: quoteError } = await admin.from("service_quotes")
+      .select("id,scope_description,labour_minor,materials_minor,transport_minor,platform_fee_minor,total_minor,currency,status,expires_at")
+      .eq("request_id", requestRow.id).eq("customer_id", authData.user.id).eq("status", "pending_customer_approval")
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (quoteError) return json({ error: { code: "QUOTE_LOOKUP_FAILED", message: "Your service estimate could not be loaded. Please try again." } }, 503);
+    if (pendingQuote && new Date(pendingQuote.expires_at).getTime() > Date.now()) {
+      return json({ data: { status: "quote_pending", request_id: requestRow.id, service_name: service?.name ?? requestRow.task_title,
+        quote: { id: pendingQuote.id, scope_description: pendingQuote.scope_description, labour_minor: pendingQuote.labour_minor,
+          materials_minor: pendingQuote.materials_minor, transport_minor: pendingQuote.transport_minor, platform_fee_minor: pendingQuote.platform_fee_minor,
+          total_minor: pendingQuote.total_minor, currency: String(pendingQuote.currency).trim(), expires_at: pendingQuote.expires_at } } });
+    }
+    if (pendingQuote) await admin.from("service_quotes").update({ status: "expired", updated_at: new Date().toISOString() }).eq("id", pendingQuote.id).eq("status", "pending_customer_approval");
+    let { data: price, error: priceError } = await admin.from("service_pricing")
+      .select("id,amount_minor,currency,updated_at").eq("service_id", requestRow.service_id).eq("request_id", requestRow.id).eq("active", true).maybeSingle();
+    if (!price && !priceError) {
+      const globalPrice = await admin.from("service_pricing").select("id,amount_minor,currency,updated_at")
+        .eq("service_id", requestRow.service_id).is("request_id", null).eq("active", true).maybeSingle();
+      price = globalPrice.data;
+      priceError = globalPrice.error;
+    }
     if (priceError) return json({ error: { code: "PRICE_LOOKUP_FAILED", message: "The service total could not be loaded. Please try again." } }, 503);
     if (!price) return json({ data: { status: "not_configured", request_id: requestRow.id, service_name: service?.name ?? requestRow.task_title,
-      message: "A final price is not available for this service yet. Please contact support for a quote. No payment has been started." } });
+      message: "A final price is not available yet. Please contact support for an estimate. No payment has been started." } });
     return json({ data: { status: "ready", request_id: requestRow.id, service_name: service?.name ?? requestRow.task_title,
       pricing_id: price.id, amount_minor: price.amount_minor, currency: String(price.currency).trim(), price_updated_at: price.updated_at } });
+
+  }
+
+  if (input.action === "respond_quote") {
+    if (typeof input.quoteId !== "string" || !/^[0-9a-f-]{36}$/i.test(input.quoteId) || !["approved", "rejected"].includes(String(input.decision))) {
+      return json({ error: { code: "INVALID_QUOTE_DECISION", message: "Choose whether to approve or reject this estimate." } }, 400);
+    }
+    const { data: result, error } = await admin.rpc("customer_respond_service_quote", {
+      p_customer_id: authData.user.id, p_quote_id: input.quoteId, p_decision: input.decision,
+    });
+    if (error) {
+      const message = error.message ?? "";
+      if (message.includes("SERVICE_QUOTE_NOT_FOUND")) return json({ error: { code: "QUOTE_NOT_FOUND", message: "This estimate is not available on your account." } }, 404);
+      if (message.includes("EXPIRED")) return json({ error: { code: "QUOTE_EXPIRED", message: "This estimate has expired. Please request an updated estimate." } }, 409);
+      if (message.includes("NOT_PENDING") || message.includes("NOT_PAYABLE")) return json({ error: { code: "QUOTE_STATE_CHANGED", message: "This estimate can no longer be changed. Refresh your request." } }, 409);
+      console.error("Quote decision failed", { code: error.code, message: error.message });
+      return json({ error: { code: "QUOTE_DECISION_FAILED", message: "Your decision could not be saved. Please try again." } }, 503);
+    }
+    return json({ data: result });
   }
 
   if (input.action === "create_checkout") {
