@@ -14,6 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { Observe, ObserveRoot } from "expo-observe";
 import * as Location from "expo-location";
+import * as Notifications from "expo-notifications";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import * as ImagePicker from "expo-image-picker";
 import MapView, { Marker } from "react-native-maps";
@@ -23,10 +24,19 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, RemotePriceNegotiation, RemoteRequestChat, RemoteRequestChatMessage, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemotePrivacyRequest, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage } from "./src/native/api";
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
+});
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "earnings" | "you";
 type ViewId = TabId | "all-services" | "compose" | "routine-compose" | "request-detail" | "request-chat" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "helper-phone-verification" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre" | "admin-services";
@@ -377,6 +387,7 @@ function NativeApp() {
   const [supportTopicDraft, setSupportTopicDraft] = useState("");
   const [currentAuthUserId, setCurrentAuthUserId] = useState<string | null>(null);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const expoPushTokenRef = useRef<string | null>(null);
 
   const currentHelper = state.helperProfile ?? HELPERS.find((item) => item.id === CURRENT_HELPER_ID) ?? HELPERS[0];
   const selectedRequest = state.requests.find((item) => item.id === selectedRequestId) ?? null;
@@ -481,6 +492,46 @@ function NativeApp() {
     };
     void connectNotifications();
     return () => { mounted = false; unsubscribe(); };
+  }, [loaded, state.entryCompleted, state.email]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    let mounted = true;
+    const responseSubscription = Notifications.addNotificationResponseReceivedListener(() => {
+      if (mounted) setView("notifications");
+    });
+    const registerDevice = async () => {
+      if (Platform.OS !== "android" && Platform.OS !== "ios") return;
+      try {
+        const profile = await getCurrentAuthProfile();
+        if (!profile || !mounted) return;
+        if (Platform.OS === "android") {
+          await Notifications.setNotificationChannelAsync("service-updates", {
+            name: "Service updates",
+            importance: Notifications.AndroidImportance.HIGH,
+            vibrationPattern: [0, 250, 250, 250],
+            lightColor: "#0F5B45",
+          });
+        }
+        let permission = await Notifications.getPermissionsAsync();
+        if (permission.status !== "granted") permission = await Notifications.requestPermissionsAsync();
+        if (permission.status !== "granted" || !mounted) return;
+        const tokenResult = await Notifications.getExpoPushTokenAsync({
+          projectId: "e669ad57-4d8b-476e-80f1-db6e303d0525",
+        });
+        if (!mounted) return;
+        const platform = Platform.OS === "ios" ? "ios" : "android";
+        await registerExpoPushToken(tokenResult.data, platform);
+        if (mounted) expoPushTokenRef.current = tokenResult.data;
+      } catch (error) {
+        console.warn("Push notifications could not be registered on this device", error);
+      }
+    };
+    void registerDevice();
+    return () => {
+      mounted = false;
+      responseSubscription.remove();
+    };
   }, [loaded, state.entryCompleted, state.email]);
 
   useEffect(() => {
@@ -921,6 +972,11 @@ function NativeApp() {
   const signOut = () => Alert.alert("Sign out?", "You'll return to the welcome screen. Your local preview data will stay saved on this device.", [
     { text: "Cancel", style: "cancel" },
     { text: "Sign out", style: "destructive", onPress: () => {
+      const pushToken = expoPushTokenRef.current;
+      if (pushToken) {
+        void unregisterExpoPushToken(pushToken).catch((error) => console.warn("Push token could not be removed on sign-out", error));
+        expoPushTokenRef.current = null;
+      }
       void signOutCustomer().catch((error) => console.warn("Supabase sign-out failed", error));
       setState((previous) => ({ ...previous, entryCompleted: false, mode: "customer" }));
       setView("home");

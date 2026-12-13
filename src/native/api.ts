@@ -528,6 +528,14 @@ export async function markAllNotificationsRead(): Promise<void> {
   await authenticatedFunctionFetch("neighbourhood-help-notifications", "POST", { action: "mark_all_read" });
 }
 
+export async function registerExpoPushToken(token: string, platform: "android" | "ios"): Promise<void> {
+  await authenticatedFunctionFetch("neighbourhood-help-push-tokens", "POST", { action: "register", token, platform });
+}
+
+export async function unregisterExpoPushToken(token: string): Promise<void> {
+  await authenticatedFunctionFetch("neighbourhood-help-push-tokens", "POST", { action: "unregister", token });
+}
+
 export function subscribeToMyNotifications(
   userId: string,
   onInsert: (notification: RemoteNotification) => void,

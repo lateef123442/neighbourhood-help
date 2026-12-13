@@ -12,3 +12,6 @@ verify_jwt = false
 
 [functions.neighbourhood-help-location]
 verify_jwt = false
+
+[functions.neighbourhood-help-push-tokens]
+verify_jwt = false
