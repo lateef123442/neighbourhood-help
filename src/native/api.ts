@@ -138,12 +138,12 @@ export async function getBackendSnapshot(): Promise<BackendSnapshot> {
 export interface CreatedServiceRequest {
   id: string; service_id: string; service_name: string; area_id: string; area: string;
   task_title: string; description: string; address_snapshot: { address: string; area: string };
-  preferred_window: string; scheduled_at: string | null; status: "matching"; payment_state?: PaymentState; created_at: string;
+  preferred_window: string; scheduled_at: string | null; status: "matching"; payment_state?: PaymentState; created_at: string; customer_budget_minor?: number | null;
 }
 
 export async function createServiceRequest(input: {
   serviceId: string; description: string; area: string; address: string;
-  preferredWindow: string; scheduledAt?: string; latitude: number; longitude: number;
+  preferredWindow: string; scheduledAt?: string; latitude: number; longitude: number; budgetMinor: number;
 }): Promise<CreatedServiceRequest> {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
@@ -153,7 +153,9 @@ export async function createServiceRequest(input: {
   const response = await fetch(`${SUPABASE_URL}/functions/v1/neighbourhood-help-requests`, {
     method: "POST",
     headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey, Accept: "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify({ serviceId: input.serviceId, description: input.description, area: input.area, address: input.address,
+      preferredWindow: input.preferredWindow, scheduledAt: input.scheduledAt, latitude: input.latitude, longitude: input.longitude,
+      customerBudgetMinor: input.budgetMinor }),
   });
   let payload: { data?: CreatedServiceRequest; error?: { code?: string; message?: string } };
   try { payload = await response.json() as typeof payload; }
@@ -168,6 +170,7 @@ export interface RemoteCustomerRequest {
   task_title: string; description: string; address_snapshot: { address?: string; area?: string };
   preferred_window: string; scheduled_at: string | null; status: "matching" | "assigned" | "on_the_way" | "in_progress" | "awaiting_confirmation" | "completed" | "cancelled";
   payment_state?: PaymentState; created_at: string; cancelled_at?: string | null;
+  customer_budget_minor?: number | null; agreed_price_minor?: number | null; agreed_currency?: string | null;
   helper_id?: string | null; helper_name?: string | null; helper_phone?: string | null; helper_photo_url?: string | null;
 }
 
@@ -314,7 +317,18 @@ export interface RemoteHelperOffer {
   area: string; task_title: string; description: string; preferred_window: string;
   scheduled_at: string | null; offered_at: string; expires_at: string;
   address_snapshot?: { address?: string; area?: string };
+  customer_budget_minor?: number | null; current_offer_minor?: number | null; current_offer_by?: "customer" | "helper" | null; current_offer_message?: string | null;
 }
+export interface RemotePriceProposal {
+  id: string; round_no: number; sender_role: "customer" | "helper"; amount_minor: number;
+  currency: string; message: string; status: "pending" | "countered" | "accepted" | "rejected"; created_at: string;
+}
+export interface RemotePriceNegotiation {
+  request_id: string; customer_budget_minor: number | null; agreed_price_minor: number | null;
+  agreed_currency: string; price_agreed_at: string | null;
+  offers: Array<{ request_offer_id: string; helper_id: string; helper_name: string; expires_at: string; current_proposal: RemotePriceProposal | null }>;
+}
+
 export interface RemoteHelperJob {
   assignment_id: string; request_id: string;
   status: "assigned" | "on_the_way" | "in_progress" | "awaiting_confirmation";
@@ -322,6 +336,7 @@ export interface RemoteHelperJob {
   description: string; address_snapshot: { address?: string; area?: string };
   preferred_window: string; scheduled_at: string | null; assigned_at: string;
   customer_name?: string | null; customer_phone?: string | null;
+  agreed_price_minor?: number | null; agreed_currency?: string | null;
 }
 export interface RemoteHelperWork {
   availability_state: "online" | "offline" | "busy";
@@ -349,6 +364,27 @@ async function authenticatedFunctionFetch<T>(slug: string, method: "GET" | "POST
 
 export async function getHelperWork(): Promise<RemoteHelperWork> {
   return authenticatedFunctionFetch<RemoteHelperWork>("neighbourhood-help-helper-jobs", "GET");
+}
+
+export async function getRequestPriceNegotiation(requestId: string): Promise<RemotePriceNegotiation> {
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error("Sign in to view price offers.");
+  const response = await fetch(`${SUPABASE_URL}/functions/v1/neighbourhood-help-price-negotiation?requestId=${encodeURIComponent(requestId)}`, {
+    method: "GET", headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}`, Accept: "application/json" },
+  });
+  const payload = await response.json() as { data?: RemotePriceNegotiation; error?: { message?: string } };
+  if (!response.ok || payload.error || !payload.data) throw new Error(payload.error?.message ?? "Price offers could not be loaded.");
+  return payload.data;
+}
+
+export async function sendPriceCounterOffer(requestOfferId: string, amountMinor: number, message = ""): Promise<RemotePriceProposal> {
+  return authenticatedFunctionFetch<RemotePriceProposal>("neighbourhood-help-price-negotiation", "POST", { action: "counter_offer", requestOfferId, amountMinor, message });
+}
+
+export async function acceptNegotiatedPrice(requestOfferId: string): Promise<{ success: boolean; requestId: string; agreedPriceMinor: number; currency: string; assignmentId: string }> {
+  return authenticatedFunctionFetch<{ success: boolean; requestId: string; agreedPriceMinor: number; currency: string; assignmentId: string }>("neighbourhood-help-price-negotiation", "POST", { action: "accept_offer", requestOfferId });
 }
 
 export async function setHelperAvailability(available: boolean, location?: { latitude: number; longitude: number }): Promise<{ availability_state: "online" | "offline" | "busy" }> {

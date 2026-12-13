@@ -23,10 +23,10 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
-import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemotePrivacyRequest, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage } from "./src/native/api";
+import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, RemotePriceNegotiation, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemotePrivacyRequest, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage } from "./src/native/api";
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "earnings" | "you";
 type ViewId = TabId | "all-services" | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "helper-phone-verification" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre" | "admin-services";
@@ -117,13 +117,10 @@ function StatusPill({ status }: { status: RequestStatus }) {
 function ServiceIcon({ service, size = 23 }: { service: Service; size?: number }) {
   return <View style={[styles.serviceIconWrap, { backgroundColor: service.background }]}><Ionicons name={service.icon as keyof typeof Ionicons.glyphMap} size={size} color={service.color} /></View>;
 }
-function servicePriceLabel(service: Service): string {
-  if (service.amountMinor != null && service.currency) {
-    try { return new Intl.NumberFormat("en-NG", { style: "currency", currency: service.currency }).format(service.amountMinor / 100); }
-    catch { return `${service.currency} ${(service.amountMinor / 100).toFixed(2)}`; }
-  }
-  return "Price confirmed before payment";
+function formatNaira(amountMinor: number): string {
+  return new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 2 }).format(amountMinor / 100);
 }
+function servicePriceLabel(_service: Service): string { return "Set your own budget"; }
 function ScreenHeading(props: { title: string; subtitle?: string; right?: React.ReactNode }) {
   return <View style={styles.screenHeading}><View style={{ flex: 1 }}><Text style={styles.screenTitle}>{props.title}</Text>{props.subtitle ? <Text style={styles.screenSubtitle}>{props.subtitle}</Text> : null}</View>{props.right}</View>;
 }
@@ -139,7 +136,7 @@ function mapRemoteCustomerRequest(row: import("./src/native/api").RemoteCustomer
     id: row.id, serviceId: row.service_id, taskTitle: row.task_title, description: row.description,
     area: row.area, address: row.address_snapshot?.address ?? "", preferredWindow: row.preferred_window,
     scheduledAt: row.scheduled_at ?? undefined, requestedOn: new Date(row.created_at).toLocaleDateString(),
-    status: row.status, paymentState: row.payment_state ?? "not_required", helperId: row.helper_id ?? null, helperName: row.helper_name ?? null, helperPhone: row.helper_phone ?? null, helperPhotoUrl: row.helper_photo_url ?? null, completionCode: null, customerLocation: undefined, trackingProgress: 0,
+    status: row.status, paymentState: row.payment_state ?? "not_required", helperId: row.helper_id ?? null, helperName: row.helper_name ?? null, helperPhone: row.helper_phone ?? null, helperPhotoUrl: row.helper_photo_url ?? null, completionCode: null, customerBudgetMinor: row.customer_budget_minor ?? null, agreedPriceMinor: row.agreed_price_minor ?? null, agreedCurrency: row.agreed_currency ?? "NGN", customerLocation: undefined, trackingProgress: 0,
   };
 }
 
@@ -150,10 +147,13 @@ function LiveHelperWorkspaceScreen(props: {
   onRefresh: () => void;
   onAvailability: (available: boolean) => Promise<void>;
   onRespond: (offerId: string, accept: boolean) => Promise<void>;
+  onCounterPrice: (offerId: string, amountMinor: number) => Promise<void>;
+  onAcceptPrice: (offerId: string) => Promise<void>;
   onAdvance: (requestId: string, status: HelperJobStage) => Promise<void>;
   onConfirm: (requestId: string, code: string) => Promise<void>;
 }) {
   const [codes, setCodes] = useState<Record<string, string>>({});
+  const [counterPrices, setCounterPrices] = useState<Record<string, string>>({});
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const pendingActionRef = useRef(false);
   const runAction = async (key: string, action: () => Promise<void>) => {
@@ -194,8 +194,22 @@ function LiveHelperWorkspaceScreen(props: {
       {work.offers.length ? work.offers.map((offer) => <View key={offer.offer_id} style={styles.requestCard}>
         <View style={styles.requestCardTop}><ServiceIcon service={serviceFor(offer.service_id)} size={21} /><Text style={styles.smallMuted}>Expires {new Date(offer.expires_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</Text></View>
         <Text style={styles.cardTitle}>{offer.task_title}</Text><Text style={styles.cardSub}>{offerLabel(offer)}</Text><Text style={styles.cardSub}>{offer.description}</Text><Text style={styles.smallMuted}>{offer.preferred_window}{offer.scheduled_at ? ` · ${new Date(offer.scheduled_at).toLocaleString()}` : ""}</Text>
-        <Text style={styles.formFootnote}>The exact service address is shared only after you accept the offer.</Text>
-        <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}><View style={{ flex: 1 }}><AppButton label="Decline" variant="secondary" loading={pendingAction === `offer:${offer.offer_id}:decline`} disabled={pendingAction !== null} onPress={() => { void runAction(`offer:${offer.offer_id}:decline`, () => props.onRespond(offer.offer_id, false)); }} /></View><View style={{ flex: 1 }}><AppButton label="Accept job" icon="checkmark" loading={pendingAction === `offer:${offer.offer_id}:accept`} disabled={pendingAction !== null} onPress={() => { void runAction(`offer:${offer.offer_id}:accept`, () => props.onRespond(offer.offer_id, true)); }} /></View></View>
+        <View style={{ marginTop: 12, padding: 13, borderRadius: 14, backgroundColor: C.primarySoft, gap: 5 }}>
+          <Text style={styles.sectionTitle}>{offer.current_offer_by === "helper" ? "Your counteroffer" : "Customer's opening offer"}</Text>
+          <Text style={{ color: C.primary, fontSize: 22, fontWeight: "800" }}>{formatNaira(offer.current_offer_minor ?? offer.customer_budget_minor ?? 0)}</Text>
+          {offer.current_offer_message ? <Text style={styles.cardSub}>{offer.current_offer_message}</Text> : null}
+          {offer.current_offer_by === "helper" ? <Text style={styles.formFootnote}>Your price has been sent. The customer must accept or send a counteroffer.</Text> : <Text style={styles.formFootnote}>Accept this amount or enter the amount you would like to charge. The customer decides whether to accept.</Text>}
+        </View>
+        {offer.current_offer_by !== "helper" ? <>
+          <Text style={styles.inputLabel}>Your counteroffer (₦)</Text>
+          <TextInput accessibilityLabel={`Your counteroffer for ${offer.task_title}`} value={counterPrices[offer.offer_id] ?? ""} onChangeText={(value) => setCounterPrices((previous) => ({ ...previous, [offer.offer_id]: value.replace(/[^0-9.,]/g, "") }))} keyboardType="decimal-pad" placeholder="Enter your price" placeholderTextColor={C.subtle} style={styles.textInput} />
+          <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+            <View style={{ flex: 1 }}><AppButton label="Decline" variant="secondary" loading={pendingAction === `offer:${offer.offer_id}:decline`} disabled={pendingAction !== null} onPress={() => { void runAction(`offer:${offer.offer_id}:decline`, () => props.onRespond(offer.offer_id, false)); }} /></View>
+            <View style={{ flex: 1 }}><AppButton label="Send counter" icon="swap-horizontal" loading={pendingAction === `offer:${offer.offer_id}:counter`} disabled={pendingAction !== null || !counterPrices[offer.offer_id]} onPress={() => { const value = Number((counterPrices[offer.offer_id] ?? "").replace(/[\s,]/g, "")); const minor = Math.round(value * 100); if (!Number.isFinite(minor) || minor < 10000) { Alert.alert("Check your counteroffer", "Enter an amount of at least ₦100."); return; } void runAction(`offer:${offer.offer_id}:counter`, async () => { await props.onCounterPrice(offer.offer_id, minor); setCounterPrices((previous) => ({ ...previous, [offer.offer_id]: "" })); }); }} /></View>
+            <View style={{ flex: 1 }}><AppButton label="Accept price" icon="checkmark" loading={pendingAction === `offer:${offer.offer_id}:accept-price`} disabled={pendingAction !== null} onPress={() => { void runAction(`offer:${offer.offer_id}:accept-price`, () => props.onAcceptPrice(offer.offer_id)); }} /></View>
+          </View>
+        </> : <AppButton label="Refresh offers" icon="refresh-outline" variant="secondary" onPress={props.onRefresh} />}
+        <Text style={styles.formFootnote}>The exact service address is shared only after both sides agree on the price and the job is assigned.</Text>
       </View>) : <EmptyState icon="mail-open-outline" title="No open offers" detail="New requests will appear here only when they match your verified services and neighbourhood." />}
     </> : null}
     {showJobs ? <>
@@ -204,7 +218,7 @@ function LiveHelperWorkspaceScreen(props: {
         const next = nextStage(job.status);
         return <View key={job.assignment_id} style={styles.requestCard}>
           <View style={styles.requestCardTop}><ServiceIcon service={serviceFor(job.service_id)} size={21} /><Text style={styles.smallMuted}>{job.status.replaceAll("_", " ").toUpperCase()}</Text></View>
-          <Text style={styles.cardTitle}>{job.task_title}</Text><Text style={styles.cardSub}>{job.service_name} · {job.area}</Text><Text style={styles.cardSub}>{job.address_snapshot.address ?? "Customer address unavailable"}</Text>
+          <Text style={styles.cardTitle}>{job.task_title}</Text><Text style={styles.cardSub}>{job.service_name} · {job.area}</Text>{job.agreed_price_minor != null ? <View style={{ padding: 11, borderRadius: 12, backgroundColor: C.primarySoft, marginVertical: 7 }}><Text style={styles.smallMuted}>AGREED SERVICE PRICE</Text><Text style={{ fontSize: 19, fontWeight: "800", color: C.primary }}>{formatNaira(job.agreed_price_minor)}</Text></View> : null}<Text style={styles.cardSub}>{job.address_snapshot.address ?? "Customer address unavailable"}</Text>
           {job.address_snapshot.address ? <AppButton label="Directions to customer" icon="navigate-outline" variant="secondary" compact onPress={() => { const destination = job.address_snapshot.address?.trim(); if (!destination) return; void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`).catch(() => Alert.alert("Directions unavailable", "Your phone could not open a maps app. You can use the address shown above.")); }} /> : null}
           {job.customer_name ? <View style={{ marginTop: 10, padding: 12, borderRadius: 14, backgroundColor: C.surfaceMuted, gap: 5 }}>
             <Text style={styles.sectionTitle}>Customer contact</Text>
@@ -345,6 +359,8 @@ function NativeApp() {
   const [catalogueCategory, setCatalogueCategory] = useState<"All" | "Home" | "Repairs" | "Errands">("All");
   const [routineHintDismissed, setRoutineHintDismissed] = useState(false);
   const [remoteHelperWork, setRemoteHelperWork] = useState<RemoteHelperWork | null>(null);
+  const [priceNegotiations, setPriceNegotiations] = useState<Record<string, RemotePriceNegotiation>>({});
+  const [priceNegotiationLoading, setPriceNegotiationLoading] = useState(false);
   const [helperSessionStatus, setHelperSessionStatus] = useState<"unknown" | "signed_out" | "loading" | "ready" | "blocked">("unknown");
   const [helperSessionMessage, setHelperSessionMessage] = useState("");
   const [completionCodes, setCompletionCodes] = useState<Record<string, { code: string; expiresAt: string }>>({});
@@ -493,6 +509,26 @@ function NativeApp() {
       setHelperSessionMessage(error instanceof Error ? error.message : "This account cannot access live helper jobs yet.");
     }
   };
+  const refreshPriceNegotiation = async (requestId: string) => {
+    if (!/^[0-9a-f-]{36}$/i.test(requestId)) return;
+    setPriceNegotiationLoading(true);
+    try {
+      const result = await getRequestPriceNegotiation(requestId);
+      setPriceNegotiations((previous) => ({ ...previous, [requestId]: result }));
+      try {
+        const rows = await getCustomerRequests();
+        const latest = rows.find((row) => row.id === requestId);
+        if (latest) patchRequest(requestId, mapRemoteCustomerRequest(latest));
+      } catch { /* Keep the negotiation data visible even if the separate request refresh is unavailable. */ }
+    } catch (error) {
+      Alert.alert("Price offers unavailable", error instanceof Error ? error.message : "Please refresh this request.");
+    } finally { setPriceNegotiationLoading(false); }
+  };
+  useEffect(() => {
+    if (view === "request-detail" && state.mode === "customer" && selectedRequestId && /^[0-9a-f-]{36}$/i.test(selectedRequestId)) {
+      void refreshPriceNegotiation(selectedRequestId);
+    }
+  }, [view, state.mode, selectedRequestId]);
   useEffect(() => {
     if (!loaded || state.mode !== "helper") return;
     let mounted = true;
@@ -800,12 +836,36 @@ function NativeApp() {
     }
   };
   const handleHelperOffer = async (offerId: string, accept: boolean) => {
+    if (accept) { Alert.alert("Agree on the price first", "Use Accept price or Send counteroffer. The job is assigned only after both sides agree."); return; }
     try {
-      await respondToHelperOffer(offerId, accept);
+      await respondToHelperOffer(offerId, false);
       await refreshLiveHelperWork();
-      Alert.alert(accept ? "Offer accepted" : "Offer declined", accept ? "The job is now assigned to you. The customer's address is available in your assigned jobs." : "You declined this offer.");
+      Alert.alert("Offer declined", "You declined this request.");
     } catch (error) { Alert.alert("Offer response not saved", error instanceof Error ? error.message : "Refresh your offers and try again."); }
   };
+  const handleHelperCounterPrice = async (requestOfferId: string, amountMinor: number) => {
+    await sendPriceCounterOffer(requestOfferId, amountMinor);
+    await refreshLiveHelperWork();
+    Alert.alert("Counteroffer sent", "The customer can now accept this price or suggest another amount.");
+  };
+  const handleHelperAcceptPrice = async (requestOfferId: string) => {
+    await acceptNegotiatedPrice(requestOfferId);
+    await refreshLiveHelperWork();
+    Alert.alert("Price accepted", "The customer’s price is agreed and the job has been assigned to you.");
+  };
+  const handleCustomerCounterPrice = async (requestId: string, requestOfferId: string, amountMinor: number) => {
+    await sendPriceCounterOffer(requestOfferId, amountMinor);
+    await refreshPriceNegotiation(requestId);
+  };
+  const handleCustomerAcceptPrice = async (requestId: string, requestOfferId: string) => {
+    const accepted = await acceptNegotiatedPrice(requestOfferId);
+    const rows = await getCustomerRequests();
+    const latest = rows.find((row) => row.id === requestId);
+    if (latest) patchRequest(requestId, mapRemoteCustomerRequest(latest));
+    await refreshPriceNegotiation(requestId);
+    Alert.alert("Price agreed", `${formatNaira(accepted.agreedPriceMinor)} is now the agreed service price. No payment is due until the work is completed and you confirm it.`);
+  };
+
   const handleHelperAdvance = async (requestId: string, status: HelperJobStage) => {
     try { await updateHelperJobStatus(requestId, status); await refreshLiveHelperWork(); }
     catch (error) { Alert.alert("Job update not saved", error instanceof Error ? error.message : "The server rejected this job transition."); }
@@ -829,17 +889,17 @@ function NativeApp() {
   const patchRequest = (id: string, patch: Partial<ServiceRequest>) => {
     setState((previous) => ({ ...previous, requests: previous.requests.map((item) => item.id === id ? { ...item, ...patch } : item) }));
   };
-  const createRequest = async (input: { serviceId: string; description: string; area: string; address: string; preferredWindow: string; scheduledAt?: string; location: GeoPoint }) => {
+  const createRequest = async (input: { serviceId: string; description: string; area: string; address: string; preferredWindow: string; scheduledAt?: string; budgetMinor: number; location: GeoPoint }) => {
     if (!input.location) throw new Error("Allow location access to submit a service request.");
     const authProfile = await getCurrentAuthProfile();
     let request: ServiceRequest;
     if (authProfile) {
-      const saved = await createServiceRequest({ serviceId: input.serviceId, description: input.description, area: input.area, address: input.address, preferredWindow: input.preferredWindow, scheduledAt: input.scheduledAt, latitude: input.location.latitude, longitude: input.location.longitude });
+      const saved = await createServiceRequest({ serviceId: input.serviceId, description: input.description, area: input.area, address: input.address, preferredWindow: input.preferredWindow, scheduledAt: input.scheduledAt, latitude: input.location.latitude, longitude: input.location.longitude, budgetMinor: input.budgetMinor });
       request = {
         id: saved.id, serviceId: saved.service_id, taskTitle: saved.task_title, description: saved.description,
         area: saved.area, address: saved.address_snapshot.address, preferredWindow: saved.preferred_window,
         scheduledAt: saved.scheduled_at ?? undefined, requestedOn: "Just now", status: saved.status, paymentState: saved.payment_state ?? "unpaid",
-        helperId: null, completionCode: null, customerLocation: input.location, trackingProgress: 0,
+        helperId: null, completionCode: null, customerBudgetMinor: saved.customer_budget_minor ?? input.budgetMinor, agreedPriceMinor: null, agreedCurrency: "NGN", customerLocation: input.location, trackingProgress: 0,
       };
     } else {
       const service = serviceFor(input.serviceId);
@@ -849,7 +909,7 @@ function NativeApp() {
         taskTitle: input.description.trim() ? input.description.trim().slice(0, 54) : service.name,
         description: input.description.trim() || service.description, area: state.area, address: input.address.trim(),
         preferredWindow: input.preferredWindow, scheduledAt: input.scheduledAt, requestedOn: "Just now", status: "matching",
-        helperId: null, completionCode: String(Math.floor(100000 + Math.random() * 900000)),
+        helperId: null, completionCode: String(Math.floor(100000 + Math.random() * 900000)), customerBudgetMinor: input.budgetMinor, agreedPriceMinor: null, agreedCurrency: "NGN",
         customerLocation: input.location, trackingProgress: 0,
       };
       Alert.alert("Demo request", "This request is saved only on this device. Sign in with a verified account to submit it to the live service.");
@@ -1471,7 +1531,7 @@ function NativeApp() {
 
   const helperHome = () => {
     if (helperSessionStatus === "loading" || helperSessionStatus === "unknown") return <View style={styles.flex}><BackHeader title="Helper workspace" onBack={goBack} /><View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Checking your helper approval and live job access…</Text></View></View>;
-    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" helperName={state.helperApplication?.fullName || state.customerName} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
+    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" helperName={state.helperApplication?.fullName || state.customerName} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onCounterPrice={handleHelperCounterPrice} onAcceptPrice={handleHelperAcceptPrice} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
     if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="Helper workspace" onBack={goBack} /><View style={styles.subPageContent}><View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Live helper access is protected by identity, profile and phone verification.</Text></View><Text style={styles.formTitle}>Not ready for live jobs yet</Text><Text style={styles.formSubtitle}>{helperSessionMessage || "Your helper account has not passed all required checks."}</Text><AppButton label="Check again" icon="refresh-outline" onPress={() => { void refreshLiveHelperWork(); }} /><AppButton label="View helper application" variant="secondary" onPress={() => setView(state.helperApplication ? "application-status" : "helper-application-edit")} /></View></View>;
     const jobs = state.requests.filter((item) => item.helperId === currentHelper.id && !["completed", "cancelled"].includes(item.status));
     return (
@@ -1617,7 +1677,7 @@ function NativeApp() {
   else if (view === "operations-preview") body = <OperationsPreviewScreen section={operationsSection} onSectionChange={setOperationsSection} requests={state.requests} application={state.helperApplication} supportCases={state.supportCases} onBack={() => { setState((previous) => ({ ...previous, entryCompleted: false })); setView("home"); }} />;
   else if (view === "privacy-data") body = <PrivacyDataScreen authenticated={Boolean(currentAuthUserId)} onBack={goBack} onClear={() => Alert.alert("Reset to sample data?", "This resets only the local demo profile and its sample activity. It does not delete a signed-in online account.", [{ text: "Keep my changes", style: "cancel" }, { text: "Reset preview", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setTrackingRequestId(null); setSelectedRequestId(null); } }])} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
-    ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={() => { void refreshCustomerRequestStatus(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} onPay={() => { setReturnTab("requests"); setView("payments"); }} onCallHelper={() => { const phone = selectedRequest.helperPhone; if (!phone) return; void Linking.openURL(`tel:${phone}`).catch(() => Alert.alert("Call unavailable", "Your device could not open the phone dialler.")); }} onMessageHelper={() => { const raw = selectedRequest.helperPhone ?? ""; let digits = raw.replace(/\D/g, ""); if (digits.startsWith("0")) digits = "234" + digits.slice(1); if (!digits.startsWith("234") && digits.length === 10) digits = "234" + digits; if (digits.length < 10) { Alert.alert("WhatsApp unavailable", "This helper's phone number is not in a usable format."); return; } void Linking.openURL(`https://wa.me/${digits}?text=${encodeURIComponent("Hello " + (selectedRequest.helperName ?? "there").split(" ")[0] + ", I'm contacting you about my Neighbourhood Help request.")}`).catch(() => Alert.alert("WhatsApp unavailable", "Your phone could not open WhatsApp.")); }} onSafety={() => { setReturnTab("request-detail"); setView("trust-safety"); }} onMakeRoutine={() => { const title = "Weekly " + serviceFor(selectedRequest.serviceId).shortName.toLowerCase(); startRoutineTemplate(selectedRequest.serviceId, title, "Weekly", selectedRequest.address); }} />
+    ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={() => { void refreshCustomerRequestStatus(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} negotiation={priceNegotiations[selectedRequest.id] ?? null} negotiationLoading={priceNegotiationLoading} onRefreshNegotiation={() => { void refreshPriceNegotiation(selectedRequest.id); }} onCounterPrice={(offerId, amountMinor) => handleCustomerCounterPrice(selectedRequest.id, offerId, amountMinor)} onAcceptPrice={(offerId) => handleCustomerAcceptPrice(selectedRequest.id, offerId)} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} onPay={() => { setReturnTab("requests"); setView("payments"); }} onCallHelper={() => { const phone = selectedRequest.helperPhone; if (!phone) return; void Linking.openURL(`tel:${phone}`).catch(() => Alert.alert("Call unavailable", "Your device could not open the phone dialler.")); }} onMessageHelper={() => { const raw = selectedRequest.helperPhone ?? ""; let digits = raw.replace(/\D/g, ""); if (digits.startsWith("0")) digits = "234" + digits.slice(1); if (!digits.startsWith("234") && digits.length === 10) digits = "234" + digits; if (digits.length < 10) { Alert.alert("WhatsApp unavailable", "This helper's phone number is not in a usable format."); return; } void Linking.openURL(`https://wa.me/${digits}?text=${encodeURIComponent("Hello " + (selectedRequest.helperName ?? "there").split(" ")[0] + ", I'm contacting you about my Neighbourhood Help request.")}`).catch(() => Alert.alert("WhatsApp unavailable", "Your phone could not open WhatsApp.")); }} onSafety={() => { setReturnTab("request-detail"); setView("trust-safety"); }} onMakeRoutine={() => { const title = "Weekly " + serviceFor(selectedRequest.serviceId).shortName.toLowerCase(); startRoutineTemplate(selectedRequest.serviceId, title, "Weekly", selectedRequest.address); }} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onStopLocation={() => stopLocationSharing(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} onSupport={openSupport} />;
   else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onPreferences={() => { setReturnTab("notifications"); setView("notification-settings"); }} onOpenRequest={(request) => openDetail(request, "notifications")} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} remoteNotifications={remoteNotifications} loadingRemote={notificationsLoading} onOpenRemote={(notification) => { void openRemoteNotification(notification); }} onMarkAllRead={() => { void markAllRemoteNotificationsRead(); }} />;
   else if (view === "addresses") body = <AddressesScreen addresses={state.savedAddresses} onBack={goBack} onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))} onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))} />;
@@ -2365,10 +2425,11 @@ function SupportComposer({ onSend, initialMessage = "", onMessageConsumed }: { o
   return <View style={styles.composerRow}><TextInput accessibilityLabel="Write a support message" value={message} onChangeText={updateMessage} placeholder="Write a message..." placeholderTextColor={C.subtle} style={styles.composerInput} multiline /><Pressable accessibilityRole="button" accessibilityLabel="Send support message" accessibilityState={{ disabled: !message.trim() || sending }} disabled={!message.trim() || sending} onPress={sendMessage} style={[styles.sendButton, (!message.trim() || sending) && styles.buttonDisabled]}><Ionicons name="arrow-up" size={19} color="#FFFFFF" /></Pressable></View>;
 }
 
-function ComposeScreen(props: { initialServiceId: string | null; addresses: string[]; area: string; liveAccount?: boolean; onBack: () => void; onCreate: (input: { serviceId: string; description: string; area: string; address: string; preferredWindow: string; scheduledAt?: string; location: GeoPoint }) => void | Promise<void> }) {
+function ComposeScreen(props: { initialServiceId: string | null; addresses: string[]; area: string; liveAccount?: boolean; onBack: () => void; onCreate: (input: { serviceId: string; description: string; area: string; address: string; preferredWindow: string; scheduledAt?: string; budgetMinor: number; location: GeoPoint }) => void | Promise<void> }) {
   const serviceId = props.initialServiceId ?? SERVICES[0].id;
   const selectedService = serviceFor(serviceId);
   const [description, setDescription] = useState("");
+  const [budgetInput, setBudgetInput] = useState("");
   const [address, setAddress] = useState("");
   const [scheduleMode, setScheduleMode] = useState<"asap" | "today-5pm" | "scheduled">("asap");
   const [scheduledDate, setScheduledDate] = useState(() => { const value = new Date(); value.setHours(value.getHours() + 1, 0, 0, 0); return value; });
@@ -2412,7 +2473,9 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
   const finalDescription = selectedDetailText || selectedService.description;
   const showQuantity = ["gas", "water", "market", "parcel", "waste", "laundry"].includes(serviceId);
   const scheduledAt = scheduleMode === "asap" ? undefined : (scheduleMode === "today-5pm" ? todayAtFive().toISOString() : scheduledDate.toISOString());
-  const priceLabel = selectedService.amountMinor != null ? servicePriceLabel(selectedService) : "Quote first";
+  const parsedBudget = Number(budgetInput.replace(/[\s,]/g, "").trim());
+  const budgetMinor = Number.isFinite(parsedBudget) && parsedBudget > 0 ? Math.round(parsedBudget * 100) : 0;
+  const priceLabel = budgetMinor > 0 ? formatNaira(budgetMinor) : "Set your own budget";
 
   const submitRequest = async () => {
     if (submitLock.current) return;
@@ -2421,7 +2484,7 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
     try {
       if (!location) throw new Error("Allow location access before sending your request.");
       if (!address.trim() || address.trim().length < 6) throw new Error("Add your house, flat, building or a nearby landmark so the helper can find you.");
-      await props.onCreate({ serviceId, description: finalDescription, area: locationArea || props.area || "Current location", address: address.trim(), preferredWindow, scheduledAt, location });
+      await props.onCreate({ serviceId, description: finalDescription, area: locationArea || props.area || "Current location", address: address.trim(), preferredWindow, scheduledAt, budgetMinor, location });
     } catch (error) {
       submitLock.current = false;
       setSubmitting(false);
@@ -2482,9 +2545,9 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
       <Text style={styles.requestStepEyebrow}>STEP 2 OF 3</Text>
       <View style={styles.requestReviewHero}><View style={styles.reviewAvatar}><Ionicons name="clipboard-outline" size={24} color={C.primary} /></View><Text style={styles.reviewHeadline}>Check your request.</Text><Text style={styles.reviewSub}>Make sure the service, address and time are right.</Text></View>
       <View style={styles.detailCard}>
-        <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>{selectedService.name} · {selectedOptions[0] ?? "Service details"}</Text><Text style={styles.reviewPriceLabel}>{priceLabel}</Text></View>
+        <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>{selectedService.name} · {selectedOptions[0] ?? "Service details"}</Text></View>
         <DetailRow label="Service details" value={finalDescription} />
-        {selectedService.amountMinor != null ? <DetailRow label="Current catalogue price" value={servicePriceLabel(selectedService)} /> : <DetailRow label="Final price" value="Confirmed before payment" />}
+        <DetailRow label="Your opening offer" value={budgetMinor ? formatNaira(budgetMinor) : "Not set"} />
       </View>
       <View style={styles.detailCard}><Text style={styles.sectionTitle}>Delivery details</Text><DetailRow label="Address" value={address} /><DetailRow label="Neighbourhood" value={locationArea || "Current location"} /><DetailRow label="When" value={preferredWindow} /></View>
       <View style={styles.priceTrustNote}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.sectionTitle}>No payment is due now</Text><Text style={styles.noticeText}>The final amount is confirmed before payment. You will only be asked to pay after the helper completes the service and you confirm it.</Text></View></View>
@@ -2500,7 +2563,7 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
         <View style={styles.requestStepTrack}><View style={[styles.requestStepBar, styles.requestStepDone]} /><View style={styles.requestStepBar} /><View style={styles.requestStepBar} /></View>
         <Text style={styles.requestStepEyebrow}>STEP 1 OF 3</Text>
-        <View style={styles.selectedServiceSummary}><ServiceIcon service={selectedService} size={23} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{selectedService.name}</Text><Text style={styles.rowSub}>{selectedService.description}</Text></View><Text style={styles.reviewPriceLabel}>{priceLabel}</Text></View>
+        <View style={styles.selectedServiceSummary}><ServiceIcon service={selectedService} size={23} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{selectedService.name}</Text><Text style={styles.rowSub}>{selectedService.description}</Text></View><Text style={styles.reviewPriceLabel}>Your offer</Text></View>
         <Text style={styles.inputLabel}>{serviceId === "gas" ? "Cylinder size" : serviceId === "laundry" ? "What do you need?" : serviceId === "cleaning" ? "What size is your home?" : "Choose the options that fit"}</Text>
         <View style={styles.quickOptionWrap}>{quickOptions.map((option) => <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selectedOptions.includes(option) }} key={option} onPress={() => toggleQuickOption(option)} style={[styles.quickOptionChip, selectedOptions.includes(option) && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, selectedOptions.includes(option) && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
         {serviceId === "gas" ? <Pressable accessibilityRole="switch" accessibilityState={{ checked: emptyCylinderSwap }} onPress={() => setEmptyCylinderSwap((value) => !value)} style={styles.swapOptionRow}><View style={{ flex: 1 }}><Text style={styles.rowTitle}>I have an empty cylinder to swap</Text><Text style={styles.rowSub}>The helper takes the empty one back.</Text></View><View style={[styles.toggleTrack, emptyCylinderSwap && styles.toggleTrackActive]}><View style={[styles.toggleThumb, emptyCylinderSwap && styles.toggleThumbActive]} /></View></Pressable> : null}
@@ -2526,9 +2589,17 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
           {showDatePicker ? <DateTimePicker value={scheduledDate} mode="date" minimumDate={new Date()} display="default" onChange={(event, value) => { setShowDatePicker(false); if (event.type !== "dismissed" && value) { const next = new Date(scheduledDate); next.setFullYear(value.getFullYear(), value.getMonth(), value.getDate()); setScheduledDate(next); } }} /> : null}
           {showTimePicker ? <DateTimePicker value={scheduledDate} mode="time" display="default" onChange={(event, value) => { setShowTimePicker(false); if (event.type !== "dismissed" && value) { const next = new Date(scheduledDate); next.setHours(value.getHours(), value.getMinutes(), 0, 0); setScheduledDate(next); } }} /> : null}
         </View> : null}
-        <View style={styles.priceEstimateRow}><View style={{ flex: 1 }}><Text style={styles.priceEstimateLabel}>Price</Text><Text style={styles.priceEstimateValue}>{priceLabel}</Text></View><Text style={styles.priceEstimateNote}>Before payment</Text></View>
-        <View style={styles.priceTrustNote}><Ionicons name="shield-checkmark-outline" size={17} color={C.primary} /><Text style={styles.noticeText}>We'll match your request with an approved nearby helper. You only pay after the service is completed and you confirm it.</Text></View>
-        <AppButton label="Review request" icon="arrow-forward" disabled={!location || locating} onPress={() => { if (!location) { Alert.alert("Location required", "Allow location access before continuing."); return; } if (!address.trim() || address.trim().length < 6) { Alert.alert("Add your service address", "Include your house, flat, building or a nearby landmark."); return; } if (scheduleMode !== "asap" && scheduledDate.getTime() <= Date.now()) { Alert.alert("Choose a future time", "Your scheduled service time must be in the future."); return; } setReviewing(true); }} />
+        <View style={styles.detailCard}>
+          <Text style={styles.inputLabel}>What is your budget for this service?</Text>
+          <Text style={styles.rowSub}>You set the opening price. A helper can accept it or suggest another amount. You both agree before the job is assigned.</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: C.line, borderRadius: 14, backgroundColor: "#FFFFFF", minHeight: 56, paddingHorizontal: 14, marginTop: 10 }}>
+            <Text style={{ color: C.ink, fontSize: 16, fontWeight: "700", marginRight: 10 }}>₦</Text>
+            <TextInput accessibilityLabel="Your service budget in naira" value={budgetInput} onChangeText={(value) => setBudgetInput(value.replace(/[^0-9.,]/g, ""))} keyboardType="decimal-pad" placeholder="Enter your amount" placeholderTextColor={C.subtle} style={{ flex: 1, color: C.ink, fontSize: 17, paddingVertical: 12 }} />
+          </View>
+          <Text style={styles.formFootnote}>{budgetMinor ? `Your opening offer: ${formatNaira(budgetMinor)}` : "Enter the amount you are comfortable paying."}</Text>
+        </View>
+        <View style={styles.priceTrustNote}><Ionicons name="shield-checkmark-outline" size={17} color={C.primary} /><Text style={styles.noticeText}>No payment is due now. The final amount is agreed with your helper before work begins. You only pay after the work is completed and you confirm it.</Text></View>
+        <AppButton label="Review request" icon="arrow-forward" disabled={!location || locating || budgetMinor < 10000} onPress={() => { if (!location) { Alert.alert("Location required", "Allow location access before continuing."); return; } if (!address.trim() || address.trim().length < 6) { Alert.alert("Add your service address", "Include your house, flat, building or a nearby landmark."); return; } if (budgetMinor < 10000) { Alert.alert("Enter your budget", "Set an opening offer of at least ₦100."); return; } if (scheduleMode !== "asap" && scheduledDate.getTime() <= Date.now()) { Alert.alert("Choose a future time", "Your scheduled service time must be in the future."); return; } setReviewing(true); }} />
         <Text style={styles.formFootnote}>{props.liveAccount ? "Your request is submitted to live matching after you confirm." : "This is a local app preview. Requests are saved on this device only."}</Text>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -2661,7 +2732,46 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   return <View style={styles.detailRow}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>;
 }
 
-function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; supportCase?: SupportCase; remote?: boolean; completionCode?: string; completionCodeExpiresAt?: string; completionCodeLoading?: boolean; onIssueCompletionCode: () => void; onRefreshStatus: () => void; onReportIssue: () => void; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void; onPay: () => void; onCallHelper: () => void; onMessageHelper: () => void; onSafety: () => void; onMakeRoutine: () => void }) {
+function CustomerPriceNegotiationPanel(props: {
+  negotiation?: RemotePriceNegotiation | null;
+  loading?: boolean;
+  onRefresh: () => void;
+  onCounter: (requestOfferId: string, amountMinor: number) => Promise<void>;
+  onAccept: (requestOfferId: string) => Promise<void>;
+}) {
+  const [counterAmounts, setCounterAmounts] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const negotiation = props.negotiation;
+  const submit = async (key: string, action: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(key);
+    try { await action(); }
+    catch (error) { Alert.alert("Price update not saved", error instanceof Error ? error.message : "Please refresh and try again."); }
+    finally { setBusy(null); }
+  };
+  return <View style={styles.detailCard}>
+    <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Agree on the price</Text><Pressable accessibilityRole="button" onPress={props.onRefresh}><Ionicons name="refresh-outline" size={18} color={C.primary} /></Pressable></View>
+    {negotiation?.customer_budget_minor ? <View style={{ padding: 12, borderRadius: 13, backgroundColor: C.surfaceMuted, marginBottom: 10 }}><Text style={styles.smallMuted}>YOUR OPENING OFFER</Text><Text style={{ fontSize: 21, fontWeight: "800", color: C.primary }}>{formatNaira(negotiation.customer_budget_minor)}</Text></View> : null}
+    {props.loading || !negotiation ? <Text style={styles.cardSub}>Loading helper price offers…</Text> : negotiation.offers.length === 0 ? <Text style={styles.cardSub}>We're finding approved nearby helpers. When a helper responds, you can accept their price or send a counteroffer.</Text> : negotiation.offers.map((offer) => {
+      const proposal = offer.current_proposal;
+      const helperHasCountered = proposal?.sender_role === "helper" && proposal.status === "pending";
+      const customerWaiting = proposal?.sender_role === "customer" && proposal.status === "pending";
+      return <View key={offer.request_offer_id} style={{ borderTopWidth: 1, borderTopColor: C.line, paddingTop: 12, marginTop: 10, gap: 7 }}>
+        <Text style={styles.rowTitle}>{offer.helper_name || "Verified nearby helper"}</Text>
+        {proposal ? <><Text style={styles.smallMuted}>{proposal.sender_role === "helper" ? "Helper's latest price" : "Your latest counteroffer"}</Text><Text style={{ fontSize: 20, fontWeight: "800", color: C.primary }}>{formatNaira(proposal.amount_minor)}</Text>{proposal.message ? <Text style={styles.cardSub}>{proposal.message}</Text> : null}</> : <><Text style={styles.smallMuted}>Waiting for this helper to respond to your opening offer.</Text><Text style={{ fontSize: 18, fontWeight: "700", color: C.primary }}>{negotiation.customer_budget_minor ? formatNaira(negotiation.customer_budget_minor) : "Budget sent"}</Text></>}
+        {helperHasCountered ? <>
+          <AppButton label="Accept this price" icon="checkmark-circle-outline" loading={busy === `accept:${offer.request_offer_id}`} disabled={busy !== null} onPress={() => { void submit(`accept:${offer.request_offer_id}`, () => props.onAccept(offer.request_offer_id)); }} />
+          <Text style={styles.inputLabel}>Your counteroffer (₦)</Text>
+          <TextInput accessibilityLabel={`Counteroffer to ${offer.helper_name}`} value={counterAmounts[offer.request_offer_id] ?? ""} onChangeText={(value) => setCounterAmounts((previous) => ({ ...previous, [offer.request_offer_id]: value.replace(/[^0-9.,]/g, "") }))} keyboardType="decimal-pad" placeholder="Enter your amount" placeholderTextColor={C.subtle} style={styles.textInput} />
+          <AppButton label="Send counteroffer" icon="swap-horizontal" variant="secondary" loading={busy === `counter:${offer.request_offer_id}`} disabled={busy !== null || !counterAmounts[offer.request_offer_id]} onPress={() => { const value = Number((counterAmounts[offer.request_offer_id] ?? "").replace(/[\s,]/g, "")); const minor = Math.round(value * 100); if (!Number.isFinite(minor) || minor < 10000) { Alert.alert("Check your offer", "Enter an amount of at least ₦100."); return; } void submit(`counter:${offer.request_offer_id}`, async () => { await props.onCounter(offer.request_offer_id, minor); setCounterAmounts((previous) => ({ ...previous, [offer.request_offer_id]: "" })); }); }} />
+        </> : customerWaiting ? <Text style={styles.formFootnote}>Your counteroffer is sent. Waiting for the helper to accept or suggest another amount.</Text> : <Text style={styles.formFootnote}>The helper can accept your offer or send a different price. No job is assigned until you both agree.</Text>}
+      </View>;
+    })}
+    <Text style={styles.formFootnote}>No payment is taken while negotiating. Payment is only requested after the service is completed and you confirm it.</Text>
+  </View>;
+}
+
+function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; supportCase?: SupportCase; remote?: boolean; negotiation?: RemotePriceNegotiation | null; negotiationLoading?: boolean; onRefreshNegotiation: () => void; onCounterPrice: (requestOfferId: string, amountMinor: number) => Promise<void>; onAcceptPrice: (requestOfferId: string) => Promise<void>; completionCode?: string; completionCodeExpiresAt?: string; completionCodeLoading?: boolean; onIssueCompletionCode: () => void; onRefreshStatus: () => void; onReportIssue: () => void; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void; onPay: () => void; onCallHelper: () => void; onMessageHelper: () => void; onSafety: () => void; onMakeRoutine: () => void }) {
   const request = props.request;
   return (
     <View style={styles.flex}>
@@ -2670,6 +2780,7 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
         <View style={styles.detailIntro}><ServiceIcon service={serviceFor(request.serviceId)} size={25} /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{request.taskTitle}</Text><Text style={styles.smallMuted}>{request.requestedOn}</Text></View><StatusPill status={request.status} /></View>
         <View style={styles.detailCard}>{request.status === "matching" ? <Text style={styles.requestStepEyebrow}>STEP 3 OF 3 · MATCHING</Text> : null}<Text style={styles.sectionTitle}>{request.status === "cancelled" ? "Request cancelled" : request.status === "matching" ? "Finding your nearby helper" : "Request progress"}</Text><Text style={styles.cardSub}>{request.status === "cancelled" ? "This request was cancelled before helper travel began. No further matching or job updates will happen for this request." : request.status === "matching" ? "We're checking approved helpers by service and current distance from your location." : "Follow each update here. We'll keep the status current."}</Text>{request.status === "matching" ? <MatchingPulse area={request.area} /> : null}{request.status !== "cancelled" ? <ProgressSteps status={request.status} /> : null}</View>
         <View style={styles.detailCard}><Text style={styles.sectionTitle}>Service details</Text><DetailRow label="Service" value={serviceFor(request.serviceId).name} /><DetailRow label="Address" value={request.address} /><DetailRow label="Preferred time" value={request.preferredWindow} /><DetailRow label="Instructions" value={request.description} /></View>
+        {request.agreedPriceMinor != null ? <View style={styles.detailCard}><Text style={styles.smallMuted}>AGREED SERVICE PRICE</Text><Text style={{ fontSize: 23, fontWeight: "800", color: C.primary }}>{formatNaira(request.agreedPriceMinor)}</Text><Text style={styles.formFootnote}>Agreed by you and the helper. No payment is due until the work is completed and you confirm it.</Text></View> : request.status === "matching" && props.remote ? <CustomerPriceNegotiationPanel negotiation={props.negotiation} loading={props.negotiationLoading} onRefresh={props.onRefreshNegotiation} onCounter={props.onCounterPrice} onAccept={props.onAcceptPrice} /> : null}
         {request.helperId && request.helperName && ["assigned", "on_the_way", "in_progress", "awaiting_confirmation", "completed"].includes(request.status) ? <View style={styles.detailCard}>
           <Text style={styles.sectionTitle}>Your assigned helper</Text>
           <View style={styles.helperIdentity}>

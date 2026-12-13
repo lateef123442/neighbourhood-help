@@ -20,7 +20,39 @@ Deno.serve(async (req: Request) => {
  if (req.method === "GET") {
    const { data, error } = await db.rpc("get_helper_work", { p_helper_id: helperId });
    if (error) return json({ error: { code: error.message?.includes("HELPER_NOT_VERIFIED") ? "HELPER_NOT_VERIFIED" : "HELPER_WORK_UNAVAILABLE", message: error.message?.includes("HELPER_NOT_VERIFIED") ? "Identity review and phone verification are required before job access." : "Helper jobs could not be loaded." } }, error.message?.includes("HELPER_NOT_VERIFIED") ? 403 : 503);
-   return json({ data });
+   const payload = (data && typeof data === "object") ? data as Record<string, any> : {};
+   const offers = Array.isArray(payload.offers) ? payload.offers : [];
+   const offerIds = offers.map((offer: Record<string, any>) => offer.offer_id).filter((id: unknown) => typeof id === "string");
+   const jobs = Array.isArray(payload.jobs) ? payload.jobs : [];
+   const requestIds = Array.from(new Set([...offers, ...jobs].map((item: Record<string, any>) => item.request_id).filter((id: unknown) => typeof id === "string")));
+   const budgetByRequest = new Map<string, { budget: number | null; agreed: number | null; currency: string }>();
+   if (requestIds.length) {
+     const { data: requests, error: requestError } = await db.from("service_requests")
+       .select("id,customer_budget_minor,agreed_price_minor,agreed_currency").in("id", requestIds);
+     if (requestError) return json({ error: { code: "PRICE_OFFERS_UNAVAILABLE", message: "Customer budgets could not be loaded. Please refresh." } }, 503);
+     for (const row of requests ?? []) budgetByRequest.set(row.id, { budget: row.customer_budget_minor ?? null, agreed: row.agreed_price_minor ?? null, currency: String(row.agreed_currency ?? "NGN").trim() });
+   }
+   const latestByOffer = new Map<string, Record<string, any>>();
+   if (offerIds.length) {
+     const { data: proposals, error: proposalError } = await db.from("request_price_proposals")
+       .select("id,request_offer_id,round_no,sender_role,amount_minor,currency,message,status,created_at")
+       .in("request_offer_id", offerIds).order("round_no", { ascending: false });
+     if (proposalError) return json({ error: { code: "PRICE_OFFERS_UNAVAILABLE", message: "Price negotiation details could not be loaded. Please refresh." } }, 503);
+     for (const proposal of proposals ?? []) if (!latestByOffer.has(proposal.request_offer_id)) latestByOffer.set(proposal.request_offer_id, proposal);
+   }
+   const enrichedOffers = offers.map((offer: Record<string, any>) => {
+     const proposal = latestByOffer.get(offer.offer_id) ?? null;
+     const price = budgetByRequest.get(offer.request_id);
+     return { ...offer, customer_budget_minor: price?.budget ?? null,
+       current_offer_minor: proposal?.amount_minor ?? price?.budget ?? null,
+       current_offer_by: proposal?.sender_role ?? "customer",
+       current_offer_message: proposal?.message ?? null };
+   });
+   const enrichedJobs = jobs.map((job: Record<string, any>) => {
+     const price = budgetByRequest.get(job.request_id);
+     return { ...job, agreed_price_minor: price?.agreed ?? null, agreed_currency: price?.currency ?? "NGN" };
+   });
+   return json({ data: { ...payload, offers: enrichedOffers, jobs: enrichedJobs } });
  }
  let input: Record<string, unknown>;
  try { const raw = await req.text(); if (raw.length > 8192) return json({ error: { code: "PAYLOAD_TOO_LARGE", message: "The request is too large." } }, 413); input = JSON.parse(raw) as Record<string, unknown>; }
