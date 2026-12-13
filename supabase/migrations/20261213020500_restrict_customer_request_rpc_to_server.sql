@@ -1,0 +1,1 @@
+REVOKE ALL ON FUNCTION public.create_customer_service_request(uuid,text,text,text,text,text,timestamp with time zone,text,bigint) FROM PUBLIC,anon,authenticated; GRANT EXECUTE ON FUNCTION public.create_customer_service_request(uuid,text,text,text,text,text,timestamp with time zone,text,bigint) TO service_role;
