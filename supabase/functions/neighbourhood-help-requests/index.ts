@@ -39,7 +39,7 @@ Deno.serve(async (request: Request) => {
     // Customer/helper telephone contact is disclosed only after the helper has
     // accepted this exact request and remains assigned. Offers never expose phone.
     const requestIds = rows.map((row: Record<string, any>) => row.id);
-    const contactByRequest = new Map<string, { helper_id: string; helper_name: string; helper_phone: string }>();
+    const contactByRequest = new Map<string, { helper_id: string; helper_name: string; helper_phone: string; helper_photo_url?: string | null }>();
     if (requestIds.length > 0) {
       const { data: assignments, error: assignmentError } = await admin.from("assignments")
         .select("request_id,helper_id,status,assigned_at")
@@ -60,12 +60,37 @@ Deno.serve(async (request: Request) => {
           if (!profileResult.error && !userResult.error) {
             const profiles = new Map((profileResult.data ?? []).map((profile: Record<string, any>) => [profile.user_id, profile]));
             const users = new Map((userResult.data ?? []).map((user: Record<string, any>) => [user.id, user]));
+            const { data: applications } = await admin.from("helper_applications")
+              .select("id,user_id,submitted_at").in("user_id", uniqueHelperIds)
+              .order("submitted_at", { ascending: false });
+            const latestApplication = new Map<string, string>();
+            for (const application of applications ?? []) {
+              if (!latestApplication.has(application.user_id)) latestApplication.set(application.user_id, application.id);
+            }
+            const applicationIds = Array.from(new Set(latestApplication.values()));
+            const photoByHelper = new Map<string, string>();
+            if (applicationIds.length > 0) {
+              const { data: photos } = await admin.from("verification_evidence")
+                .select("application_id,object_key")
+                .in("application_id", applicationIds)
+                .eq("kind", "profile_photo")
+                .eq("scan_state", "clean")
+                .eq("review_state", "accepted")
+                .is("deleted_at", null);
+              for (const evidence of photos ?? []) {
+                const helper = Array.from(latestApplication.entries()).find((entry) => entry[1] === evidence.application_id)?.[0];
+                if (!helper || photoByHelper.has(helper)) continue;
+                const { data: signedPhoto } = await admin.storage.from("helper-verification-evidence").createSignedUrl(evidence.object_key, 900);
+                if (signedPhoto?.signedUrl) photoByHelper.set(helper, signedPhoto.signedUrl);
+              }
+            }
             for (const assignment of assignments ?? []) {
               const profile = profiles.get(assignment.helper_id);
               const user = users.get(assignment.helper_id);
               if (!profile || !user || typeof user.phone_e164 !== "string" || !/^\+[1-9][0-9]{7,14}$/.test(user.phone_e164)) continue;
               if (!contactByRequest.has(assignment.request_id)) contactByRequest.set(assignment.request_id, {
                 helper_id: assignment.helper_id, helper_name: profile.public_name, helper_phone: user.phone_e164,
+                helper_photo_url: photoByHelper.get(assignment.helper_id) ?? null,
               });
             }
           } else {
@@ -127,12 +152,31 @@ Deno.serve(async (request: Request) => {
   const idempotencyKey = text(request.headers.get("Idempotency-Key"), 128);
   if (!idempotencyKey || idempotencyKey.length < 12) return json({ error: { code: "IDEMPOTENCY_KEY_REQUIRED", message: "A unique request key is required. Please retry." } }, 400);
   const serviceId = text(input.serviceId, 64); const area = text(input.area, 80); const address = text(input.address, 300); const preferredWindow = text(input.preferredWindow, 120); const description = typeof input.description === "string" ? input.description.trim() : "";
+  const latitude = input.latitude;
+  const longitude = input.longitude;
   if (!serviceId || !area || !address || address.length < 5 || !preferredWindow || description.length > 2000) return json({ error: { code: "INVALID_REQUEST_INPUT", message: "Check the service, neighbourhood, address and preferred time." } }, 400);
+  if (typeof latitude !== "number" || typeof longitude !== "number" || !Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+    return json({ error: { code: "CUSTOMER_LOCATION_REQUIRED", message: "Allow current location before sending this request." } }, 400);
+  }
   let scheduledAt: string | null = null;
   if (input.scheduledAt !== undefined && input.scheduledAt !== null) {
     if (typeof input.scheduledAt !== "string" || Number.isNaN(Date.parse(input.scheduledAt)) || Date.parse(input.scheduledAt) <= Date.now()) return json({ error: { code: "INVALID_SCHEDULED_TIME", message: "Choose a scheduled time in the future." } }, 400);
     scheduledAt = new Date(input.scheduledAt).toISOString();
   }
+  let { data: areaRow, error: areaLookupError } = await admin.from("areas").select("id,active").eq("name", area).maybeSingle();
+  if (areaLookupError) return json({ error: { code: "LOCATION_LOOKUP_FAILED", message: "We could not resolve your current neighbourhood. Please refresh your location." } }, 503);
+  if (!areaRow) {
+    const { data: insertedArea, error: insertAreaError } = await admin.from("areas").insert({ name: area, active: true }).select("id,active").single();
+    if (insertAreaError?.code === "23505") {
+      const refetched = await admin.from("areas").select("id,active").eq("name", area).maybeSingle();
+      areaRow = refetched.data;
+      areaLookupError = refetched.error;
+    } else {
+      areaRow = insertedArea;
+      areaLookupError = insertAreaError;
+    }
+  }
+  if (areaLookupError || !areaRow?.active) return json({ error: { code: "LOCATION_NOT_SUPPORTED", message: "We could not use this neighbourhood yet. Refresh your location and try again." } }, 409);
   const { data, error } = await admin.rpc("create_customer_service_request", { p_customer_id: authData.user.id, p_service_id: serviceId, p_area_name: area, p_description: description, p_address: address, p_preferred_window: preferredWindow, p_scheduled_at: scheduledAt, p_idempotency_key: idempotencyKey });
   if (error) {
     console.error("Request creation failed", { code: error.code, message: error.message }); const message = error.message ?? "";
@@ -147,7 +191,14 @@ Deno.serve(async (request: Request) => {
   const result = data as { body: unknown; status?: number; replay?: boolean };
   const createdBody = result.body as { data?: { id?: string } };
   const createdRequestId = createdBody?.data?.id;
-  if (!result.replay && typeof createdRequestId === "string") {
+  if (typeof createdRequestId === "string") {
+    const { error: locationSaveError } = await admin.from("service_requests")
+      .update({ customer_latitude: latitude, customer_longitude: longitude, location_updated_at: new Date().toISOString() })
+      .eq("id", createdRequestId).eq("customer_id", authData.user.id);
+    if (locationSaveError) {
+      console.error("Customer request location could not be saved", { requestId: createdRequestId, code: locationSaveError.code, message: locationSaveError.message });
+      return json({ error: { code: "REQUEST_LOCATION_SAVE_FAILED", message: "We saved the request but could not confirm its location. Refresh your requests or contact support before creating it again." } }, 503);
+    }
     const { error: matchingError } = await admin.rpc("match_service_request_to_helpers", { p_request_id: createdRequestId });
     if (matchingError) console.error("Automatic request matching was not started", { requestId: createdRequestId, code: matchingError.code, message: matchingError.message });
   }
