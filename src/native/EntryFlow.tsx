@@ -48,6 +48,26 @@ function Field({ label, value, onChangeText, placeholder, keyboardType, secureTe
     keyboardType={keyboardType ?? "default"} secureTextEntry={secureTextEntry} autoCapitalize={autoCapitalize}
     autoCorrect={false} style={s.field} /></View>;
 }
+
+function normalizeNigeriaPhoneInput(value: string): string {
+  let digits = value.replace(/\D/g, "");
+  if (digits.startsWith("234")) digits = digits.slice(3);
+  if (digits.startsWith("0")) digits = digits.slice(1);
+  return digits.slice(0, 10);
+}
+function isValidNigeriaPhone(value: string): boolean { return /^[789]\d{9}$/.test(value); }
+function nigeriaPhoneE164(value: string): string { return "+234" + value; }
+function NigeriaPhoneField({ value, onChangeText }: { value: string; onChangeText: (value: string) => void }) {
+  return <View style={s.fieldWrap}>
+    <Text style={s.fieldLabel}>Phone number</Text>
+    <View style={{ flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: C.border, borderRadius: 14, backgroundColor: "#FFFFFF", paddingLeft: 14, minHeight: 54 }}>
+      <Text accessibilityLabel="Country code Nigeria +234" style={{ color: C.ink, fontSize: 16, fontWeight: "700", paddingRight: 12, borderRightWidth: 1, borderRightColor: C.border }}>+234</Text>
+      <TextInput accessibilityLabel="Nigerian phone number without leading zero" value={value} onChangeText={(text) => onChangeText(normalizeNigeriaPhoneInput(text))} placeholder="8012345678" placeholderTextColor={C.subtle} keyboardType="phone-pad" autoCorrect={false} maxLength={10} style={{ flex: 1, color: C.ink, fontSize: 16, paddingHorizontal: 13, paddingVertical: 14 }} />
+    </View>
+    <Text style={{ color: C.secondary, fontSize: 12, marginTop: 6 }}>Enter the 10 digits after +234. Do not include the first 0.</Text>
+  </View>;
+}
+
 function Progress({ step, total }: { step: number; total: number }) {
   return <View style={s.progressTrack}><View style={[s.progressFill, { width: ((step + 1) / total * 100) + "%" }]} /></View>;
 }
@@ -154,7 +174,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     try {
       const profile = {
         name: name.trim() || email.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) || "Neighbour",
-        email: email.trim().toLowerCase(), phone: phone.trim(), area, address: address.trim()
+        email: email.trim().toLowerCase(), phone: nigeriaPhoneE164(phone), area, address: address.trim()
       };
       const result = await onCustomerAccess(profile, password, intent);
       if (result.verificationRequired) {
@@ -177,8 +197,8 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     void toCustomer("login");
   };
   const submitSignup = () => {
-    if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || password.length < 10) {
-      Alert.alert("Complete your details", "Add your name, a valid email and a password with at least 10 characters."); return;
+    if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || !isValidNigeriaPhone(phone) || password.length < 10) {
+      Alert.alert("Complete your details", "Add your name, valid email, a valid 10-digit Nigerian phone number and a password with at least 10 characters."); return;
     }
     if (password !== confirmPassword) { Alert.alert("Passwords don't match", "Check both password fields and try again."); return; }
     setOnboardingStep(0); setRoute("onboarding");
@@ -217,8 +237,8 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     }
   };
   const submitHelperApplication = async () => {
-    if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || phone.trim().length < 7) {
-      Alert.alert("Complete your details", "Add your name, valid email and phone number first."); return;
+    if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || !isValidNigeriaPhone(phone)) {
+      Alert.alert("Complete your details", "Add your name, valid email and a valid 10-digit Nigerian phone number first."); return;
     }
     if (!selectedServices.length || !selectedAreas.length) {
       Alert.alert("Choose your coverage", "Select at least one service and one area."); return;
@@ -227,7 +247,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
       Alert.alert("Verification consent needed", "Confirm that you can provide the required identity and profile checks during review."); return;
     }
     const application: HelperApplicationDraft = {
-      fullName: name.trim(), email: email.trim().toLowerCase(), phone: phone.trim(),
+      fullName: name.trim(), email: email.trim().toLowerCase(), phone: nigeriaPhoneE164(phone),
       services: selectedServices, areas: selectedAreas, available: helperAvailable,
       verificationConsent: true, profilePhotoUri, identityDocumentFrontUri, identityDocumentBackUri,
       status: "pending", submittedAt: new Date().toISOString()
@@ -284,7 +304,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     <Text style={s.formTitle}>Let's get you started.</Text><Text style={s.formDescription}>Create your customer account in a few steps.</Text>
     <Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" />
     <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" />
-    <Field label="Phone number" value={phone} onChangeText={setPhone} placeholder="+234 800 000 0000" keyboardType="phone-pad" />
+    <NigeriaPhoneField value={phone} onChangeText={setPhone} />
     <Field label="Password" value={password} onChangeText={setPassword} placeholder="At least 10 characters" secureTextEntry={!showPassword} autoCapitalize="none" />
     <Field label="Confirm password" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Enter your password again" secureTextEntry={!showPassword} autoCapitalize="none" />
     <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? "Hide passwords" : "Show passwords"} onPress={() => setShowPassword(!showPassword)} style={s.passwordToggle}><Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={16} color={C.secondary} /><Text style={s.passwordToggleText}>{showPassword ? "Hide passwords" : "Show passwords"}</Text></Pressable>
@@ -307,9 +327,9 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   if (route === "onboarding") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
     <BackBar onBack={() => onboardingStep === 0 ? setRoute("signup") : setOnboardingStep(onboardingStep - 1)} label="Previous" />
     <Text style={s.stepEyebrow}>CUSTOMER SETUP · STEP {onboardingStep + 1} OF 3</Text><Progress step={onboardingStep} total={3} />
-    {onboardingStep === 0 ? <><Text style={s.formTitle}>A little about you.</Text><Text style={s.formDescription}>We'll use these details to personalise your requests.</Text><Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" /><Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" /><Field label="Phone number" value={phone} onChangeText={setPhone} placeholder="+234 800 000 0000" keyboardType="phone-pad" /></> : null}
+    {onboardingStep === 0 ? <><Text style={s.formTitle}>A little about you.</Text><Text style={s.formDescription}>We'll use these details to personalise your requests.</Text><Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" /><Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" /><NigeriaPhoneField value={phone} onChangeText={setPhone} /></> : null}
     {onboardingStep === 1 ? <><Text style={s.formTitle}>Where should we look?</Text><Text style={s.formDescription}>Your neighbourhood helps us match requests to people who cover your area.</Text><Text style={s.fieldLabel}>Choose your area</Text><View style={s.choiceGrid}>{SERVICE_AREAS.map((item) => <Pressable accessibilityRole="radio" accessibilityState={{ selected: area === item }} accessibilityLabel={item} key={item} onPress={() => setArea(item)} style={[s.choiceChip, area === item && s.choiceChipActive]}><Text style={[s.choiceText, area === item && s.choiceTextActive]}>{item}</Text>{area === item ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}</Pressable>)}</View><Field label="Your usual service address (optional)" value={address} onChangeText={setAddress} placeholder="Street, estate, landmark" /></> : null}
-    {onboardingStep === 2 ? <><View style={s.largeIcon}><Ionicons name="location-outline" size={28} color={C.primary} /></View><Text style={s.formTitle}>You're all set.</Text><Text style={s.formDescription}>We'll ask for location access only when you choose to use your current location for a request. You stay in control of that permission.</Text><View style={s.summaryCard}><Text style={s.summaryLabel}>YOUR PROFILE</Text><Text style={s.summaryValue}>{name || "Your name"}</Text><Text style={s.summaryDetail}>{email}</Text><Text style={s.summaryDetail}>{phone || "Phone not added"}</Text><View style={s.summaryDivider} /><Text style={s.summaryLabel}>YOUR NEIGHBOURHOOD</Text><Text style={s.summaryValue}>{area}, Lagos</Text><Text style={s.summaryDetail}>{address || "You can add a service address later."}</Text></View></> : null}
+    {onboardingStep === 2 ? <><View style={s.largeIcon}><Ionicons name="location-outline" size={28} color={C.primary} /></View><Text style={s.formTitle}>You're all set.</Text><Text style={s.formDescription}>We'll ask for location access only when you choose to use your current location for a request. You stay in control of that permission.</Text><View style={s.summaryCard}><Text style={s.summaryLabel}>YOUR PROFILE</Text><Text style={s.summaryValue}>{name || "Your name"}</Text><Text style={s.summaryDetail}>{email}</Text><Text style={s.summaryDetail}>{phone ? nigeriaPhoneE164(phone) : "Phone not added"}</Text><View style={s.summaryDivider} /><Text style={s.summaryLabel}>YOUR NEIGHBOURHOOD</Text><Text style={s.summaryValue}>{area}, Lagos</Text><Text style={s.summaryDetail}>{address || "You can add a service address later."}</Text></View></> : null}
     <PrimaryButton label={onboardingStep === 2 ? "Finish setup" : "Continue"} icon={onboardingStep === 2 ? "checkmark" : "arrow-forward"} onPress={() => { if (onboardingStep === 0 && (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()))) { Alert.alert("Complete your profile", "Name and a valid email are required."); return; } if (onboardingStep < 2) setOnboardingStep(onboardingStep + 1); else void toCustomer("signup"); }} disabled={authSubmitting} />
     {onboardingStep < 2 ? <Pressable accessibilityRole="button" onPress={() => onboardingStep === 0 ? setOnboardingStep(1) : setOnboardingStep(2)} style={s.skipLink}><Text style={s.skipText}>Skip for now</Text></Pressable> : null}
   </ScrollView></AnimatedKeyboardAvoidingView>;
@@ -317,7 +337,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   if (route === "helper-application") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
     <BackBar onBack={() => helperStep === 0 ? setRoute("welcome") : setHelperStep(helperStep - 1)} label="Previous" />
     <Text style={s.stepEyebrow}>HELPER APPLICATION · STEP {helperStep + 1} OF 4</Text><Progress step={helperStep} total={4} />
-    {helperStep === 0 ? <><Text style={s.formTitle}>Let's get to know you.</Text><Text style={s.formDescription}>These details help us identify your application and contact you during review.</Text><Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" /><Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" /><Field label="Phone number" value={phone} onChangeText={setPhone} placeholder="+234 800 000 0000" keyboardType="phone-pad" /></> : null}
+    {helperStep === 0 ? <><Text style={s.formTitle}>Let's get to know you.</Text><Text style={s.formDescription}>These details help us identify your application and contact you during review.</Text><Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" /><Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" /><NigeriaPhoneField value={phone} onChangeText={setPhone} /></> : null}
     {helperStep === 1 ? <><Text style={s.formTitle}>Add your photos.</Text><Text style={s.formDescription}>These images help explain what a real verification process will ask for. You can use your camera or choose an existing image.</Text>
       <ImageCaptureCard title="Profile photo" detail="A clear, recent photo of your face." uri={profilePhotoUri} onCamera={() => chooseApplicationImage("profile", "camera")} onLibrary={() => chooseApplicationImage("profile", "library")} onRemove={() => setProfilePhotoUri(undefined)} />
       <ImageCaptureCard title="Identity document · Front" detail="The front of a government-issued identity document." uri={identityDocumentFrontUri} onCamera={() => chooseApplicationImage("front", "camera")} onLibrary={() => chooseApplicationImage("front", "library")} onRemove={() => setIdentityDocumentFrontUri(undefined)} />
