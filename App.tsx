@@ -115,7 +115,7 @@ function mapRemoteCustomerRequest(row: import("./src/native/api").RemoteCustomer
     id: row.id, serviceId: row.service_id, taskTitle: row.task_title, description: row.description,
     area: row.area, address: row.address_snapshot?.address ?? "", preferredWindow: row.preferred_window,
     scheduledAt: row.scheduled_at ?? undefined, requestedOn: new Date(row.created_at).toLocaleDateString(),
-    status: row.status, paymentState: row.payment_state ?? "not_required", helperId: row.helper_id ?? null, helperName: row.helper_name ?? null, helperPhone: row.helper_phone ?? null, completionCode: null, customerLocation: undefined, trackingProgress: 0,
+    status: row.status, paymentState: row.payment_state ?? "not_required", helperId: row.helper_id ?? null, helperName: row.helper_name ?? null, helperPhone: row.helper_phone ?? null, helperPhotoUrl: row.helper_photo_url ?? null, completionCode: null, customerLocation: undefined, trackingProgress: 0,
   };
 }
 

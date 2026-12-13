@@ -168,7 +168,7 @@ export interface RemoteCustomerRequest {
   task_title: string; description: string; address_snapshot: { address?: string; area?: string };
   preferred_window: string; scheduled_at: string | null; status: "matching" | "assigned" | "on_the_way" | "in_progress" | "awaiting_confirmation" | "completed" | "cancelled";
   payment_state?: PaymentState; created_at: string; cancelled_at?: string | null;
-  helper_id?: string | null; helper_name?: string | null; helper_phone?: string | null;
+  helper_id?: string | null; helper_name?: string | null; helper_phone?: string | null; helper_photo_url?: string | null;
 }
 
 async function authenticatedRequestFetch(method: "GET" | "POST", body?: unknown) {
