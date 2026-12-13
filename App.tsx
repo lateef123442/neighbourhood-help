@@ -1608,7 +1608,7 @@ function PaymentsScreen({ request, onBack, onHelp, onPaid }: { request: ServiceR
         setQuote((previous) => previous ? { ...previous, status: "paid", intent_id: result.intent_id ?? intentId,
           amount_minor: result.amount_minor ?? previous.amount_minor, currency: result.currency ?? previous.currency,
           reference: result.reference ?? previous.reference } : previous);
-        Alert.alert("Payment confirmed", "Paystack has confirmed this payment. Your request can now continue to helper matching.");
+        Alert.alert("Payment confirmed", "Paystack has confirmed payment for your completed service. Thank you.");
         onPaid();
       } else if (result.status === "refund_pending") {
         setQuote((previous) => previous ? { ...previous, status: "refund_pending" } : previous);
@@ -2409,8 +2409,9 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
           </View>
           {request.helperPhone ? <AppButton label={"Call " + request.helperName.split(" ")[0]} icon="call-outline" onPress={props.onCallHelper} /> : <Text style={styles.smallMuted}>This helper has not shared a callable phone number.</Text>}
         </View> : null}
-        {request.paymentState === "unpaid" && request.status !== "cancelled" ? <View style={styles.detailCard}><View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Payment required</Text><View style={styles.pendingBadge}><Text style={styles.pendingBadgeText}>NOT PAID</Text></View></View><Text style={styles.cardSub}>This request will not be sent to helpers until its approved service charge is paid and confirmed by Paystack.</Text><AppButton label="Continue to secure payment" icon="card-outline" onPress={props.onPay} /></View> : null}
-        {request.paymentState === "paid" ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={styles.noticeText}>Payment confirmed. Your request can now proceed through helper matching.</Text></View> : null}
+        {request.paymentState === "unpaid" && request.status === "completed" ? <View style={styles.detailCard}><View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Complete your payment</Text><View style={styles.pendingBadge}><Text style={styles.pendingBadgeText}>PAYMENT DUE</Text></View></View><Text style={styles.cardSub}>The service is complete. Review the final amount and pay securely through Paystack.</Text><AppButton label="Pay for completed service" icon="card-outline" onPress={props.onPay} /></View> : null}
+        {request.paymentState === "unpaid" && request.status !== "completed" && request.status !== "cancelled" ? <View style={styles.noticeBox}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>No payment is due now. You will be asked to pay only after the helper completes the work and you confirm it.</Text></View> : null}
+        {request.paymentState === "paid" ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={styles.noticeText}>Payment confirmed for this completed service. Thank you.</Text></View> : null}
         {request.paymentState === "refund_pending" ? <View style={styles.noticeBox}><Ionicons name="alert-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Payment received, but this request could not proceed. A refund has been queued for review.</Text></View> : null}
         {props.helper && !request.helperId ? <View style={styles.detailCard}><Text style={styles.sectionTitle}>Your helper</Text><View style={styles.helperIdentity}><Avatar initials={props.helper.initials} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{props.helper.name}</Text><Text style={styles.rowSub}>{props.helper.specialty}</Text><Text style={styles.ratingLine}>★ {props.helper.rating.toFixed(1)} · {props.helper.completedJobs} completed jobs</Text></View><View style={styles.verifiedMark}><Ionicons name="shield-checkmark" size={16} color={C.primary} /></View></View></View> : null}
         {request.helperId ? (
