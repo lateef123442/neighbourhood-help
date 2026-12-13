@@ -196,7 +196,7 @@ BEGIN
 
   RETURN pg_catalog.jsonb_build_object('matched', v_created, 'status', 'matching');
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.respond_to_helper_offer(p_helper_id uuid, p_offer_id uuid, p_accept boolean)
@@ -324,7 +324,7 @@ BEGIN
 
   RETURN pg_catalog.jsonb_build_object('success', true, 'status', 'assigned', 'assignmentId', v_assignment_id, 'requestId', v_request.id);
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.get_helper_work(p_helper_id uuid)
@@ -420,7 +420,7 @@ BEGIN
     'generated_at', pg_catalog.now()
   );
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.create_paystack_payment_intent(p_customer_id uuid, p_request_id uuid, p_service_pricing_id uuid)
@@ -529,7 +529,7 @@ BEGIN
     'initialize_required',true,'recovery_required',false,'initializing_at',v_intent.checkout_initializing_at
   );
 END;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.record_paystack_payment_success(p_payment_intent_id uuid, p_provider_reference text, p_provider_event_id text, p_amount_minor bigint, p_currency text, p_payload_digest text)
@@ -617,7 +617,7 @@ BEGIN
     pg_catalog.jsonb_build_object('paymentIntentId',v_intent.id,'requestId',v_intent.request_id,'customerId',v_intent.customer_id,'status',v_result));
   RETURN pg_catalog.jsonb_build_object('status',v_result,'request_id',v_intent.request_id,'matching',v_match);
 END;
-$function$
+$function$;
 
 
 COMMIT;
