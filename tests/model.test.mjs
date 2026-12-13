@@ -85,32 +85,47 @@ test("completion requires awaiting confirmation and a six-digit code", () => {
 });
 
 
-test("helper work schedule accepts a booked request inside a selected weekday and time range", () => {
+test("helper work schedule accepts a booked request inside a selected Lagos weekday and time range", () => {
   const schedule = { days: [1, 2, 3, 4, 5], startTime: "09:00", endTime: "17:00" };
-  const mondayTen = new Date(2026, 11, 14, 10, 0, 0, 0);
-  assert.equal(helperScheduleAllowsRequest(schedule, { scheduledAt: mondayTen.toISOString() }), true);
+  const mondayTenLagos = new Date("2026-12-14T09:00:00.000Z");
+  assert.equal(helperScheduleAllowsRequest(schedule, { scheduledAt: mondayTenLagos.toISOString() }), true);
 });
 
-test("helper work schedule rejects requests outside selected days and time window", () => {
+test("helper work schedule rejects requests outside selected Lagos days and time window", () => {
   const schedule = { days: [1, 2, 3, 4, 5], startTime: "09:00", endTime: "17:00" };
-  const saturdayTen = new Date(2026, 11, 12, 10, 0, 0, 0);
-  const mondayEvening = new Date(2026, 11, 14, 18, 0, 0, 0);
-  assert.equal(helperScheduleAllowsRequest(schedule, { scheduledAt: saturdayTen.toISOString() }), false);
-  assert.equal(helperScheduleAllowsRequest(schedule, { scheduledAt: mondayEvening.toISOString() }), false);
+  const saturdayTenLagos = new Date("2026-12-12T09:00:00.000Z");
+  const mondayEveningLagos = new Date("2026-12-14T17:00:00.000Z");
+  assert.equal(helperScheduleAllowsRequest(schedule, { scheduledAt: saturdayTenLagos.toISOString() }), false);
+  assert.equal(helperScheduleAllowsRequest(schedule, { scheduledAt: mondayEveningLagos.toISOString() }), false);
 });
 
-test("as-soon-as-available requests use the current local day and time for schedule eligibility", () => {
+test("as-soon-as-available requests use the current Lagos day and time for schedule eligibility", () => {
   const schedule = { days: [1], startTime: "09:00", endTime: "17:00" };
-  const mondayTen = new Date(2026, 11, 14, 10, 0, 0, 0);
-  assert.equal(helperScheduleAllowsRequest(schedule, {}, mondayTen), true);
+  const mondayTenLagos = new Date("2026-12-14T09:00:00.000Z");
+  assert.equal(helperScheduleAllowsRequest(schedule, {}, mondayTenLagos), true);
 });
 
-test("a previously eligible offer is rejected after the helper shortens working hours", () => {
-  const booked = new Date(2026, 11, 14, 16, 30, 0, 0);
+test("a previously eligible offer is rejected after the helper shortens Lagos working hours", () => {
+  const booked = new Date("2026-12-14T15:30:00.000Z");
   const original = { days: [1, 2, 3, 4, 5], startTime: "09:00", endTime: "17:00" };
   const updated = { days: [1, 2, 3, 4, 5], startTime: "09:00", endTime: "16:00" };
   assert.equal(helperScheduleAllowsRequest(original, { scheduledAt: booked.toISOString() }), true);
   assert.equal(helperScheduleAllowsRequest(updated, { scheduledAt: booked.toISOString() }), false);
+});
+
+test("schedule checks use Lagos weekday and time even when the phone timezone is UTC", () => {
+  const originalTimezone = process.env.TZ;
+  process.env.TZ = "UTC";
+  try {
+    const schedule = { days: [1], startTime: "00:00", endTime: "01:00" };
+    const instantNearMidnight = new Date("2026-12-13T23:30:00.000Z");
+    assert.equal(instantNearMidnight.getUTCDay(), 0, "The UTC instant is still Sunday");
+    assert.equal(helperScheduleAllowsRequest(schedule, { scheduledAt: instantNearMidnight.toISOString() }), true);
+    assert.equal(helperScheduleAllowsRequest(schedule, {}, instantNearMidnight), true);
+  } finally {
+    if (originalTimezone === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTimezone;
+  }
 });
 
 
