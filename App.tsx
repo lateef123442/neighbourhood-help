@@ -1345,6 +1345,7 @@ function NativeApp() {
       nextDate: firstRun.toLocaleDateString("en-NG"), scheduledAt: firstRun.toISOString(), active: true,
     });
     setReturnTab("requests");
+    setActivitySection("routines");
     setView("routine-compose");
   };
 
@@ -2541,6 +2542,8 @@ function RoutineComposeScreen(props: {
   liveAccount?: boolean;
   onSave: (input: { serviceId: string; title: string; address: string; frequency: string; nextDate: string; scheduledAt: string }) => void | Promise<void>;
 }) {
+  const isTemplate = Boolean(props.routine?.id.startsWith("template-"));
+  const isEditingExisting = Boolean(props.routine && !isTemplate);
   const [serviceId, setServiceId] = useState(props.routine?.serviceId ?? SERVICES[0].id);
   const [title, setTitle] = useState(props.routine?.title ?? "");
   const [address, setAddress] = useState(props.routine?.address ?? props.addresses[0] ?? "");
@@ -2576,9 +2579,9 @@ function RoutineComposeScreen(props: {
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <BackHeader title={props.routine ? "Edit routine" : "New routine"} onBack={props.onBack} />
+      <BackHeader title={isEditingExisting ? "Edit routine" : "New routine"} onBack={props.onBack} />
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
-        <Text style={styles.formTitle}>{props.routine ? "Update your schedule." : "Set up regular help."}</Text>
+        <Text style={styles.formTitle}>{isEditingExisting ? "Update your schedule." : "Set up regular help."}</Text>
         <Text style={styles.formSubtitle}>Choose what you need and how often. Each visit is a separate request matched to an available helper.</Text>
         <Text style={styles.inputLabel}>Service</Text>
         <View style={styles.allServicesGrid}>
@@ -2605,7 +2608,7 @@ function RoutineComposeScreen(props: {
           {showTimePicker ? <DateTimePicker value={firstRun} mode="time" display="default" onChange={(event, value) => { setShowTimePicker(false); if (event.type !== "dismissed" && value) { const next = new Date(firstRun); next.setHours(value.getHours(), value.getMinutes(), 0, 0); setFirstRun(next); } }} /> : null}
         </View>
         <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>A routine is a schedule, not a standing booking. We'll still confirm each visit through the usual request and helper-matching process.</Text></View>
-        <AppButton label={saving ? "Saving…" : props.routine ? "Save changes" : "Save routine"} icon="checkmark" disabled={saving} loading={saving} onPress={() => {
+        <AppButton label={saving ? "Saving…" : isEditingExisting ? "Save changes" : "Save routine"} icon="checkmark" disabled={saving} loading={saving} onPress={() => {
           if (saveLock.current) return;
           if (!title.trim()) { Alert.alert("Add a routine name", "Give this schedule a short name so you can recognise it later."); return; }
           if (!address.trim()) { Alert.alert("Add an address", "Enter or choose where the service should happen."); return; }
