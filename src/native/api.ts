@@ -321,6 +321,7 @@ export interface RemoteHelperJob {
   service_id: string; service_name: string; area: string; task_title: string;
   description: string; address_snapshot: { address?: string; area?: string };
   preferred_window: string; scheduled_at: string | null; assigned_at: string;
+  customer_name?: string | null; customer_phone?: string | null;
 }
 export interface RemoteHelperWork {
   availability_state: "online" | "offline" | "busy";
@@ -350,8 +351,14 @@ export async function getHelperWork(): Promise<RemoteHelperWork> {
   return authenticatedFunctionFetch<RemoteHelperWork>("neighbourhood-help-helper-jobs", "GET");
 }
 
-export async function setHelperAvailability(available: boolean): Promise<{ availability_state: "online" | "offline" }> {
-  return authenticatedFunctionFetch("neighbourhood-help-helper-jobs", "POST", { action: "set_availability", available });
+export async function setHelperAvailability(available: boolean, location?: { latitude: number; longitude: number }): Promise<{ availability_state: "online" | "offline" | "busy" }> {
+  if (available && (!location || !Number.isFinite(location.latitude) || !Number.isFinite(location.longitude))) {
+    throw new Error("Allow location access before going online so nearby jobs can be matched to you.");
+  }
+  return authenticatedFunctionFetch("neighbourhood-help-helper-jobs", "POST", {
+    action: "set_availability", available,
+    ...(location ? { latitude: location.latitude, longitude: location.longitude } : {}),
+  });
 }
 
 export async function respondToHelperOffer(offerId: string, accept: boolean): Promise<{ success: boolean; status?: string; assignmentId?: string; requestId?: string }> {

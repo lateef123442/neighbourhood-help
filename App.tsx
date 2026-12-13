@@ -179,7 +179,12 @@ function LiveHelperWorkspaceScreen(props: {
         const next = nextStage(job.status);
         return <View key={job.assignment_id} style={styles.requestCard}>
           <View style={styles.requestCardTop}><ServiceIcon service={serviceFor(job.service_id)} size={21} /><Text style={styles.smallMuted}>{job.status.replaceAll("_", " ").toUpperCase()}</Text></View>
-          <Text style={styles.cardTitle}>{job.task_title}</Text><Text style={styles.cardSub}>{job.service_name} · {job.area}</Text><Text style={styles.cardSub}>{job.address_snapshot.address ?? "Customer address unavailable"}</Text><Text style={styles.cardSub}>{job.description}</Text><Text style={styles.smallMuted}>{job.preferred_window}{job.scheduled_at ? ` · ${new Date(job.scheduled_at).toLocaleString()}` : ""}</Text>
+          <Text style={styles.cardTitle}>{job.task_title}</Text><Text style={styles.cardSub}>{job.service_name} · {job.area}</Text><Text style={styles.cardSub}>{job.address_snapshot.address ?? "Customer address unavailable"}</Text>
+          {job.customer_name ? <View style={{ marginTop: 10, padding: 12, borderRadius: 14, backgroundColor: C.surfaceMuted, gap: 5 }}>
+            <Text style={styles.sectionTitle}>Customer contact</Text>
+            <Text style={styles.cardTitle}>{job.customer_name}</Text>
+            {job.customer_phone ? <AppButton label="Call customer" icon="call-outline" compact variant="secondary" onPress={() => { void Linking.openURL("tel:" + job.customer_phone).catch(() => Alert.alert("Call unavailable", "Your phone could not open the dialler.")); }} /> : <Text style={styles.smallMuted}>No phone number was provided by the customer.</Text>}
+          </View> : null}<Text style={styles.cardSub}>{job.description}</Text><Text style={styles.smallMuted}>{job.preferred_window}{job.scheduled_at ? ` · ${new Date(job.scheduled_at).toLocaleString()}` : ""}</Text>
           {next ? <AppButton label={next === "on_the_way" ? "I'm on my way" : next === "in_progress" ? "Start job" : "Mark work ready"} icon="arrow-forward" loading={pendingAction === `job:${job.request_id}`} disabled={pendingAction !== null} onPress={() => { void runAction(`job:${job.request_id}`, () => props.onAdvance(job.request_id, next)); }} /> : null}
           {job.status === "awaiting_confirmation" ? <View style={{ marginTop: 10, gap: 8 }}>
             <Text style={styles.sectionTitle}>Customer completion code</Text><Text style={styles.cardSub}>Ask the customer to open their app and share the six-digit code. Do not mark the work complete without the code.</Text>
@@ -734,8 +739,26 @@ function NativeApp() {
     setState((previous) => ({ ...previous, helperApplication: next }));
   };
   const changeHelperAvailability = async (available: boolean) => {
-    try { await setHelperAvailability(available); await refreshLiveHelperWork(); }
-    catch (error) { Alert.alert("Availability not changed", error instanceof Error ? error.message : "You cannot go online until verification is complete."); }
+    try {
+      if (!available) {
+        await setHelperAvailability(false);
+        await refreshLiveHelperWork();
+        return;
+      }
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (permission.status !== "granted") {
+        Alert.alert("Location access required", "Helpers must allow location while online so the app can offer nearby jobs only.", [
+          { text: "Cancel", style: "cancel" },
+          { text: "Open settings", onPress: () => { void Linking.openSettings().catch(() => undefined); } },
+        ]);
+        return;
+      }
+      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      await setHelperAvailability(true, { latitude: position.coords.latitude, longitude: position.coords.longitude });
+      await refreshLiveHelperWork();
+    } catch (error) {
+      Alert.alert("Availability not changed", error instanceof Error ? error.message : "You cannot go online until verification is complete.");
+    }
   };
   const handleHelperOffer = async (offerId: string, accept: boolean) => {
     try {
