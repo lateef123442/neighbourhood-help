@@ -2203,6 +2203,8 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+  const [serviceStep, setServiceStep] = useState<1 | 2>(props.initialServiceId ? 2 : 1);
+  const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const submitLock = useRef(false);
   const [location, setLocation] = useState<GeoPoint | undefined>();
@@ -2211,7 +2213,22 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
   const [locationPermissionDenied, setLocationPermissionDenied] = useState(false);
   const locationRequested = useRef(false);
   const preferredWindow = scheduleMode === "asap" ? "As soon as available" : scheduledDate.toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
-  const finalDescription = description.trim() || serviceFor(serviceId).description;
+  const finalDescription = [selectedOptions.join(", "), description.trim()].filter(Boolean).join(". ") || serviceFor(serviceId).description;
+  const selectedService = serviceFor(serviceId);
+  const quickOptionsByService: Record<string, string[]> = {
+    laundry: ["Wash & fold", "Wash & iron", "Iron only", "Pickup & delivery"],
+    cleaning: ["Studio", "1 bedroom", "2 bedrooms", "Deep cleaning"],
+    gas: ["12.5 kg", "25 kg", "Cylinder pickup", "Refill"],
+    water: ["1 dispenser", "2 dispensers", "Bottled water", "Bulk delivery"],
+    plumbing: ["Leaking tap", "Blocked sink", "Pipe repair", "New installation"],
+    electrical: ["Fault diagnosis", "Lighting", "Socket repair", "Installation"],
+    market: ["Groceries", "Fresh vegetables", "Household items", "Pharmacy pickup"],
+    waste: ["Household bags", "Bulky waste", "One-time pickup", "Regular collection"],
+    parcel: ["Document", "Small parcel", "Fragile item", "Same-day delivery"],
+    moving: ["Small items", "Furniture", "Loading help", "Room move"]
+  };
+  const quickOptions = quickOptionsByService[serviceId] ?? ["One-time service", "Regular service"];
+  const toggleQuickOption = (option: string) => setSelectedOptions((previous) => previous.includes(option) ? previous.filter((item) => item !== option) : [...previous, option]);
   const submitRequest = async () => {
     if (submitLock.current) return;
     submitLock.current = true;
@@ -2275,10 +2292,11 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
     <BackHeader title="Review your request" onBack={() => setReviewing(false)} />
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
       <View style={styles.requestReviewHero}><View style={styles.reviewAvatar}><Ionicons name="clipboard-outline" size={24} color={C.primary} /></View><Text style={styles.reviewHeadline}>Check everything before you send.</Text><Text style={styles.reviewSub}>You can still go back and make changes.</Text></View>
-      <View style={styles.detailCard}><Text style={styles.sectionTitle}>Service</Text><DetailRow label="Selected service" value={serviceFor(serviceId).name} /><DetailRow label="Instructions" value={finalDescription} /></View>
-      <View style={styles.detailCard}><Text style={styles.sectionTitle}>Location and time</Text><DetailRow label="Service address" value={address} /><DetailRow label="Neighbourhood" value={locationArea || "Current location"} /><DetailRow label="Preferred time" value={preferredWindow} /></View>
-      <View style={styles.noticeBox}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>You are not choosing a provider or bidding on a price. The platform matches this request to an eligible helper.</Text></View>
-      <AppButton label="Edit request details" variant="secondary" icon="create-outline" onPress={() => setReviewing(false)} />
+      <View style={styles.requestStepTrack}><View style={styles.requestStepDone} /><View style={styles.requestStepDone} /><View style={styles.requestStepDone} /></View>
+      <View style={styles.detailCard}><View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Service</Text><Text style={styles.reviewPriceLabel}>{servicePriceLabel(selectedService)}</Text></View><DetailRow label="Selected service" value={selectedService.name} /><DetailRow label="What you need" value={finalDescription} /></View>
+      <View style={styles.detailCard}><Text style={styles.sectionTitle}>Location and time</Text><DetailRow label="Service address" value={address || "Not provided"} /><DetailRow label="Neighbourhood" value={locationArea || "Current location"} /><DetailRow label="Preferred time" value={preferredWindow} /></View>
+      <View style={styles.noticeBox}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Your request is matched to an approved nearby helper. No payment is taken now. You will only be asked to pay after the service is completed and you confirm it.</Text></View>
+      <AppButton label="Edit request details" variant="secondary" icon="create-outline" onPress={() => { setReviewing(false); setServiceStep(2); }} />
       <AppButton label={submitting ? "Sending request…" : "Confirm and send request"} icon="send-outline" disabled={submitting} loading={submitting} onPress={submitRequest} />
       <Text style={styles.formFootnote}>{props.liveAccount ? "Your request will be submitted to live matching after confirmation." : "Local preview only. No helper will receive this request on another device."}</Text>
     </ScrollView>
@@ -2286,22 +2304,32 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <BackHeader title="New request" onBack={props.onBack} />
+      <BackHeader title={serviceStep === 1 ? "Choose a service" : "Service details"} onBack={() => { if (serviceStep === 2) { setServiceStep(1); setSelectedOptions([]); } else props.onBack(); }} />
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
-        <Text style={styles.formTitle}>What do you need help with?</Text>
-        <Text style={styles.formSubtitle}>Choose a service. We'll find an eligible helper in your area.</Text>
-        <View style={styles.allServicesGrid}>
-          {SERVICES.map((service) => (
-            <Pressable accessibilityRole="radio" accessibilityState={{ selected: serviceId === service.id }} accessibilityLabel={service.name} key={service.id} onPress={() => setServiceId(service.id)} style={[styles.chooseService, serviceId === service.id && styles.chooseServiceSelected]}>
-              <ServiceIcon service={service} size={19} />
-              <View style={{ flex: 1 }}><Text style={[styles.chooseServiceText, serviceId === service.id && styles.chooseServiceTextSelected]}>{service.shortName}</Text><Text style={styles.smallMuted}>{servicePriceLabel(service)}</Text></View>
-              {serviceId === service.id ? <Ionicons name="checkmark-circle" size={16} color={C.primary} /> : null}
-            </Pressable>
-          ))}
-        </View>
-        <Text style={styles.inputLabel}>Tell us a little more</Text>
-        <TextInput accessibilityLabel="Describe the service you need" value={description} onChangeText={setDescription} placeholder="Describe what you need done..." placeholderTextColor={C.subtle} multiline style={[styles.textInput, styles.multilineInput]} textAlignVertical="top" />
-        <View style={styles.inputHeading}><Text style={styles.inputLabel}>Your current location</Text><Text style={styles.smallMuted}>{locationArea || (locating ? "Finding…" : "Not detected")}</Text></View>
+        <View style={styles.requestStepTrack}><View style={[styles.requestStepBar, styles.requestStepDone]} /><View style={[styles.requestStepBar, serviceStep === 2 && styles.requestStepDone]} /><View style={styles.requestStepBar} /></View>
+        <Text style={styles.requestStepEyebrow}>STEP {serviceStep} OF 3</Text>
+        {serviceStep === 1 ? <>
+          <Text style={styles.formTitle}>What do you need help with?</Text>
+          <Text style={styles.formSubtitle}>Choose a service to get started. You can add the details next.</Text>
+          <View style={styles.guidedServicesGrid}>
+            {SERVICES.map((service) => (
+              <Pressable accessibilityRole="radio" accessibilityState={{ selected: serviceId === service.id }} accessibilityLabel={service.name} key={service.id} onPress={() => setServiceId(service.id)} style={[styles.guidedServiceOption, serviceId === service.id && styles.guidedServiceOptionSelected]}>
+                <ServiceIcon service={service} size={21} />
+                <Text style={[styles.guidedServiceName, serviceId === service.id && styles.chooseServiceTextSelected]}>{service.shortName}</Text>
+                {serviceId === service.id ? <Ionicons name="checkmark-circle" size={17} color={C.primary} /> : <View style={{ width: 17 }} />}
+              </Pressable>
+            ))}
+          </View>
+          <View style={styles.priceTrustNote}><Ionicons name="shield-checkmark-outline" size={17} color={C.primary} /><Text style={styles.noticeText}>You'll see the service price information before sending. Payment only happens after the work is done and you confirm it.</Text></View>
+          <AppButton label="Continue" icon="arrow-forward" onPress={() => setServiceStep(2)} />
+        </> : <>
+          <View style={styles.selectedServiceSummary}><ServiceIcon service={selectedService} size={22} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{selectedService.name}</Text><Text style={styles.rowSub}>{servicePriceLabel(selectedService)}</Text></View><Pressable accessibilityRole="button" onPress={() => { setServiceStep(1); setSelectedOptions([]); }}><Text style={styles.linkText}>Change</Text></Pressable></View>
+          <Text style={styles.inputLabel}>What do you need?</Text>
+          <View style={styles.quickOptionWrap}>{quickOptions.map((option) => <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selectedOptions.includes(option) }} key={option} onPress={() => toggleQuickOption(option)} style={[styles.quickOptionChip, selectedOptions.includes(option) && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, selectedOptions.includes(option) && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
+          <Text style={styles.inputLabel}>Anything we should know?</Text>
+          <TextInput accessibilityLabel="Describe the service you need" value={description} onChangeText={setDescription} placeholder="Add special instructions, quantity or preferences..." placeholderTextColor={C.subtle} multiline style={[styles.textInput, styles.multilineInput]} textAlignVertical="top" />
+          <View style={styles.formSectionDivider} />
+          <View style={styles.inputHeading}><Text style={styles.inputLabel}>Where should the helper come?</Text><Text style={styles.smallMuted}>{locationArea || (locating ? "Finding…" : "Not detected")}</Text></View>
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: locating }} disabled={locating} onPress={useLocation} style={styles.locationAction}><Ionicons name="locate-outline" size={18} color={C.primary} /><Text style={styles.locationActionText}>{locating ? "Finding your location…" : location ? "Refresh current location" : "Allow location access"}</Text><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
         {location ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={styles.noticeText}>Location detected. Add your house, flat or building details below so the helper can find you.</Text></View> : <View style={styles.noticeBox}><Ionicons name="location-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>{locationPermissionDenied ? "Location permission is needed. Allow it in your phone settings, then try again." : "We're finding your location. You cannot send a request until it is detected."}</Text></View>}
         {locationPermissionDenied ? <AppButton label="Open phone location settings" icon="settings-outline" variant="secondary" onPress={() => { void Linking.openSettings().catch(() => Alert.alert("Settings", "Open your phone Settings → Apps → Neighbourhood Help → Permissions → Location.")); }} /> : null}
@@ -2317,9 +2345,10 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
           {showDatePicker ? <DateTimePicker value={scheduledDate} mode="date" minimumDate={new Date()} display="default" onChange={(event, value) => { setShowDatePicker(false); if (event.type !== "dismissed" && value) { const next = new Date(scheduledDate); next.setFullYear(value.getFullYear(), value.getMonth(), value.getDate()); setScheduledDate(next); } }} /> : null}
           {showTimePicker ? <DateTimePicker value={scheduledDate} mode="time" display="default" onChange={(event, value) => { setShowTimePicker(false); if (event.type !== "dismissed" && value) { const next = new Date(scheduledDate); next.setHours(value.getHours(), value.getMinutes(), 0, 0); setScheduledDate(next); } }} /> : null}
         </View> : null}
-        <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>You won't compare helper bids. We'll match the request to an approved, available helper.</Text></View>
-        <AppButton label="Review request" icon="arrow-forward" disabled={!location || locating} onPress={() => { if (!location) { Alert.alert("Location required", "Allow location access before continuing."); return; } if (scheduleMode === "scheduled" && scheduledDate.getTime() <= Date.now()) { Alert.alert("Choose a future time", "Your scheduled service time must be in the future."); return; } setReviewing(true); }} />
-        <Text style={styles.formFootnote}>{props.liveAccount ? "Requests are submitted to your account and the live matching service after confirmation." : "This is a local app preview. Requests are saved on this device only."}</Text>
+          <View style={styles.priceTrustNote}><Ionicons name="information-circle-outline" size={17} color={C.primary} /><Text style={styles.noticeText}>We'll match your request with an approved helper nearby. You are not charged at this stage.</Text></View>
+          <AppButton label="Review request" icon="arrow-forward" disabled={!location || locating} onPress={() => { if (!location) { Alert.alert("Location required", "Allow location access before continuing."); return; } if (!address.trim()) { Alert.alert("Add your service address", "Include your house, flat, building or a nearby landmark."); return; } if (scheduleMode === "scheduled" && scheduledDate.getTime() <= Date.now()) { Alert.alert("Choose a future time", "Your scheduled service time must be in the future."); return; } setReviewing(true); }} />
+          <Text style={styles.formFootnote}>{props.liveAccount ? "Your request is submitted to live matching after you confirm." : "This is a local app preview. Requests are saved on this device only."}</Text>
+        </>}
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -2868,6 +2897,23 @@ const styles = StyleSheet.create({
   sectionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 21, marginBottom: 12 },
   sectionTitle: { color: C.ink, fontSize: 15, fontWeight: "700" },
   sectionAction: { color: C.primary, fontSize: 12, fontWeight: "700" },
+  requestStepTrack: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 9 },
+  requestStepBar: { flex: 1, height: 4, borderRadius: 3, backgroundColor: C.line },
+  requestStepDone: { backgroundColor: C.primary },
+  requestStepEyebrow: { color: C.primary, fontSize: 10, fontWeight: "800", letterSpacing: 1, marginBottom: 8 },
+  guidedServicesGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10, marginTop: 8, marginBottom: 12 },
+  guidedServiceOption: { width: "48.5%", minHeight: 66, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 10, paddingVertical: 10, borderRadius: 15, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
+  guidedServiceOptionSelected: { borderColor: C.primary, backgroundColor: C.primarySoft, borderWidth: 1.5 },
+  guidedServiceName: { flex: 1, color: C.ink, fontSize: 12, fontWeight: "700" },
+  selectedServiceSummary: { flexDirection: "row", alignItems: "center", gap: 11, padding: 12, borderRadius: 15, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 10 },
+  quickOptionWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 2, marginBottom: 14 },
+  quickOptionChip: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
+  quickOptionChipSelected: { borderColor: C.primary, backgroundColor: C.primarySoft },
+  quickOptionText: { color: C.secondary, fontSize: 11, fontWeight: "600" },
+  quickOptionTextSelected: { color: C.primary, fontWeight: "800" },
+  formSectionDivider: { height: 1, backgroundColor: C.line, marginVertical: 16 },
+  priceTrustNote: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 12, backgroundColor: C.primarySoft, borderRadius: 14, marginTop: 10, marginBottom: 10 },
+  reviewPriceLabel: { color: C.secondary, fontSize: 11, fontWeight: "700" },
   homeSearch: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 15, borderRadius: 17, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 10 },
   homeSearchInput: { flex: 1, minHeight: 48, color: C.ink, fontSize: 14, paddingVertical: 8 },
   homeTrustLine: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 7, paddingHorizontal: 3 },
