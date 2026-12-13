@@ -3488,7 +3488,6 @@ const styles = StyleSheet.create({
   opsDisclaimer: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 12, borderRadius: 13, backgroundColor: "#FBF4E8", marginTop: 14 },
   opsDisclaimerText: { color: C.secondary, fontSize: 9, lineHeight: 14, flex: 1 },
   supportCasesSection: { marginBottom: 13 },
-  supportCaseCard: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 14, padding: 12, marginBottom: 7 },
   supportCaseIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   reviewHero: { alignItems: "center", backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 18, padding: 18, marginBottom: 20 },
   reviewAvatar: { width: 54, height: 54, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: C.primarySoft, marginBottom: 12 },
