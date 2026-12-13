@@ -23,13 +23,13 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
-import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, RemotePriceNegotiation, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemotePrivacyRequest, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage } from "./src/native/api";
+import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, RemotePriceNegotiation, RemoteRequestChat, RemoteRequestChatMessage, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemotePrivacyRequest, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage } from "./src/native/api";
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "earnings" | "you";
-type ViewId = TabId | "all-services" | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "helper-phone-verification" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre" | "admin-services";
+type ViewId = TabId | "all-services" | "compose" | "routine-compose" | "request-detail" | "request-chat" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "helper-phone-verification" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre" | "admin-services";
 const STORAGE_KEY = "neighbourhood-help-native-demo-v1";
 const CURRENT_HELPER_ID = "helper-kemi";
 
@@ -147,13 +147,11 @@ function LiveHelperWorkspaceScreen(props: {
   onRefresh: () => void;
   onAvailability: (available: boolean) => Promise<void>;
   onRespond: (offerId: string, accept: boolean) => Promise<void>;
-  onCounterPrice: (offerId: string, amountMinor: number) => Promise<void>;
-  onAcceptPrice: (offerId: string) => Promise<void>;
+  onOpenChat: (offerId: string) => void;
   onAdvance: (requestId: string, status: HelperJobStage) => Promise<void>;
   onConfirm: (requestId: string, code: string) => Promise<void>;
 }) {
   const [codes, setCodes] = useState<Record<string, string>>({});
-  const [counterPrices, setCounterPrices] = useState<Record<string, string>>({});
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const pendingActionRef = useRef(false);
   const runAction = async (key: string, action: () => Promise<void>) => {
@@ -194,21 +192,18 @@ function LiveHelperWorkspaceScreen(props: {
       {work.offers.length ? work.offers.map((offer) => <View key={offer.offer_id} style={styles.requestCard}>
         <View style={styles.requestCardTop}><ServiceIcon service={serviceFor(offer.service_id)} size={21} /><Text style={styles.smallMuted}>Expires {new Date(offer.expires_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</Text></View>
         <Text style={styles.cardTitle}>{offer.task_title}</Text><Text style={styles.cardSub}>{offerLabel(offer)}</Text><Text style={styles.cardSub}>{offer.description}</Text><Text style={styles.smallMuted}>{offer.preferred_window}{offer.scheduled_at ? ` · ${new Date(offer.scheduled_at).toLocaleString()}` : ""}</Text>
+        <AppButton label="Chat with customer" icon="chatbubble-ellipses-outline" variant="secondary" compact onPress={() => props.onOpenChat(offer.offer_id)} />
         <View style={{ marginTop: 12, padding: 13, borderRadius: 14, backgroundColor: C.primarySoft, gap: 5 }}>
           <Text style={styles.sectionTitle}>{offer.current_offer_by === "helper" ? "Your counteroffer" : "Customer's opening offer"}</Text>
           <Text style={{ color: C.primary, fontSize: 22, fontWeight: "800" }}>{formatNaira(offer.current_offer_minor ?? offer.customer_budget_minor ?? 0)}</Text>
           {offer.current_offer_message ? <Text style={styles.cardSub}>{offer.current_offer_message}</Text> : null}
           {offer.current_offer_by === "helper" ? <Text style={styles.formFootnote}>Your price has been sent. The customer must accept or send a counteroffer.</Text> : <Text style={styles.formFootnote}>Accept this amount or enter the amount you would like to charge. The customer decides whether to accept.</Text>}
         </View>
-        {offer.current_offer_by !== "helper" ? <>
-          <Text style={styles.inputLabel}>Your counteroffer (₦)</Text>
-          <TextInput accessibilityLabel={`Your counteroffer for ${offer.task_title}`} value={counterPrices[offer.offer_id] ?? ""} onChangeText={(value) => setCounterPrices((previous) => ({ ...previous, [offer.offer_id]: value.replace(/[^0-9.,]/g, "") }))} keyboardType="decimal-pad" placeholder="Enter your price" placeholderTextColor={C.subtle} style={styles.textInput} />
-          <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
-            <View style={{ flex: 1 }}><AppButton label="Decline" variant="secondary" loading={pendingAction === `offer:${offer.offer_id}:decline`} disabled={pendingAction !== null} onPress={() => { void runAction(`offer:${offer.offer_id}:decline`, () => props.onRespond(offer.offer_id, false)); }} /></View>
-            <View style={{ flex: 1 }}><AppButton label="Send counter" icon="swap-horizontal" loading={pendingAction === `offer:${offer.offer_id}:counter`} disabled={pendingAction !== null || !counterPrices[offer.offer_id]} onPress={() => { const value = Number((counterPrices[offer.offer_id] ?? "").replace(/[\s,]/g, "")); const minor = Math.round(value * 100); if (!Number.isFinite(minor) || minor < 10000) { Alert.alert("Check your counteroffer", "Enter an amount of at least ₦100."); return; } void runAction(`offer:${offer.offer_id}:counter`, async () => { await props.onCounterPrice(offer.offer_id, minor); setCounterPrices((previous) => ({ ...previous, [offer.offer_id]: "" })); }); }} /></View>
-            <View style={{ flex: 1 }}><AppButton label="Accept price" icon="checkmark" loading={pendingAction === `offer:${offer.offer_id}:accept-price`} disabled={pendingAction !== null} onPress={() => { void runAction(`offer:${offer.offer_id}:accept-price`, () => props.onAcceptPrice(offer.offer_id)); }} /></View>
-          </View>
-        </> : <AppButton label="Refresh offers" icon="refresh-outline" variant="secondary" onPress={props.onRefresh} />}
+        <Text style={styles.formFootnote}>{offer.current_offer_by === "helper" ? "Your counteroffer is waiting for the customer." : "Discuss the job and send a different price in the private chat."}</Text>
+        <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
+          <View style={{ flex: 1 }}><AppButton label="Decline" variant="secondary" loading={pendingAction === `offer:${offer.offer_id}:decline`} disabled={pendingAction !== null} onPress={() => { void runAction(`offer:${offer.offer_id}:decline`, () => props.onRespond(offer.offer_id, false)); }} /></View>
+          <View style={{ flex: 1 }}><AppButton label="Open chat" icon="chatbubble-ellipses-outline" loading={pendingAction === `offer:${offer.offer_id}:chat`} disabled={pendingAction !== null} onPress={() => { props.onOpenChat(offer.offer_id); }} /></View>
+        </View>
         <Text style={styles.formFootnote}>The exact service address is shared only after both sides agree on the price and the job is assigned.</Text>
       </View>) : <EmptyState icon="mail-open-outline" title="No open offers" detail="New requests will appear here only when they match your verified services and neighbourhood." />}
     </> : null}
@@ -361,6 +356,13 @@ function NativeApp() {
   const [remoteHelperWork, setRemoteHelperWork] = useState<RemoteHelperWork | null>(null);
   const [priceNegotiations, setPriceNegotiations] = useState<Record<string, RemotePriceNegotiation>>({});
   const [priceNegotiationLoading, setPriceNegotiationLoading] = useState(false);
+  const [requestChats, setRequestChats] = useState<RemoteRequestChat[]>([]);
+  const [requestChatsLoading, setRequestChatsLoading] = useState(false);
+  const [activeRequestChat, setActiveRequestChat] = useState<RemoteRequestChat | null>(null);
+  const [requestChatReturnView, setRequestChatReturnView] = useState<ViewId>("inbox");
+  const [activeRequestChatMessages, setActiveRequestChatMessages] = useState<RemoteRequestChatMessage[]>([]);
+  const [requestChatLoading, setRequestChatLoading] = useState(false);
+  const [requestChatSending, setRequestChatSending] = useState(false);
   const [helperSessionStatus, setHelperSessionStatus] = useState<"unknown" | "signed_out" | "loading" | "ready" | "blocked">("unknown");
   const [helperSessionMessage, setHelperSessionMessage] = useState("");
   const [completionCodes, setCompletionCodes] = useState<Record<string, { code: string; expiresAt: string }>>({});
@@ -371,7 +373,7 @@ function NativeApp() {
   const [remoteNotifications, setRemoteNotifications] = useState<RemoteNotification[]>([]);
   const [remoteSupportMessages, setRemoteSupportMessages] = useState<RemoteSupportMessage[]>([]);
   const [activeSupportCaseId, setActiveSupportCaseId] = useState<string | null>(null);
-  const [messageFilter, setMessageFilter] = useState<"all" | "helpers" | "support">("all");
+  const [messageFilter, setMessageFilter] = useState<"all" | "chats" | "support">("all");
   const [supportTopicDraft, setSupportTopicDraft] = useState("");
   const [currentAuthUserId, setCurrentAuthUserId] = useState<string | null>(null);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
@@ -524,9 +526,73 @@ function NativeApp() {
       Alert.alert("Price offers unavailable", error instanceof Error ? error.message : "Please refresh this request.");
     } finally { setPriceNegotiationLoading(false); }
   };
+  const refreshRequestChats = async () => {
+    setRequestChatsLoading(true);
+    try { setRequestChats(await getMyRequestChats()); }
+    catch (error) { Alert.alert("Chats unavailable", error instanceof Error ? error.message : "Your conversations could not be loaded."); }
+    finally { setRequestChatsLoading(false); }
+  };
+  const openRequestChat = async (requestOfferId: string) => {
+    setRequestChatReturnView(view);
+    setRequestChatLoading(true);
+    setActiveRequestChat(null);
+    setActiveRequestChatMessages([]);
+    setView("request-chat");
+    try {
+      const thread = await getRequestChat(requestOfferId);
+      setActiveRequestChat(thread.chat);
+      setActiveRequestChatMessages(thread.messages);
+      void refreshRequestChats();
+    } catch (error) {
+      setView(view);
+      Alert.alert("Chat could not be opened", error instanceof Error ? error.message : "Please refresh your messages and try again.");
+    } finally { setRequestChatLoading(false); }
+  };
+  const refreshActiveRequestChat = async () => {
+    if (!activeRequestChat?.request_offer_id) return;
+    try {
+      const thread = await getRequestChat(activeRequestChat.request_offer_id);
+      setActiveRequestChat(thread.chat);
+      setActiveRequestChatMessages(thread.messages);
+      void refreshRequestChats();
+    } catch (error) { Alert.alert("Chat refresh failed", error instanceof Error ? error.message : "Please try again."); }
+  };
+  const sendRequestChatText = async (message: string) => {
+    if (!activeRequestChat || requestChatSending) return;
+    setRequestChatSending(true);
+    try {
+      const saved = await sendRequestChatMessage(activeRequestChat.chat_id,message);
+      setActiveRequestChatMessages((previous) => previous.some((item) => item.id === saved.id) ? previous : [...previous,saved]);
+      void refreshRequestChats();
+    } catch (error) { Alert.alert("Message not sent", error instanceof Error ? error.message : "Please try again."); throw error; }
+    finally { setRequestChatSending(false); }
+  };
+  const acceptPriceInChat = async () => {
+    if (!activeRequestChat) return;
+    await acceptNegotiatedPrice(activeRequestChat.request_offer_id);
+    if (state.mode === "customer") {
+      const rows = await getCustomerRequests();
+      const latest = rows.find((row) => row.id === activeRequestChat.request_id);
+      if (latest) patchRequest(latest.id, mapRemoteCustomerRequest(latest));
+    } else {
+      await refreshLiveHelperWork();
+    }
+    await refreshActiveRequestChat();
+    Alert.alert("Price agreed", "The agreed price is now locked. No payment is due until the service is completed and you confirm it.");
+  };
+  const counterPriceInChat = async (amountMinor: number) => {
+    if (!activeRequestChat) return;
+    await sendPriceCounterOffer(activeRequestChat.request_offer_id,amountMinor);
+    await refreshActiveRequestChat();
+  };
+
+  useEffect(() => {
+    if (view === "inbox") void refreshRequestChats();
+  }, [view, state.mode]);
   useEffect(() => {
     if (view === "request-detail" && state.mode === "customer" && selectedRequestId && /^[0-9a-f-]{36}$/i.test(selectedRequestId)) {
       void refreshPriceNegotiation(selectedRequestId);
+      void refreshRequestChats();
     }
   }, [view, state.mode, selectedRequestId]);
   useEffect(() => {
@@ -843,29 +909,6 @@ function NativeApp() {
       Alert.alert("Offer declined", "You declined this request.");
     } catch (error) { Alert.alert("Offer response not saved", error instanceof Error ? error.message : "Refresh your offers and try again."); }
   };
-  const handleHelperCounterPrice = async (requestOfferId: string, amountMinor: number) => {
-    await sendPriceCounterOffer(requestOfferId, amountMinor);
-    await refreshLiveHelperWork();
-    Alert.alert("Counteroffer sent", "The customer can now accept this price or suggest another amount.");
-  };
-  const handleHelperAcceptPrice = async (requestOfferId: string) => {
-    await acceptNegotiatedPrice(requestOfferId);
-    await refreshLiveHelperWork();
-    Alert.alert("Price accepted", "The customer’s price is agreed and the job has been assigned to you.");
-  };
-  const handleCustomerCounterPrice = async (requestId: string, requestOfferId: string, amountMinor: number) => {
-    await sendPriceCounterOffer(requestOfferId, amountMinor);
-    await refreshPriceNegotiation(requestId);
-  };
-  const handleCustomerAcceptPrice = async (requestId: string, requestOfferId: string) => {
-    const accepted = await acceptNegotiatedPrice(requestOfferId);
-    const rows = await getCustomerRequests();
-    const latest = rows.find((row) => row.id === requestId);
-    if (latest) patchRequest(requestId, mapRemoteCustomerRequest(latest));
-    await refreshPriceNegotiation(requestId);
-    Alert.alert("Price agreed", `${formatNaira(accepted.agreedPriceMinor)} is now the agreed service price. No payment is due until the work is completed and you confirm it.`);
-  };
-
   const handleHelperAdvance = async (requestId: string, status: HelperJobStage) => {
     try { await updateHelperJobStatus(requestId, status); await refreshLiveHelperWork(); }
     catch (error) { Alert.alert("Job update not saved", error instanceof Error ? error.message : "The server rejected this job transition."); }
@@ -1473,40 +1516,17 @@ function NativeApp() {
     const remoteCases = state.supportCases.filter((item) => /^[0-9a-f-]{36}$/i.test(item.id));
     const selectedCaseId = activeSupportCaseId && remoteCases.some((item) => item.id === activeSupportCaseId) ? activeSupportCaseId : remoteCases[0]?.id ?? null;
     const liveMessages = selectedCaseId ? remoteSupportMessages.filter((message) => message.case_id === selectedCaseId) : [];
-    const helperContacts = state.requests
-      .filter((request) => request.helperId && request.helperName && request.helperPhone && !["cancelled"].includes(request.status))
-      .reduce((rows, request) => {
-        const phone = request.helperPhone!.trim();
-        const key = phone.replace(/\D/g, "");
-        if (key && !rows.some((row) => row.key === key)) rows.push({ key, name: request.helperName!, phone, service: request.taskTitle, status: request.status, photo: request.helperPhotoUrl ?? null });
-        return rows;
-      }, [] as Array<{ key: string; name: string; phone: string; service: string; status: RequestStatus; photo: string | null }>);
-    const openHelperWhatsApp = (phone: string, helperName: string) => {
-      let digits = phone.replace(/\D/g, "");
-      if (digits.startsWith("0")) digits = "234" + digits.slice(1);
-      if (!digits.startsWith("234") && digits.length === 10) digits = "234" + digits;
-      if (digits.length < 10) { Alert.alert("WhatsApp unavailable", "This helper's phone number is not in a usable format."); return; }
-      void Linking.openURL(`https://wa.me/${digits}?text=${encodeURIComponent("Hello " + helperName.split(" ")[0] + ", I'm contacting you about my Neighbourhood Help service request.")}`).catch(() => Alert.alert("WhatsApp unavailable", "Your phone could not open WhatsApp. You can call the helper instead."));
-    };
     const topicOptions = ["Payment issue", "Change my request", "Report a helper", "Something else"];
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <ScreenHeading title="Messages" subtitle="Stay in touch about your services and get support." />
         <View style={styles.messageSegments}>
-          {(["all", "helpers", "support"] as const).map((filter) => <Pressable accessibilityRole="button" accessibilityState={{ selected: messageFilter === filter }} key={filter} onPress={() => setMessageFilter(filter)} style={[styles.messageSegment, messageFilter === filter && styles.messageSegmentActive]}><Text style={[styles.messageSegmentText, messageFilter === filter && styles.messageSegmentTextActive]}>{filter === "all" ? "All" : filter === "helpers" ? "Helpers" : "Support"}</Text></Pressable>)}
+          {(["all", "chats", "support"] as const).map((filter) => <Pressable accessibilityRole="button" accessibilityState={{ selected: messageFilter === filter }} key={filter} onPress={() => setMessageFilter(filter)} style={[styles.messageSegment, messageFilter === filter && styles.messageSegmentActive]}><Text style={[styles.messageSegmentText, messageFilter === filter && styles.messageSegmentTextActive]}>{filter === "all" ? "All" : filter === "chats" ? "Chats" : "Support"}</Text></Pressable>)}
         </View>
-        {messageFilter !== "support" ? <>
-          <SectionHeading title="Your helpers" />
-          {helperContacts.length ? helperContacts.map((contact) => <View key={contact.key} style={styles.helperContactCard}>
-            {contact.photo ? <Image source={{ uri: contact.photo }} style={styles.helperContactAvatar} /> : <Avatar initials={contact.name.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} />}
-            <View style={{ flex: 1 }}><Text style={styles.helperContactName}>{contact.name}</Text><Text style={styles.helperContactDetail}>{contact.service}</Text><Text style={styles.helperContactStatus}>{statusLabel(contact.status)}</Text></View>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Call ${contact.name}`} onPress={() => { void Linking.openURL("tel:" + contact.phone).catch(() => Alert.alert("Call unavailable", "Your phone could not open the dialler.")); }} style={styles.helperContactAction}><Ionicons name="call-outline" size={17} color={C.primary} /></Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Message ${contact.name} on WhatsApp`} onPress={() => openHelperWhatsApp(contact.phone, contact.name)} style={styles.helperWhatsAppAction}><Ionicons name="logo-whatsapp" size={17} color="#FFFFFF" /></Pressable>
-          </View>) : <View style={styles.messageEmptyCard}><View style={styles.messageEmptyIcon}><Ionicons name="chatbubbles-outline" size={24} color={C.primary} /></View><Text style={styles.cardTitle}>Your helper conversations appear here</Text><Text style={styles.cardSub}>Once a verified helper accepts a request, their contact card will appear here. You can call or message them on WhatsApp.</Text></View>}
-        </> : null}
-        {messageFilter !== "helpers" ? <>
+        {messageFilter !== "support" ? <RequestChatsList chats={requestChats} loading={requestChatsLoading} onRefresh={() => { void refreshRequestChats(); }} onOpen={(offerId) => { void openRequestChat(offerId); }} /> : null}
+        {messageFilter !== "chats" ? <>
           <SectionHeading title="Support" />
-          <Text style={styles.messageSectionSub}>Choose a topic or send the support team a message.</Text>
+          <Text style={styles.messageSectionSub}>Support is separate from your private chats with helpers.</Text>
           <View style={styles.supportTopicsGrid}>{topicOptions.map((topic) => <Pressable accessibilityRole="button" key={topic} onPress={() => { setSupportTopicDraft(topic + ": "); setMessageFilter("support"); }} style={styles.supportTopicChip}><Text style={styles.supportTopicText}>{topic}</Text><Ionicons name="chevron-forward" size={13} color={C.primary} /></Pressable>)}</View>
           {remoteCases.length ? <>
             <SectionHeading title="Your support cases" />
@@ -1523,7 +1543,7 @@ function NativeApp() {
           {liveMessages.map((message) => <View key={message.id} style={[styles.supportMessageBubble, message.author_id === currentAuthUserId && styles.supportMessageMine]}><Text style={styles.supportMessageAuthor}>{message.author_id === currentAuthUserId ? "You" : "Support"} · {new Date(message.created_at).toLocaleString()}</Text><Text style={styles.supportMessageText}>{message.body}</Text></View>)}
           {!liveMessages.length ? <Text style={styles.messageSectionSub}>{selectedCaseId ? "No messages in this case yet. Send the support team a message below." : "Send your first message to create a support case."}</Text> : null}
           <SupportComposer initialMessage={supportTopicDraft} onMessageConsumed={() => setSupportTopicDraft("")} onSend={(message) => { void sendSupportInboxMessage(message); }} />
-          <Text style={styles.formFootnote}>Helper messaging opens WhatsApp on your phone. Support messages are sent and stored in your Neighbourhood Help support case.</Text>
+          <Text style={styles.formFootnote}>Helper conversations stay inside the app. Support messages are handled separately by the Neighbourhood Help support team.</Text>
         </> : null}
       </ScrollView>
     );
@@ -1531,7 +1551,7 @@ function NativeApp() {
 
   const helperHome = () => {
     if (helperSessionStatus === "loading" || helperSessionStatus === "unknown") return <View style={styles.flex}><BackHeader title="Helper workspace" onBack={goBack} /><View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Checking your helper approval and live job access…</Text></View></View>;
-    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" helperName={state.helperApplication?.fullName || state.customerName} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onCounterPrice={handleHelperCounterPrice} onAcceptPrice={handleHelperAcceptPrice} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
+    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" helperName={state.helperApplication?.fullName || state.customerName} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
     if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="Helper workspace" onBack={goBack} /><View style={styles.subPageContent}><View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Live helper access is protected by identity, profile and phone verification.</Text></View><Text style={styles.formTitle}>Not ready for live jobs yet</Text><Text style={styles.formSubtitle}>{helperSessionMessage || "Your helper account has not passed all required checks."}</Text><AppButton label="Check again" icon="refresh-outline" onPress={() => { void refreshLiveHelperWork(); }} /><AppButton label="View helper application" variant="secondary" onPress={() => setView(state.helperApplication ? "application-status" : "helper-application-edit")} /></View></View>;
     const jobs = state.requests.filter((item) => item.helperId === currentHelper.id && !["completed", "cancelled"].includes(item.status));
     return (
@@ -1561,7 +1581,7 @@ function NativeApp() {
   };
 
   const helperRequests = () => {
-    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="offers" helperName={state.helperApplication?.fullName || state.customerName} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onCounterPrice={handleHelperCounterPrice} onAcceptPrice={handleHelperAcceptPrice} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
+    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="offers" helperName={state.helperApplication?.fullName || state.customerName} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
     if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="Available requests" onBack={goBack} /><View style={styles.subPageContent}><Text style={styles.formTitle}>Live offers unavailable</Text><Text style={styles.formSubtitle}>{helperSessionMessage}</Text><AppButton label="Refresh eligibility" onPress={() => { void refreshLiveHelperWork(); }} /></View></View>;
     return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
       <View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>DEMO PREVIEW · These sample requests are stored on this device. They are not live customer assignments.</Text></View>
@@ -1571,7 +1591,7 @@ function NativeApp() {
   };
 
   const helperJobs = () => {
-    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" helperName={state.helperApplication?.fullName || state.customerName} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onCounterPrice={handleHelperCounterPrice} onAcceptPrice={handleHelperAcceptPrice} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
+    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" helperName={state.helperApplication?.fullName || state.customerName} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
     if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="My jobs" onBack={goBack} /><View style={styles.subPageContent}><Text style={styles.formTitle}>Live jobs unavailable</Text><Text style={styles.formSubtitle}>{helperSessionMessage}</Text><AppButton label="Refresh eligibility" onPress={() => { void refreshLiveHelperWork(); }} /></View></View>;
     const jobs = state.requests.filter((item) => item.helperId === currentHelper.id && item.status !== "cancelled");
     return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}><View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>DEMO PREVIEW · Sample offers and jobs are stored only on this device.</Text></View><ScreenHeading title="Jobs" subtitle="Incoming requests and work you've accepted." /><SectionHeading title="New requests" />{!state.helperOnline ? <EmptyState icon="pause-circle-outline" title="You're offline" detail="Turn your status on from the Home tab." /> : eligibleRequests.length ? eligibleRequests.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="search-outline" title="No new requests" detail="Matching offers appear when your services and area fit." />}<SectionHeading title="Active jobs" />{jobs.length ? jobs.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="briefcase-outline" title="No active jobs" detail="Accepted requests will appear here." />}</ScrollView>;
@@ -1663,7 +1683,8 @@ function NativeApp() {
   if (view === "home") body = state.mode === "customer" ? customerHome() : helperHome();
   else if (view === "requests") body = state.mode === "customer" ? customerRequests() : helperRequests();
   else if (view === "routines") body = customerRequests();
-  else if (view === "inbox") body = state.mode === "customer" ? customerInbox() : <HelperInboxScreen messages={state.helperMessages} onBack={goBack} onSend={(message) => setState((previous) => ({ ...previous, helperMessages: [...previous.helperMessages, { id: "helper-msg-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 5), author: "helper", text: message, time: "Just now" }] }))} />;
+  else if (view === "inbox") body = state.mode === "customer" ? customerInbox() : <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}><ScreenHeading title="Messages" subtitle="Chat with customers about their service requests." /><RequestChatsList chats={requestChats} loading={requestChatsLoading} onRefresh={() => { void refreshRequestChats(); }} onOpen={(offerId) => { void openRequestChat(offerId); }} /></ScrollView>;
+  else if (view === "request-chat") body = <RequestChatScreen chat={activeRequestChat} messages={activeRequestChatMessages} loading={requestChatLoading} sending={requestChatSending} currentUserId={currentAuthUserId} onBack={() => setView(requestChatReturnView)} onRefresh={() => { void refreshActiveRequestChat(); }} onSend={sendRequestChatText} onRealtimeMessage={(message) => setActiveRequestChatMessages((previous) => { const index = previous.findIndex((item) => item.id === message.id); if (index < 0) return [...previous,message]; const next = [...previous]; next[index] = message; return next; })} onAcceptPrice={acceptPriceInChat} onCounterPrice={counterPriceInChat} />;
   else if (view === "jobs") body = helperJobs();
   else if (view === "you") body = state.mode === "customer" ? customerYou() : helperYou();
   else if (view === "all-services") body = allServicesScreen();
@@ -1677,7 +1698,7 @@ function NativeApp() {
   else if (view === "operations-preview") body = <OperationsPreviewScreen section={operationsSection} onSectionChange={setOperationsSection} requests={state.requests} application={state.helperApplication} supportCases={state.supportCases} onBack={() => { setState((previous) => ({ ...previous, entryCompleted: false })); setView("home"); }} />;
   else if (view === "privacy-data") body = <PrivacyDataScreen authenticated={Boolean(currentAuthUserId)} onBack={goBack} onClear={() => Alert.alert("Reset to sample data?", "This resets only the local demo profile and its sample activity. It does not delete a signed-in online account.", [{ text: "Keep my changes", style: "cancel" }, { text: "Reset preview", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setTrackingRequestId(null); setSelectedRequestId(null); } }])} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
-    ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={() => { void refreshCustomerRequestStatus(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} negotiation={priceNegotiations[selectedRequest.id] ?? null} negotiationLoading={priceNegotiationLoading} onRefreshNegotiation={() => { void refreshPriceNegotiation(selectedRequest.id); }} onCounterPrice={(offerId, amountMinor) => handleCustomerCounterPrice(selectedRequest.id, offerId, amountMinor)} onAcceptPrice={(offerId) => handleCustomerAcceptPrice(selectedRequest.id, offerId)} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} onPay={() => { setReturnTab("requests"); setView("payments"); }} onCallHelper={() => { const phone = selectedRequest.helperPhone; if (!phone) return; void Linking.openURL(`tel:${phone}`).catch(() => Alert.alert("Call unavailable", "Your device could not open the phone dialler.")); }} onMessageHelper={() => { const raw = selectedRequest.helperPhone ?? ""; let digits = raw.replace(/\D/g, ""); if (digits.startsWith("0")) digits = "234" + digits.slice(1); if (!digits.startsWith("234") && digits.length === 10) digits = "234" + digits; if (digits.length < 10) { Alert.alert("WhatsApp unavailable", "This helper's phone number is not in a usable format."); return; } void Linking.openURL(`https://wa.me/${digits}?text=${encodeURIComponent("Hello " + (selectedRequest.helperName ?? "there").split(" ")[0] + ", I'm contacting you about my Neighbourhood Help request.")}`).catch(() => Alert.alert("WhatsApp unavailable", "Your phone could not open WhatsApp.")); }} onSafety={() => { setReturnTab("request-detail"); setView("trust-safety"); }} onMakeRoutine={() => { const title = "Weekly " + serviceFor(selectedRequest.serviceId).shortName.toLowerCase(); startRoutineTemplate(selectedRequest.serviceId, title, "Weekly", selectedRequest.address); }} />
+    ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={() => { void refreshCustomerRequestStatus(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} negotiation={priceNegotiations[selectedRequest.id] ?? null} negotiationLoading={priceNegotiationLoading} onRefreshNegotiation={() => { void refreshPriceNegotiation(selectedRequest.id); }} onOpenChat={(offerId) => { void openRequestChat(offerId); }} chatOfferId={requestChats.find((chat) => chat.request_id === selectedRequest.id)?.request_offer_id} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} onPay={() => { setReturnTab("requests"); setView("payments"); }} onCallHelper={() => { const phone = selectedRequest.helperPhone; if (!phone) return; void Linking.openURL(`tel:${phone}`).catch(() => Alert.alert("Call unavailable", "Your device could not open the phone dialler.")); }} onSafety={() => { setReturnTab("request-detail"); setView("trust-safety"); }} onMakeRoutine={() => { const title = "Weekly " + serviceFor(selectedRequest.serviceId).shortName.toLowerCase(); startRoutineTemplate(selectedRequest.serviceId, title, "Weekly", selectedRequest.address); }} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onStopLocation={() => stopLocationSharing(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} onSupport={openSupport} />;
   else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onPreferences={() => { setReturnTab("notifications"); setView("notification-settings"); }} onOpenRequest={(request) => openDetail(request, "notifications")} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} remoteNotifications={remoteNotifications} loadingRemote={notificationsLoading} onOpenRemote={(notification) => { void openRemoteNotification(notification); }} onMarkAllRead={() => { void markAllRemoteNotificationsRead(); }} />;
   else if (view === "addresses") body = <AddressesScreen addresses={state.savedAddresses} onBack={goBack} onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))} onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))} />;
@@ -1692,7 +1713,7 @@ function NativeApp() {
   else if (view === "earnings") body = <EarningsScreen showBack={false} onBack={goBack} onHelp={() => { setReturnTab("earnings"); setView("help-centre"); }} />;
   else if (view === "help-centre") body = <HelpCentreScreen mode={state.mode} onBack={goBack} onContact={openSupport} onCall={() => { void callOfficialSupport(); }} />;
 
-  const isTabView = ["home", "requests", "routines", "jobs", "earnings", "you"].includes(view) || (view === "inbox" && state.mode === "customer");
+  const isTabView = ["home", "requests", "routines", "jobs", "earnings", "you"].includes(view) || (view === "inbox");
   const tabs: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap; activeIcon: keyof typeof Ionicons.glyphMap }[] = state.mode === "customer"
     ? [
       { id: "home", label: "Home", icon: "home-outline", activeIcon: "home" },
@@ -1703,6 +1724,7 @@ function NativeApp() {
     : [
       { id: "home", label: "Home", icon: "home-outline", activeIcon: "home" },
       { id: "jobs", label: "Jobs", icon: "briefcase-outline", activeIcon: "briefcase" },
+      { id: "inbox", label: "Messages", icon: "chatbubble-ellipses-outline", activeIcon: "chatbubble-ellipses" },
       { id: "earnings", label: "Earnings", icon: "wallet-outline", activeIcon: "wallet" },
       { id: "you", label: "Account", icon: "person-outline", activeIcon: "person" }
     ];
@@ -2732,23 +2754,121 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   return <View style={styles.detailRow}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>;
 }
 
+function RequestChatsList(props: {
+  chats: RemoteRequestChat[]; loading: boolean; onRefresh: () => void; onOpen: (requestOfferId: string) => void;
+}) {
+  return <View style={{ gap: 10 }}>
+    <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Your chats</Text><Pressable accessibilityRole="button" accessibilityLabel="Refresh chats" onPress={props.onRefresh}><Ionicons name="refresh-outline" size={19} color={C.primary} /></Pressable></View>
+    {props.loading && !props.chats.length ? <View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading your conversations…</Text></View>
+      : props.chats.length ? props.chats.map((chat) => <Pressable key={chat.chat_id} accessibilityRole="button" onPress={() => props.onOpen(chat.request_offer_id)} style={({ pressed }) => [styles.supportCaseCard, pressed && styles.pressed]}>
+        <Avatar initials={(chat.counterpart_name || "NH").split(" ").map((part) => part[0]).slice(0,2).join("").toUpperCase()} />
+        <View style={{ flex: 1, gap: 3 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <Text style={styles.cardTitle} numberOfLines={1}>{chat.counterpart_name}</Text>
+            <Text style={styles.smallMuted}>{formatTime(chat.last_message_at)}</Text>
+          </View>
+          <Text style={styles.cardSub} numberOfLines={1}>{chat.task_title}</Text>
+          <Text style={styles.cardSub} numberOfLines={2}>{chat.last_message_type === "price_offer" ? "Price offer · " : ""}{chat.last_message}</Text>
+          {chat.agreed_price_minor != null ? <Text style={{ color: C.primary, fontSize: 12, fontWeight: "700" }}>Agreed · {formatNaira(chat.agreed_price_minor)}</Text> : null}
+        </View>
+        <Ionicons name="chevron-forward" size={17} color={C.subtle} />
+      </Pressable>)
+      : <View style={styles.messageEmptyCard}><View style={styles.messageEmptyIcon}><Ionicons name="chatbubbles-outline" size={24} color={C.primary} /></View><Text style={styles.cardTitle}>No chats yet</Text><Text style={styles.cardSub}>Open Chat on a request offer to start a private conversation. Your messages and price offers will stay together here.</Text></View>}
+  </View>;
+}
+
+function RequestChatScreen(props: {
+  chat: RemoteRequestChat | null; messages: RemoteRequestChatMessage[]; loading: boolean; sending: boolean; currentUserId: string | null;
+  onBack: () => void; onRefresh: () => void; onSend: (message: string) => Promise<void>;
+  onRealtimeMessage: (message: RemoteRequestChatMessage) => void;
+  onAcceptPrice: () => Promise<void>; onCounterPrice: (amountMinor: number) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState("");
+  const [counterInput, setCounterInput] = useState("");
+  const [actionBusy, setActionBusy] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
+  useEffect(() => {
+    if (!props.chat?.chat_id) return;
+    return subscribeToRequestChatMessages(props.chat.chat_id, props.onRealtimeMessage);
+  }, [props.chat?.chat_id]);
+  useEffect(() => { scrollRef.current?.scrollToEnd({ animated: true }); }, [props.messages.length]);
+  const send = async () => {
+    const message = draft.trim();
+    if (!message || props.sending || !props.chat?.can_send) return;
+    try { await props.onSend(message); setDraft(""); }
+    catch { /* The parent reports a failed send and keeps the draft available. */ }
+  };
+  const accept = async () => {
+    if (actionBusy) return;
+    setActionBusy(true);
+    try { await props.onAcceptPrice(); }
+    catch (error) { Alert.alert("Price not accepted", error instanceof Error ? error.message : "Refresh the conversation and try again."); }
+    finally { setActionBusy(false); }
+  };
+  const counter = async () => {
+    const amount = Number(counterInput.replace(/[\s,]/g, ""));
+    const minor = Math.round(amount * 100);
+    if (!Number.isFinite(minor) || minor < 10000) { Alert.alert("Check your counteroffer", "Enter an amount of at least ₦100."); return; }
+    if (actionBusy) return;
+    setActionBusy(true);
+    try { await props.onCounterPrice(minor); setCounterInput(""); }
+    catch (error) { Alert.alert("Counteroffer not sent", error instanceof Error ? error.message : "Refresh the conversation and try again."); }
+    finally { setActionBusy(false); }
+  };
+  return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <BackHeader title="Chat" onBack={props.onBack} />
+    {props.chat ? <View style={{ paddingHorizontal: 18, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line, backgroundColor: C.surface }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <Avatar initials={(props.chat.counterpart_name || "NH").split(" ").map((part) => part[0]).slice(0,2).join("").toUpperCase()} />
+        <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{props.chat.counterpart_name}</Text><Text style={styles.rowSub}>{props.chat.task_title} · Private request chat</Text></View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Refresh conversation" onPress={props.onRefresh}><Ionicons name="refresh-outline" size={19} color={C.primary} /></Pressable>
+      </View>
+      {props.chat.agreed_price_minor != null ? <Text style={{ color: C.primary, fontSize: 13, fontWeight: "700", marginTop: 9 }}>Agreed price · {formatNaira(props.chat.agreed_price_minor)}</Text> : <Text style={styles.formFootnote}>Discuss the service and agree on the price here. Your address and phone number are not exposed in this chat.</Text>}
+    </View> : null}
+    <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 10, flexGrow: 1 }}>
+      {props.loading ? <View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Opening your private conversation…</Text></View> : !props.chat ? <EmptyState icon="chatbubble-ellipses-outline" title="Chat unavailable" detail="Go back to Messages and open a request conversation again." /> : null}
+      {props.chat && props.messages.length === 0 ? <View style={{ alignItems: "center", paddingVertical: 28, gap: 8 }}><Ionicons name="chatbubbles-outline" size={31} color={C.primary} /><Text style={styles.cardTitle}>Start the conversation</Text><Text style={styles.cardSub}>Ask questions, clarify the job and discuss the price before agreeing.</Text></View> : null}
+      {props.messages.map((message) => {
+        const own = message.sender_id != null && message.sender_id === props.currentUserId;
+        const meta = message.metadata ?? {};
+        const senderRole = String(meta.sender_role ?? "");
+        const proposalStatus = String(meta.status ?? "");
+        const amountMinor = Number(meta.amount_minor ?? 0);
+        const actionable = message.message_type === "price_offer" && proposalStatus === "pending" && senderRole !== props.chat?.actor_role && props.chat?.can_send && amountMinor >= 10000;
+        if (message.message_type === "system") return <View key={message.id} style={{ alignSelf: "center", paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, backgroundColor: C.primarySoft, maxWidth: "92%" }}><Text style={{ color: C.primary, fontSize: 12, textAlign: "center", fontWeight: "600" }}>{message.body}{amountMinor > 0 ? ` · ${formatNaira(amountMinor)}` : ""}</Text></View>;
+        if (message.message_type === "price_offer") return <View key={message.id} style={{ alignSelf: own ? "flex-end" : "flex-start", width: "88%", borderRadius: 16, backgroundColor: own ? C.primarySoft : C.surface, borderWidth: 1, borderColor: C.line, padding: 13, gap: 7 }}>
+          <Text style={{ color: C.secondary, fontSize: 11, fontWeight: "700" }}>{meta.origin === "customer_budget" ? (own ? "YOUR OPENING BUDGET" : "CUSTOMER'S OPENING BUDGET") : (own ? "YOUR PRICE OFFER" : (senderRole === "helper" ? "HELPER'S PRICE OFFER" : "CUSTOMER'S COUNTEROFFER"))}</Text>
+          <Text style={{ fontSize: 22, fontWeight: "800", color: C.primary }}>{formatNaira(amountMinor)}</Text>
+          <Text style={{ color: C.secondary, fontSize: 12 }}>{message.body} · {formatTime(message.created_at)}</Text>
+          {actionable ? <>
+            <AppButton label="Accept this price" icon="checkmark-circle-outline" loading={actionBusy} disabled={actionBusy} onPress={() => { void accept(); }} />
+            <Text style={styles.inputLabel}>Or make a counteroffer (₦)</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <TextInput accessibilityLabel="Counteroffer amount in naira" value={counterInput} onChangeText={(value) => setCounterInput(value.replace(/[^0-9.,]/g,""))} keyboardType="decimal-pad" placeholder="Enter amount" placeholderTextColor={C.subtle} style={[styles.textInput,{flex:1}]} />
+              <AppButton label="Send" icon="send" compact loading={actionBusy} disabled={actionBusy || !counterInput} onPress={() => { void counter(); }} />
+            </View>
+          </> : <Text style={{ color: C.secondary, fontSize: 12, fontWeight: "600" }}>{proposalStatus === "accepted" ? "Price accepted" : proposalStatus === "countered" ? "A newer offer has been sent" : proposalStatus === "rejected" ? "Offer declined" : proposalStatus === "pending" ? "Waiting for the other person" : "Price offer"}</Text>}
+        </View>;
+        return <View key={message.id} style={{ alignSelf: own ? "flex-end" : "flex-start", maxWidth: "84%", backgroundColor: own ? C.primary : C.surfaceMuted, paddingHorizontal: 13, paddingVertical: 10, borderRadius: 16, borderBottomRightRadius: own ? 5 : 16, borderBottomLeftRadius: own ? 16 : 5 }}>
+          <Text style={{ color: own ? "#FFFFFF" : C.ink, fontSize: 14 }}>{message.body}</Text>
+          <Text style={{ color: own ? "#DDEDE5" : C.secondary, fontSize: 10, marginTop: 5, textAlign: "right" }}>{formatTime(message.created_at)}</Text>
+        </View>;
+      })}
+    </ScrollView>
+    {props.chat?.can_send ? <View style={[styles.composerRow,{paddingHorizontal:12,paddingVertical:10,borderTopWidth:1,borderTopColor:C.line,backgroundColor:C.surface}]}>
+      <TextInput accessibilityLabel="Write a chat message" value={draft} onChangeText={setDraft} placeholder="Message your neighbour…" placeholderTextColor={C.subtle} style={[styles.composerInput,{maxHeight:110}]} multiline />
+      <Pressable accessibilityRole="button" accessibilityLabel="Send chat message" accessibilityState={{disabled:!draft.trim() || props.sending}} disabled={!draft.trim() || props.sending} onPress={() => { void send(); }} style={[styles.sendButton,(!draft.trim() || props.sending) && styles.buttonDisabled]}><Ionicons name="arrow-up" size={19} color="#FFFFFF" /></Pressable>
+    </View> : <View style={{ padding: 13, backgroundColor: C.surfaceMuted, alignItems: "center" }}><Text style={styles.cardSub}>This request has ended. You can still read your chat history.</Text></View>}
+  </KeyboardAvoidingView>;
+}
+
 function CustomerPriceNegotiationPanel(props: {
   negotiation?: RemotePriceNegotiation | null;
   loading?: boolean;
   onRefresh: () => void;
-  onCounter: (requestOfferId: string, amountMinor: number) => Promise<void>;
-  onAccept: (requestOfferId: string) => Promise<void>;
+  onOpenChat: (requestOfferId: string) => void;
 }) {
-  const [counterAmounts, setCounterAmounts] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState<string | null>(null);
   const negotiation = props.negotiation;
-  const submit = async (key: string, action: () => Promise<void>) => {
-    if (busy) return;
-    setBusy(key);
-    try { await action(); }
-    catch (error) { Alert.alert("Price update not saved", error instanceof Error ? error.message : "Please refresh and try again."); }
-    finally { setBusy(null); }
-  };
   return <View style={styles.detailCard}>
     <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Agree on the price</Text><Pressable accessibilityRole="button" onPress={props.onRefresh}><Ionicons name="refresh-outline" size={18} color={C.primary} /></Pressable></View>
     {negotiation?.customer_budget_minor ? <View style={{ padding: 12, borderRadius: 13, backgroundColor: C.surfaceMuted, marginBottom: 10 }}><Text style={styles.smallMuted}>YOUR OPENING OFFER</Text><Text style={{ fontSize: 21, fontWeight: "800", color: C.primary }}>{formatNaira(negotiation.customer_budget_minor)}</Text></View> : null}
@@ -2758,20 +2878,16 @@ function CustomerPriceNegotiationPanel(props: {
       const customerWaiting = proposal?.sender_role === "customer" && proposal.status === "pending";
       return <View key={offer.request_offer_id} style={{ borderTopWidth: 1, borderTopColor: C.line, paddingTop: 12, marginTop: 10, gap: 7 }}>
         <Text style={styles.rowTitle}>{offer.helper_name || "Verified nearby helper"}</Text>
+        <AppButton label="Chat with this helper" icon="chatbubble-ellipses-outline" variant="secondary" compact onPress={() => props.onOpenChat(offer.request_offer_id)} />
         {proposal ? <><Text style={styles.smallMuted}>{proposal.sender_role === "helper" ? "Helper's latest price" : "Your latest counteroffer"}</Text><Text style={{ fontSize: 20, fontWeight: "800", color: C.primary }}>{formatNaira(proposal.amount_minor)}</Text>{proposal.message ? <Text style={styles.cardSub}>{proposal.message}</Text> : null}</> : <><Text style={styles.smallMuted}>Waiting for this helper to respond to your opening offer.</Text><Text style={{ fontSize: 18, fontWeight: "700", color: C.primary }}>{negotiation.customer_budget_minor ? formatNaira(negotiation.customer_budget_minor) : "Budget sent"}</Text></>}
-        {helperHasCountered ? <>
-          <AppButton label="Accept this price" icon="checkmark-circle-outline" loading={busy === `accept:${offer.request_offer_id}`} disabled={busy !== null} onPress={() => { void submit(`accept:${offer.request_offer_id}`, () => props.onAccept(offer.request_offer_id)); }} />
-          <Text style={styles.inputLabel}>Your counteroffer (₦)</Text>
-          <TextInput accessibilityLabel={`Counteroffer to ${offer.helper_name}`} value={counterAmounts[offer.request_offer_id] ?? ""} onChangeText={(value) => setCounterAmounts((previous) => ({ ...previous, [offer.request_offer_id]: value.replace(/[^0-9.,]/g, "") }))} keyboardType="decimal-pad" placeholder="Enter your amount" placeholderTextColor={C.subtle} style={styles.textInput} />
-          <AppButton label="Send counteroffer" icon="swap-horizontal" variant="secondary" loading={busy === `counter:${offer.request_offer_id}`} disabled={busy !== null || !counterAmounts[offer.request_offer_id]} onPress={() => { const value = Number((counterAmounts[offer.request_offer_id] ?? "").replace(/[\s,]/g, "")); const minor = Math.round(value * 100); if (!Number.isFinite(minor) || minor < 10000) { Alert.alert("Check your offer", "Enter an amount of at least ₦100."); return; } void submit(`counter:${offer.request_offer_id}`, async () => { await props.onCounter(offer.request_offer_id, minor); setCounterAmounts((previous) => ({ ...previous, [offer.request_offer_id]: "" })); }); }} />
-        </> : customerWaiting ? <Text style={styles.formFootnote}>Your counteroffer is sent. Waiting for the helper to accept or suggest another amount.</Text> : <Text style={styles.formFootnote}>The helper can accept your offer or send a different price. No job is assigned until you both agree.</Text>}
+        {helperHasCountered ? <Text style={styles.formFootnote}>The helper has suggested a different amount. Open the private chat to accept it or send your own counteroffer.</Text> : customerWaiting ? <Text style={styles.formFootnote}>Your counteroffer is sent. Continue the discussion in chat.</Text> : <Text style={styles.formFootnote}>The helper can accept your offer or suggest another price. Continue the discussion in chat.</Text>}
       </View>;
     })}
     <Text style={styles.formFootnote}>No payment is taken while negotiating. Payment is only requested after the service is completed and you confirm it.</Text>
   </View>;
 }
 
-function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; supportCase?: SupportCase; remote?: boolean; negotiation?: RemotePriceNegotiation | null; negotiationLoading?: boolean; onRefreshNegotiation: () => void; onCounterPrice: (requestOfferId: string, amountMinor: number) => Promise<void>; onAcceptPrice: (requestOfferId: string) => Promise<void>; completionCode?: string; completionCodeExpiresAt?: string; completionCodeLoading?: boolean; onIssueCompletionCode: () => void; onRefreshStatus: () => void; onReportIssue: () => void; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void; onPay: () => void; onCallHelper: () => void; onMessageHelper: () => void; onSafety: () => void; onMakeRoutine: () => void }) {
+function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; supportCase?: SupportCase; remote?: boolean; negotiation?: RemotePriceNegotiation | null; negotiationLoading?: boolean; onRefreshNegotiation: () => void; onOpenChat: (requestOfferId: string) => void; chatOfferId?: string; completionCode?: string; completionCodeExpiresAt?: string; completionCodeLoading?: boolean; onIssueCompletionCode: () => void; onRefreshStatus: () => void; onReportIssue: () => void; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void; onPay: () => void; onCallHelper: () => void; onSafety: () => void; onMakeRoutine: () => void }) {
   const request = props.request;
   return (
     <View style={styles.flex}>
@@ -2780,9 +2896,10 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
         <View style={styles.detailIntro}><ServiceIcon service={serviceFor(request.serviceId)} size={25} /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{request.taskTitle}</Text><Text style={styles.smallMuted}>{request.requestedOn}</Text></View><StatusPill status={request.status} /></View>
         <View style={styles.detailCard}>{request.status === "matching" ? <Text style={styles.requestStepEyebrow}>STEP 3 OF 3 · MATCHING</Text> : null}<Text style={styles.sectionTitle}>{request.status === "cancelled" ? "Request cancelled" : request.status === "matching" ? "Finding your nearby helper" : "Request progress"}</Text><Text style={styles.cardSub}>{request.status === "cancelled" ? "This request was cancelled before helper travel began. No further matching or job updates will happen for this request." : request.status === "matching" ? "We're checking approved helpers by service and current distance from your location." : "Follow each update here. We'll keep the status current."}</Text>{request.status === "matching" ? <MatchingPulse area={request.area} /> : null}{request.status !== "cancelled" ? <ProgressSteps status={request.status} /> : null}</View>
         <View style={styles.detailCard}><Text style={styles.sectionTitle}>Service details</Text><DetailRow label="Service" value={serviceFor(request.serviceId).name} /><DetailRow label="Address" value={request.address} /><DetailRow label="Preferred time" value={request.preferredWindow} /><DetailRow label="Instructions" value={request.description} /></View>
-        {request.agreedPriceMinor != null ? <View style={styles.detailCard}><Text style={styles.smallMuted}>AGREED SERVICE PRICE</Text><Text style={{ fontSize: 23, fontWeight: "800", color: C.primary }}>{formatNaira(request.agreedPriceMinor)}</Text><Text style={styles.formFootnote}>Agreed by you and the helper. No payment is due until the work is completed and you confirm it.</Text></View> : request.status === "matching" && props.remote ? <CustomerPriceNegotiationPanel negotiation={props.negotiation} loading={props.negotiationLoading} onRefresh={props.onRefreshNegotiation} onCounter={props.onCounterPrice} onAccept={props.onAcceptPrice} /> : null}
+        {request.agreedPriceMinor != null ? <View style={styles.detailCard}><Text style={styles.smallMuted}>AGREED SERVICE PRICE</Text><Text style={{ fontSize: 23, fontWeight: "800", color: C.primary }}>{formatNaira(request.agreedPriceMinor)}</Text><Text style={styles.formFootnote}>Agreed by you and the helper. No payment is due until the work is completed and you confirm it.</Text></View> : request.status === "matching" && props.remote ? <CustomerPriceNegotiationPanel negotiation={props.negotiation} loading={props.negotiationLoading} onRefresh={props.onRefreshNegotiation} onOpenChat={props.onOpenChat} /> : null}
         {request.helperId && request.helperName && ["assigned", "on_the_way", "in_progress", "awaiting_confirmation", "completed"].includes(request.status) ? <View style={styles.detailCard}>
           <Text style={styles.sectionTitle}>Your assigned helper</Text>
+          {props.chatOfferId ? <AppButton label="Open private chat" icon="chatbubble-ellipses-outline" variant="secondary" onPress={() => props.onOpenChat(props.chatOfferId!)} /> : null}
           <View style={styles.helperIdentity}>
             {request.helperPhotoUrl ? <Image source={{ uri: request.helperPhotoUrl }} style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: C.surfaceMuted }} /> : <Avatar initials={request.helperName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} />}
             <View style={{ flex: 1 }}>
@@ -2792,7 +2909,7 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
             </View>
             <View style={styles.verifiedMark}><Ionicons name="shield-checkmark" size={16} color={C.primary} /></View>
           </View>
-          {request.helperPhone ? <View style={styles.helperContactActions}><View style={{ flex: 1 }}><AppButton label="Call helper" icon="call-outline" onPress={props.onCallHelper} /></View><View style={{ flex: 1 }}><AppButton label="WhatsApp" icon="logo-whatsapp" variant="secondary" onPress={props.onMessageHelper} /></View></View> : <Text style={styles.smallMuted}>This helper has not shared a callable phone number.</Text>}
+          {request.helperPhone ? <AppButton label="Call helper" icon="call-outline" variant="secondary" onPress={props.onCallHelper} /> : <Text style={styles.smallMuted}>This helper has not shared a callable phone number.</Text>}
           <Pressable accessibilityRole="button" onPress={props.onSafety} style={styles.safetyShortcut}><Ionicons name="shield-checkmark-outline" size={16} color={C.primary} /><Text style={styles.safetyShortcutText}>Safety and support</Text><Ionicons name="chevron-forward" size={15} color={C.primary} /></Pressable>
         </View> : null}
         {request.paymentState === "unpaid" && request.status === "completed" ? <View style={styles.detailCard}><View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Complete your payment</Text><View style={styles.pendingBadge}><Text style={styles.pendingBadgeText}>PAYMENT DUE</Text></View></View><Text style={styles.cardSub}>The service is complete. Review the final amount and pay securely through Paystack.</Text><AppButton label="Pay for completed service" icon="card-outline" onPress={props.onPay} /></View> : null}

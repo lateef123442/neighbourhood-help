@@ -319,6 +319,19 @@ export interface RemoteHelperOffer {
   address_snapshot?: { address?: string; area?: string };
   customer_budget_minor?: number | null; current_offer_minor?: number | null; current_offer_by?: "customer" | "helper" | null; current_offer_message?: string | null;
 }
+export interface RemoteRequestChat {
+  chat_id: string; request_id: string; request_offer_id: string; task_title: string; service_id: string;
+  counterpart_name: string; counterpart_role: "customer" | "helper"; request_status: string;
+  agreed_price_minor: number | null; agreed_currency: string; last_message: string;
+  last_message_type: "text" | "price_offer" | "system"; last_message_at: string;
+  last_sender_id: string | null; created_at: string; actor_role?: "customer" | "helper"; can_send?: boolean;
+}
+export interface RemoteRequestChatMessage {
+  id: string; chat_id: string; sender_id: string | null; message_type: "text" | "price_offer" | "system";
+  body: string; proposal_id: string | null; metadata: Record<string, unknown>; created_at: string;
+}
+export interface RemoteRequestChatThread { chat: RemoteRequestChat; messages: RemoteRequestChatMessage[]; }
+
 export interface RemotePriceProposal {
   id: string; round_no: number; sender_role: "customer" | "helper"; amount_minor: number;
   currency: string; message: string; status: "pending" | "countered" | "accepted" | "rejected"; created_at: string;
@@ -385,6 +398,25 @@ export async function sendPriceCounterOffer(requestOfferId: string, amountMinor:
 
 export async function acceptNegotiatedPrice(requestOfferId: string): Promise<{ success: boolean; requestId: string; agreedPriceMinor: number; currency: string; assignmentId: string }> {
   return authenticatedFunctionFetch<{ success: boolean; requestId: string; agreedPriceMinor: number; currency: string; assignmentId: string }>("neighbourhood-help-price-negotiation", "POST", { action: "accept_offer", requestOfferId });
+}
+
+export async function getMyRequestChats(): Promise<RemoteRequestChat[]> {
+  return authenticatedFunctionFetch<RemoteRequestChat[]>("neighbourhood-help-request-chats?list=1", "GET");
+}
+export async function getRequestChat(requestOfferId: string): Promise<RemoteRequestChatThread> {
+  return authenticatedFunctionFetch<RemoteRequestChatThread>("neighbourhood-help-request-chats?requestOfferId=" + encodeURIComponent(requestOfferId), "GET");
+}
+export async function sendRequestChatMessage(chatId: string, message: string): Promise<RemoteRequestChatMessage> {
+  return authenticatedFunctionFetch<RemoteRequestChatMessage>("neighbourhood-help-request-chats", "POST", { action: "send_message", chatId, message });
+}
+export function subscribeToRequestChatMessages(chatId: string, onInsert: (message: RemoteRequestChatMessage) => void): () => void {
+  const channel = supabase.channel("neighbourhood-help-chat-" + chatId)
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "request_chat_messages", filter: "chat_id=eq." + chatId },
+      (payload) => onInsert(payload.new as RemoteRequestChatMessage))
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "request_chat_messages", filter: "chat_id=eq." + chatId },
+      (payload) => onInsert(payload.new as RemoteRequestChatMessage))
+    .subscribe();
+  return () => { void supabase.removeChannel(channel); };
 }
 
 export async function setHelperAvailability(available: boolean, location?: { latitude: number; longitude: number }): Promise<{ availability_state: "online" | "offline" | "busy" }> {
