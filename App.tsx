@@ -22,7 +22,7 @@ import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemotePrivacyRequest, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage } from "./src/native/api";
 
-type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "you";
+type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "earnings" | "you";
 type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "helper-phone-verification" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre" | "admin-services";
 const STORAGE_KEY = "neighbourhood-help-native-demo-v1";
 const CURRENT_HELPER_ID = "helper-kemi";
@@ -313,6 +313,9 @@ function NativeApp() {
   const [reportingRequest, setReportingRequest] = useState<ServiceRequest | null>(null);
   const [operationsSection, setOperationsSection] = useState<"overview" | "requests" | "helpers" | "issues">("overview");
   const [requestFilter, setRequestFilter] = useState<"all" | "active" | "completed" | "cancelled">("all");
+  const [activitySection, setActivitySection] = useState<"requests" | "routines">("requests");
+  const [serviceSearch, setServiceSearch] = useState("");
+  const [routineHintDismissed, setRoutineHintDismissed] = useState(false);
   const [remoteHelperWork, setRemoteHelperWork] = useState<RemoteHelperWork | null>(null);
   const [helperSessionStatus, setHelperSessionStatus] = useState<"unknown" | "signed_out" | "loading" | "ready" | "blocked">("unknown");
   const [helperSessionMessage, setHelperSessionMessage] = useState("");
@@ -554,7 +557,7 @@ function NativeApp() {
     }
   };
   const startCompose = (serviceId: string | null) => {
-    setReturnTab(["home", "requests", "routines", "inbox", "jobs", "you"].includes(view) ? view as TabId : "home");
+    setReturnTab(view === "routines" ? "requests" : ["home", "requests", "inbox", "jobs", "earnings", "you"].includes(view) ? view as TabId : "home");
     setSelectedServiceId(serviceId);
     setView("compose");
   };
@@ -831,7 +834,7 @@ function NativeApp() {
         const routine: Routine = { id: saved.id, serviceId: saved.service_id, title: saved.title, address: saved.address ?? input.address,
           frequency: saved.frequency as Routine["frequency"], nextDate: new Date(saved.next_run_at).toLocaleDateString("en-NG"), scheduledAt: saved.next_run_at, active: saved.status === "active" };
         setState((previous) => ({ ...previous, routines: [routine, ...previous.routines.filter((item) => item.id !== routine.id && item.id !== editingRoutine?.id)] }));
-        setEditingRoutine(null); setView("routines");
+        setEditingRoutine(null); setActivitySection("routines"); setView("requests");
         Alert.alert("Routine saved", "Your recurring schedule is saved in Supabase. Each scheduled visit becomes a separate request and goes through normal helper matching.");
         return;
       } catch (error) {
@@ -842,13 +845,13 @@ function NativeApp() {
     const routine: Routine = { id: "RT-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6), serviceId: input.serviceId,
       title: input.title.trim(), address: input.address.trim(), frequency: input.frequency, nextDate: input.nextDate, scheduledAt: input.scheduledAt, active: true };
     setState((previous) => ({ ...previous, routines: [routine, ...previous.routines] }));
-    setEditingRoutine(null); setView("routines");
+    setEditingRoutine(null); setActivitySection("routines"); setView("requests");
     Alert.alert("Demo routine", "This schedule is saved only in the local preview. Sign in with a verified customer account to create a live recurring schedule.");
   };
 
   const openRoutineEditor = (routine: Routine) => {
     setEditingRoutine(routine);
-    setReturnTab("routines");
+    setReturnTab("requests");
     setView("routine-compose");
   };
   const deleteRoutine = (routine: Routine) => {
@@ -1146,88 +1149,148 @@ function NativeApp() {
     const hour = new Date().getHours();
     const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
     const active = state.requests.find((item) => !["completed", "cancelled"].includes(item.status));
+    const lastCompleted = state.requests.find((item) => item.status === "completed");
+    const quickServiceIds = ["gas", "laundry", "cleaning", "electrical", "plumbing", "water", "market"];
+    const quickServices = quickServiceIds.map((id) => SERVICES.find((service) => service.id === id)).filter((service): service is Service => Boolean(service));
+    const visibleServices = (serviceSearch.trim()
+      ? SERVICES.filter((service) => `${service.name} ${service.shortName} ${service.description}`.toLowerCase().includes(serviceSearch.trim().toLowerCase()))
+      : quickServices).slice(0, serviceSearch.trim() ? SERVICES.length : 7);
+    const helperLabel = active?.helperName?.trim();
+    const activeTitle = !active ? "" : active.status === "matching" ? "Finding a verified helper nearby" : active.status === "assigned" ? `${helperLabel || "Your helper"} accepted your request` : active.status === "on_the_way" ? `${helperLabel || "Your helper"} is on the way` : active.status === "awaiting_confirmation" ? "Confirm when the service is complete" : "Your service is in progress";
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.homeTopRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.eyebrow}>NEIGHBOURHOOD HELP</Text>
-            <Text style={styles.homeTitle}>{greeting}, {state.customerName.split(" ")[0]}</Text>
+            <Text style={styles.homeSub}>{greeting}</Text>
+            <Text style={styles.homeTitle}>{state.customerName.split(" ")[0]}</Text>
             <Pressable accessibilityRole="button" style={styles.locationLine} onPress={() => { setReturnTab("home"); setView("addresses"); }}>
-              <Ionicons name="location-outline" size={15} color={C.primary} />
+              <Ionicons name="location" size={15} color={C.primary} />
               <Text style={styles.locationText}>{state.area}, Lagos</Text>
               <Ionicons name="chevron-down" size={14} color={C.secondary} />
             </Pressable>
           </View>
           <View style={styles.homeActions}>
             <IconButton icon="notifications-outline" label="Open notifications" onPress={() => { setReturnTab("home"); setView("notifications"); }} />
-            <Pressable accessibilityRole="button" accessibilityLabel="Open your account" onPress={() => setView("you")} style={({ pressed }) => [pressed && styles.pressed]}><Avatar initials={state.customerName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Open your account" onPress={() => setView("you")} style={({ pressed }) => [pressed && styles.pressed]}>
+              <Avatar initials={state.customerName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} />
+            </Pressable>
           </View>
         </View>
 
-        <View style={styles.heroCard}>
-          <View style={styles.heroBadge}><Ionicons name="leaf-outline" size={13} color="#DDEFE5" /><Text style={styles.heroBadgeText}>LOCAL HELP, MADE SIMPLE</Text></View>
-          <Text style={styles.heroTitle}>A little help makes a big difference.</Text>
-          <Text style={styles.heroDescription}>Find trusted help for everyday things around home.</Text>
-          <AppButton label="Request a service" icon="arrow-forward" onPress={() => startCompose(null)} />
-          <View style={styles.heroDecoration}><Ionicons name="home-outline" size={62} color="rgba(255,255,255,0.10)" /></View>
+        <View style={styles.homeSearch}>
+          <Ionicons name="search-outline" size={19} color={C.secondary} />
+          <TextInput accessibilityLabel="Search services" value={serviceSearch} onChangeText={setServiceSearch} placeholder="What do you need help with?" placeholderTextColor={C.subtle} returnKeyType="search" style={styles.homeSearchInput} />
+          {serviceSearch ? <Pressable accessibilityRole="button" accessibilityLabel="Clear service search" onPress={() => setServiceSearch("")}><Ionicons name="close-circle" size={18} color={C.subtle} /></Pressable> : null}
+        </View>
+        <View style={styles.homeTrustLine}>
+          <Ionicons name="shield-checkmark" size={14} color={C.primary} />
+          <Text style={styles.homeTrustText}>Verified helpers</Text>
+          <View style={styles.homeTrustDot} />
+          <Text style={styles.homeTrustText}>Price confirmed before you pay</Text>
         </View>
 
-        <SectionHeading title="Popular services" action="See all" onAction={() => startCompose(null)} />
-        <View style={styles.serviceGrid}>
-          {SERVICES.slice(0, 4).map((service) => (
-            <Pressable accessibilityRole="button" key={service.id} onPress={() => startCompose(service.id)} style={({ pressed }) => [styles.serviceTile, pressed && styles.pressed]}>
-              <ServiceIcon service={service} />
-              <Text style={styles.serviceTileTitle}>{service.shortName}</Text>
-              <Text style={styles.serviceTileDetail}>{service.name}</Text>
-              <Text style={styles.smallMuted}>{servicePriceLabel(service)}</Text>
+        {active ? (
+          <View style={styles.activeRequestCard}>
+            <View style={styles.activeRequestTop}>
+              <Text style={styles.activeRequestEyebrow}>{serviceFor(active.serviceId).shortName.toUpperCase()} · {statusLabel(active.status).toUpperCase()}</Text>
+              <View style={styles.activeRequestLiveDot} />
+            </View>
+            <Text style={styles.activeRequestTitle}>{activeTitle}</Text>
+            <Text style={styles.activeRequestDescription}>{active.taskTitle} · {active.preferredWindow}</Text>
+            <View style={styles.activeRequestFooter}>
+              <Text style={styles.activeRequestTrust}>{active.helperId ? "Verified helper assigned" : "Matching nearby helpers"}</Text>
+              <Pressable accessibilityRole="button" onPress={() => openDetail(active, "home")} style={styles.activeTrackButton}>
+                <Text style={styles.activeTrackText}>Track</Text><Ionicons name="arrow-forward" size={14} color={C.primary} />
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+
+        <SectionHeading title="Services" action="See all" onAction={() => startCompose(null)} />
+        <View style={styles.homeServicesGrid}>
+          {visibleServices.map((service) => (
+            <Pressable accessibilityRole="button" key={service.id} onPress={() => startCompose(service.id)} style={({ pressed }) => [styles.homeServiceTile, pressed && styles.pressed]}>
+              <ServiceIcon service={service} size={22} />
+              <Text style={styles.homeServiceLabel} numberOfLines={1}>{service.shortName}</Text>
             </Pressable>
           ))}
+          {!serviceSearch.trim() ? (
+            <Pressable accessibilityRole="button" onPress={() => startCompose(null)} style={({ pressed }) => [styles.homeServiceTile, styles.homeMoreTile, pressed && styles.pressed]}>
+              <View style={styles.homeMoreIcon}><Ionicons name="ellipsis-horizontal" size={22} color={C.secondary} /></View>
+              <Text style={styles.homeServiceLabel}>More</Text>
+            </Pressable>
+          ) : null}
+          {serviceSearch.trim() && !visibleServices.length ? <View style={styles.serviceSearchEmpty}><Text style={styles.cardSub}>No matching service. Try another search.</Text></View> : null}
         </View>
 
-        <SectionHeading title="Your activity" action="View requests" onAction={() => setView("requests")} />
-        {active ? (
-          <Pressable accessibilityRole="button" onPress={() => openDetail(active, "home")} style={({ pressed }) => [styles.activityCard, pressed && styles.pressed]}>
-            <View style={styles.activityTop}><ServiceIcon service={serviceFor(active.serviceId)} size={21} /><StatusPill status={active.status} /></View>
-            <Text style={styles.cardTitle}>{active.taskTitle}</Text>
-            <Text style={styles.cardSub}>{active.address}</Text>
-            <View style={styles.progressTrack}><View style={[styles.progressFill, { width: (active.status === "matching" ? 18 : active.status === "assigned" ? 38 : active.status === "on_the_way" ? 58 : 78) + "%" }]} /></View>
-            <View style={styles.cardFooter}><Text style={styles.smallMuted}>Request {active.id}</Text><Text style={styles.linkText}>Track request <Ionicons name="arrow-forward" size={12} /></Text></View>
-          </Pressable>
-        ) : <View style={styles.simpleCard}><Text style={styles.cardSub}>No active requests right now. Your next request is only a few taps away.</Text></View>}
+        <SectionHeading title="Book again" />
+        {lastCompleted ? (
+          <View style={styles.rebookCard}>
+            <ServiceIcon service={serviceFor(lastCompleted.serviceId)} size={21} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle}>{lastCompleted.taskTitle}</Text>
+              <Text style={styles.rowSub}>Last completed · {lastCompleted.requestedOn}</Text>
+            </View>
+            <AppButton label="Rebook" compact variant="secondary" onPress={() => startCompose(lastCompleted.serviceId)} />
+          </View>
+        ) : (
+          <View style={styles.rebookCard}>
+            <View style={{ flex: 1 }}><Text style={styles.rowTitle}>Your first request starts here</Text><Text style={styles.rowSub}>Choose a service and we'll match you with a verified nearby helper.</Text></View>
+            <AppButton label="Request" compact onPress={() => startCompose(null)} />
+          </View>
+        )}
 
-        <SectionHeading title="Coming up" action="Routines" onAction={() => setView("routines")} />
-        {state.routines.filter((item) => item.active).slice(0, 2).map((routine) => (
-          <Pressable accessibilityRole="button" accessibilityLabel={`Edit routine ${routine.title}`} key={routine.id} onPress={() => openRoutineEditor(routine)} style={({ pressed }) => [styles.routinePreview, pressed && styles.pressed]}>
-            <ServiceIcon service={serviceFor(routine.serviceId)} size={19} />
-            <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{routine.title}</Text><Text style={styles.rowSub}>{routine.frequency} · {routine.nextDate}</Text></View>
-            <Ionicons name="chevron-forward" size={17} color={C.subtle} />
-          </Pressable>
-        ))}
-        {!state.routines.some((item) => item.active) ? <EmptyState icon="repeat-outline" title="No upcoming routines" detail="Set up regular help for cleaning, laundry or other household tasks." action="Create a routine" onAction={() => { setEditingRoutine(null); setReturnTab("routines"); setView("routine-compose"); }} /> : null}
+        {!routineHintDismissed ? (
+          <View style={styles.routineHintCard}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.routineHintTitle}>Save time with a routine</Text>
+              <Text style={styles.routineHintText}>Set regular laundry, cleaning or household help. Pause anytime.</Text>
+              <Pressable accessibilityRole="button" onPress={() => { setActivitySection("routines"); setView("requests"); }}><Text style={styles.linkText}>Set up a routine <Ionicons name="arrow-forward" size={12} /></Text></Pressable>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Dismiss routine suggestion" onPress={() => setRoutineHintDismissed(true)} style={styles.routineHintDismiss}><Ionicons name="close" size={16} color={C.secondary} /></Pressable>
+          </View>
+        ) : null}
       </ScrollView>
     );
   };
+
+  const activitySegmentControl = () => (
+    <View style={styles.activitySegments}>
+      {(["requests", "routines"] as const).map((section) => (
+        <Pressable accessibilityRole="button" accessibilityState={{ selected: activitySection === section }} key={section} onPress={() => setActivitySection(section)} style={[styles.activitySegment, activitySection === section && styles.activitySegmentActive]}>
+          <Text style={[styles.activitySegmentText, activitySection === section && styles.activitySegmentTextActive]}>{section === "requests" ? "Requests" : "Routines"}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
 
   const customerRequests = () => {
     const items = state.requests.filter((item) => requestFilter === "all" || (requestFilter === "completed" ? item.status === "completed" : requestFilter === "cancelled" ? item.status === "cancelled" : !["completed", "cancelled"].includes(item.status)));
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <ScreenHeading title="Your requests" subtitle="Keep track of the help you've arranged." right={<IconButton icon="add" label="Create a new request" onPress={() => startCompose(null)} />} />
-        <View style={styles.filterRow}>
-          {(["all", "active", "completed", "cancelled"] as const).map((filter) => (
-            <Pressable accessibilityRole="button" accessibilityState={{ selected: requestFilter === filter }} key={filter} onPress={() => setRequestFilter(filter)} style={[styles.filterChip, requestFilter === filter && styles.filterChipActive]}>
-              <Text style={[styles.filterText, requestFilter === filter && styles.filterTextActive]}>{filter === "all" ? "All" : filter === "active" ? "Active" : filter === "completed" ? "Completed" : "Cancelled"}</Text>
+        <ScreenHeading title="Activity" subtitle="Requests and recurring help, all in one place." right={<IconButton icon="add" label="Create a new request" onPress={() => startCompose(null)} />} />
+        {activitySegmentControl()}
+        {activitySection === "requests" ? <>
+          <View style={styles.filterRow}>
+            {(["all", "active", "completed", "cancelled"] as const).map((filter) => (
+              <Pressable accessibilityRole="button" accessibilityState={{ selected: requestFilter === filter }} key={filter} onPress={() => setRequestFilter(filter)} style={[styles.filterChip, requestFilter === filter && styles.filterChipActive]}>
+                <Text style={[styles.filterText, requestFilter === filter && styles.filterTextActive]}>{filter === "all" ? "All" : filter === "active" ? "Active" : filter === "completed" ? "Completed" : "Cancelled"}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {items.length ? items.map((request) => (
+            <Pressable accessibilityRole="button" key={request.id} onPress={() => openDetail(request, "requests")} style={({ pressed }) => [styles.requestCard, pressed && styles.pressed]}>
+              <View style={styles.requestCardTop}><ServiceIcon service={serviceFor(request.serviceId)} size={21} /><StatusPill status={request.status} /></View>
+              <Text style={styles.cardTitle}>{request.taskTitle}</Text>
+              <Text style={styles.cardSub}>{request.address}</Text>
+              <View style={styles.cardFooter}><Text style={styles.smallMuted}>{request.requestedOn}</Text><Ionicons name="chevron-forward" size={17} color={C.subtle} /></View>
             </Pressable>
-          ))}
-        </View>
-        {items.length ? items.map((request) => (
-          <Pressable accessibilityRole="button" key={request.id} onPress={() => openDetail(request, "requests")} style={({ pressed }) => [styles.requestCard, pressed && styles.pressed]}>
-            <View style={styles.requestCardTop}><ServiceIcon service={serviceFor(request.serviceId)} size={21} /><StatusPill status={request.status} /></View>
-            <Text style={styles.cardTitle}>{request.taskTitle}</Text>
-            <Text style={styles.cardSub}>{request.address}</Text>
-            <View style={styles.cardFooter}><Text style={styles.smallMuted}>{request.id} · {request.requestedOn}</Text><Ionicons name="chevron-forward" size={17} color={C.subtle} /></View>
-          </Pressable>
-        )) : <EmptyState icon="file-tray-outline" title="Nothing here yet" detail="Requests in this category will appear here." action="Request a service" onAction={() => startCompose(null)} />}
+          )) : <EmptyState icon="file-tray-outline" title="Nothing here yet" detail="Requests in this category will appear here." action="Request a service" onAction={() => startCompose(null)} />}
+        </> : <>
+          <View style={styles.infoStrip}><Ionicons name="repeat-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>A routine is a schedule. Each visit is still matched to an available helper.</Text></View>
+          {state.routines.length ? state.routines.map((routine) => <RoutineCard key={routine.id} routine={routine} onToggle={() => setState((previous) => ({ ...previous, routines: previous.routines.map((item) => item.id === routine.id ? { ...item, active: !item.active } : item) }))} onEdit={() => openRoutineEditor(routine)} onDelete={() => deleteRoutine(routine)} />) : <EmptyState icon="repeat-outline" title="No routines yet" detail="Create a schedule for regular household help." action="Create a routine" onAction={() => { setEditingRoutine(null); setReturnTab("requests"); setView("routine-compose"); }} />}
+          <AppButton label="Create a routine" icon="add" variant="secondary" onPress={() => { setEditingRoutine(null); setReturnTab("requests"); setView("routine-compose"); }} />
+        </>}
       </ScrollView>
     );
   };
@@ -1236,8 +1299,8 @@ function NativeApp() {
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
       <ScreenHeading title="Your routines" subtitle="Set up regular help that keeps life moving." />
       <View style={styles.infoStrip}><Ionicons name="repeat-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>A routine is a schedule. Each visit is still matched to an available helper.</Text></View>
-      {state.routines.length ? state.routines.map((routine) => <RoutineCard key={routine.id} routine={routine} onToggle={() => setState((previous) => ({ ...previous, routines: previous.routines.map((item) => item.id === routine.id ? { ...item, active: !item.active } : item) }))} onEdit={() => openRoutineEditor(routine)} onDelete={() => deleteRoutine(routine)} />) : <EmptyState icon="repeat-outline" title="No routines yet" detail="Create a schedule for regular household help." action="Create a routine" onAction={() => { setEditingRoutine(null); setReturnTab("routines"); setView("routine-compose"); }} />}
-      <AppButton label="Create a routine" icon="add" variant="secondary" onPress={() => { setEditingRoutine(null); setReturnTab("routines"); setView("routine-compose"); }} />
+      {state.routines.length ? state.routines.map((routine) => <RoutineCard key={routine.id} routine={routine} onToggle={() => setState((previous) => ({ ...previous, routines: previous.routines.map((item) => item.id === routine.id ? { ...item, active: !item.active } : item) }))} onEdit={() => openRoutineEditor(routine)} onDelete={() => deleteRoutine(routine)} />) : <EmptyState icon="repeat-outline" title="No routines yet" detail="Create a schedule for regular household help." action="Create a routine" onAction={() => { setEditingRoutine(null); setReturnTab("requests"); setView("routine-compose"); }} />}
+      <AppButton label="Create a routine" icon="add" variant="secondary" onPress={() => { setEditingRoutine(null); setReturnTab("requests"); setView("routine-compose"); }} />
     </ScrollView>
   );
 
@@ -1247,7 +1310,7 @@ function NativeApp() {
     const liveMessages = selectedCaseId ? remoteSupportMessages.filter((message) => message.case_id === selectedCaseId) : [];
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <ScreenHeading title="Inbox" subtitle="Messages and reports connected to your service requests." />
+        <ScreenHeading title="Messages" subtitle="Support conversations and service updates for your requests." />
         {remoteCases.length ? <>
           <SectionHeading title="Your support cases" />
           {remoteCases.map((item) => {
@@ -1317,10 +1380,10 @@ function NativeApp() {
   };
 
   const helperJobs = () => {
-    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="jobs" work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
+    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
     if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="My jobs" onBack={goBack} /><View style={styles.subPageContent}><Text style={styles.formTitle}>Live jobs unavailable</Text><Text style={styles.formSubtitle}>{helperSessionMessage}</Text><AppButton label="Refresh eligibility" onPress={() => { void refreshLiveHelperWork(); }} /></View></View>;
     const jobs = state.requests.filter((item) => item.helperId === currentHelper.id && item.status !== "cancelled");
-    return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}><View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>DEMO PREVIEW · Sample jobs are stored only on this device.</Text></View><ScreenHeading title="My jobs" subtitle="Manage sample jobs in the preview." />{jobs.length ? jobs.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="briefcase-outline" title="No jobs assigned" detail="Accepted requests will appear here." />}</ScrollView>;
+    return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}><View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>DEMO PREVIEW · Sample offers and jobs are stored only on this device.</Text></View><ScreenHeading title="Jobs" subtitle="Incoming requests and work you've accepted." /><SectionHeading title="New requests" />{!state.helperOnline ? <EmptyState icon="pause-circle-outline" title="You're offline" detail="Turn your status on from the Home tab." /> : eligibleRequests.length ? eligibleRequests.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="search-outline" title="No new requests" detail="Matching offers appear when your services and area fit." />}<SectionHeading title="Active jobs" />{jobs.length ? jobs.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="briefcase-outline" title="No active jobs" detail="Accepted requests will appear here." />}</ScrollView>;
   };
 
   const customerYou = () => (
@@ -1338,7 +1401,7 @@ function NativeApp() {
       <MenuRow icon="person-outline" title="Personal details" detail={state.phone || "Add or update your contact details"} onPress={() => { setReturnTab("you"); setView("profile-edit"); }} />
       {state.helperApplication ? <MenuRow icon="briefcase-outline" title="Helper application" detail={state.helperApplication.remoteStatus?.replaceAll("_", " ") || "View your application status"} onPress={() => { setReturnTab("you"); setView(state.helperApplication?.remoteStatus === "more_information_required" ? "helper-application-edit" : "application-status"); }} /> : <MenuRow icon="briefcase-outline" title="Become a helper" detail="Apply to offer services in your neighbourhood" onPress={() => { setReturnTab("you"); setView("helper-application-edit"); }} />}
       <MenuRow icon="location-outline" title="Saved addresses" detail={`${state.savedAddresses.length} saved address${state.savedAddresses.length === 1 ? "" : "es"}`} onPress={() => { setReturnTab("you"); setView("addresses"); }} />
-      <MenuRow icon="repeat-outline" title="Service routines" detail={`${state.routines.filter((item) => item.active).length} active routine${state.routines.filter((item) => item.active).length === 1 ? "" : "s"}`} onPress={() => setView("routines")} />
+      <MenuRow icon="repeat-outline" title="Service routines" detail={`${state.routines.filter((item) => item.active).length} active routine${state.routines.filter((item) => item.active).length === 1 ? "" : "s"}`} onPress={() => { setActivitySection("routines"); setView("requests"); }} />
       <MenuRow icon="notifications-outline" title="Notification preferences" detail="Choose the updates you receive" onPress={() => { setReturnTab("you"); setView("notification-settings"); }} />
       <MenuRow icon="card-outline" title="Payments and receipts" detail="Checkout, payment status and receipts" onPress={() => { setReturnTab("you"); setView("payments"); }} />
       <SectionHeading title="Help and privacy" />
@@ -1374,7 +1437,7 @@ function NativeApp() {
         <MenuRow icon="settings-outline" title="Availability" detail={availabilityLabel} onPress={() => { if (isLiveApproved) void changeHelperAvailability(liveAvailability !== "online"); else if (!isLiveBlocked) setState((previous) => ({ ...previous, helperOnline: !previous.helperOnline })); else Alert.alert("Verification required", helperSessionMessage); }} />
         <MenuRow icon="notifications-outline" title="Notifications" detail="Matching offers and active job updates" onPress={() => { setReturnTab("you"); setView("notifications"); }} />
         <MenuRow icon="calendar-outline" title="Working hours" detail={state.helperAvailabilitySchedule.days.length ? state.helperAvailabilitySchedule.days.map((day) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day]).join(" · ") + " · " + state.helperAvailabilitySchedule.startTime + "–" + state.helperAvailabilitySchedule.endTime : "No working days selected"} onPress={() => { setReturnTab("you"); setView("helper-schedule"); }} />
-        <MenuRow icon="wallet-outline" title="Earnings & payouts" detail="Payouts are not connected yet" onPress={() => { setReturnTab("you"); setView("earnings"); }} />
+        <MenuRow icon="wallet-outline" title="Earnings & payouts" detail="Payouts are not connected yet" onPress={() => setView("earnings")} />
         <MenuRow icon="help-circle-outline" title="Help Centre" detail="Helper guidance and common questions" onPress={() => { setReturnTab("you"); setView("help-centre"); }} />
         <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Location, customer privacy and job completion" onPress={() => { setReturnTab("you"); setView("trust-safety"); }} />
         <MenuRow icon="lock-closed-outline" title="Data & privacy" detail="What stays on this device and how to clear it" onPress={() => { setReturnTab("you"); setView("privacy-data"); }} />
@@ -1388,7 +1451,7 @@ function NativeApp() {
   let body: React.ReactNode = null;
   if (view === "home") body = state.mode === "customer" ? customerHome() : helperHome();
   else if (view === "requests") body = state.mode === "customer" ? customerRequests() : helperRequests();
-  else if (view === "routines") body = customerRoutines();
+  else if (view === "routines") body = customerRequests();
   else if (view === "inbox") body = state.mode === "customer" ? customerInbox() : <HelperInboxScreen messages={state.helperMessages} onBack={goBack} onSend={(message) => setState((previous) => ({ ...previous, helperMessages: [...previous.helperMessages, { id: "helper-msg-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 5), author: "helper", text: message, time: "Just now" }] }))} />;
   else if (view === "jobs") body = helperJobs();
   else if (view === "you") body = state.mode === "customer" ? customerYou() : helperYou();
@@ -1414,23 +1477,22 @@ function NativeApp() {
   else if (view === "issue-report" && reportingRequest) body = <IssueReportScreen request={reportingRequest} existingCase={state.supportCases.find((item) => item.requestId === reportingRequest.id)} onBack={() => setView("request-detail")} onSave={saveIssueReport} />;
   else if (view === "helper-schedule") body = <HelperScheduleScreen schedule={state.helperAvailabilitySchedule} onBack={goBack} onSave={(schedule) => { setState((previous) => ({ ...previous, helperAvailabilitySchedule: schedule })); setView("you"); Alert.alert("Working hours saved", "Your preferred hours are saved in this device preview. They are not shared with a live matching service."); }} />;
   else if (view === "payments") body = <PaymentsScreen request={state.requests.find((item) => item.id === selectedRequestId) ?? null} onBack={goBack} onPaid={() => { void (async () => { try { const rows = await getCustomerRequests(); const latest = rows.find((item) => item.id === selectedRequestId); if (latest) patchRequest(latest.id, mapRemoteCustomerRequest(latest)); } catch { /* The next screen refresh will reload the latest payment state. */ } setView("request-detail"); })(); }} onHelp={() => { setReturnTab("payments"); setView("help-centre"); }} />;
-  else if (view === "earnings") body = <EarningsScreen onBack={goBack} onHelp={() => { setReturnTab("earnings"); setView("help-centre"); }} />;
+  else if (view === "earnings") body = <EarningsScreen showBack={false} onBack={goBack} onHelp={() => { setReturnTab("earnings"); setView("help-centre"); }} />;
   else if (view === "help-centre") body = <HelpCentreScreen mode={state.mode} onBack={goBack} onContact={openSupport} onCall={() => { void callOfficialSupport(); }} />;
 
-  const isTabView = ["home", "requests", "routines", "jobs", "you"].includes(view) || (view === "inbox" && state.mode === "customer");
+  const isTabView = ["home", "requests", "routines", "jobs", "earnings", "you"].includes(view) || (view === "inbox" && state.mode === "customer");
   const tabs: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap; activeIcon: keyof typeof Ionicons.glyphMap }[] = state.mode === "customer"
     ? [
       { id: "home", label: "Home", icon: "home-outline", activeIcon: "home" },
-      { id: "requests", label: "Requests", icon: "clipboard-outline", activeIcon: "clipboard" },
-      { id: "routines", label: "Routines", icon: "repeat-outline", activeIcon: "repeat" },
-      { id: "inbox", label: "Inbox", icon: "chatbubble-ellipses-outline", activeIcon: "chatbubble-ellipses" },
-      { id: "you", label: "You", icon: "person-outline", activeIcon: "person" }
+      { id: "requests", label: "Activity", icon: "calendar-outline", activeIcon: "calendar" },
+      { id: "inbox", label: "Messages", icon: "chatbubble-ellipses-outline", activeIcon: "chatbubble-ellipses" },
+      { id: "you", label: "Account", icon: "person-outline", activeIcon: "person" }
     ]
     : [
       { id: "home", label: "Home", icon: "home-outline", activeIcon: "home" },
-      { id: "requests", label: "Requests", icon: "grid-outline", activeIcon: "grid" },
       { id: "jobs", label: "Jobs", icon: "briefcase-outline", activeIcon: "briefcase" },
-      { id: "you", label: "Profile", icon: "person-outline", activeIcon: "person" }
+      { id: "earnings", label: "Earnings", icon: "wallet-outline", activeIcon: "wallet" },
+      { id: "you", label: "Account", icon: "person-outline", activeIcon: "person" }
     ];
 
   if (!loaded) {
@@ -1764,10 +1826,11 @@ This is the amount Neighbourhood Help will send to Paystack. Check it before con
   </View>;
 }
 
-function EarningsScreen({ onBack, onHelp }: { onBack: () => void; onHelp: () => void }) {
+function EarningsScreen({ onBack, onHelp, showBack = true }: { onBack: () => void; onHelp: () => void; showBack?: boolean }) {
   return <View style={styles.flex}>
-    <BackHeader title="Earnings & payouts" onBack={onBack} />
-    <ScrollView contentContainerStyle={styles.subPageContent}>
+    {showBack ? <BackHeader title="Earnings & payouts" onBack={onBack} /> : null}
+    <ScrollView contentContainerStyle={showBack ? styles.subPageContent : styles.scrollContent}>
+      {!showBack ? <ScreenHeading title="Earnings" subtitle="Your completed work and payouts will appear here." /> : null}
       <View style={styles.placeholderHero}><View style={styles.placeholderIcon}><Ionicons name="wallet-outline" size={25} color={C.primary} /></View><Text style={styles.placeholderTitle}>Payouts aren't connected yet.</Text><Text style={styles.placeholderSub}>This preview does not calculate earnings, service fees, available balances or payout dates. No income figures are shown because no real transactions exist.</Text></View>
       <Text style={styles.opsSectionTitle}>What will appear here later</Text>
       {["A breakdown of completed and eligible jobs.", "Clear earnings, platform fees and adjustments.", "Verified payout account and payment status.", "Payout history, receipts and support for payment issues."].map((item) => <View key={item} style={styles.futureListRow}><Ionicons name="checkmark-circle-outline" size={17} color={C.primary} /><Text style={styles.futureListText}>{item}</Text></View>)}
@@ -2805,6 +2868,37 @@ const styles = StyleSheet.create({
   sectionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 21, marginBottom: 12 },
   sectionTitle: { color: C.ink, fontSize: 15, fontWeight: "700" },
   sectionAction: { color: C.primary, fontSize: 12, fontWeight: "700" },
+  homeSearch: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 15, borderRadius: 17, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 10 },
+  homeSearchInput: { flex: 1, minHeight: 48, color: C.ink, fontSize: 14, paddingVertical: 8 },
+  homeTrustLine: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 7, paddingHorizontal: 3 },
+  homeTrustText: { color: C.secondary, fontSize: 10, fontWeight: "600" },
+  homeTrustDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: C.subtle, marginHorizontal: 2 },
+  activeRequestCard: { backgroundColor: C.primaryDark, borderRadius: 20, padding: 16, marginTop: 12, overflow: "hidden" },
+  activeRequestTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  activeRequestEyebrow: { color: "#D9EEE4", fontSize: 9, fontWeight: "800", letterSpacing: 1 },
+  activeRequestLiveDot: { width: 8, height: 8, borderRadius: 5, backgroundColor: "#F4A52B" },
+  activeRequestTitle: { color: "#FFFFFF", fontSize: 17, lineHeight: 22, fontWeight: "800", marginTop: 9 },
+  activeRequestDescription: { color: "#D7E9E0", fontSize: 11, marginTop: 4 },
+  activeRequestFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 14 },
+  activeRequestTrust: { color: "#D7E9E0", fontSize: 10, fontWeight: "600" },
+  activeTrackButton: { backgroundColor: "#FFFFFF", borderRadius: 999, minHeight: 34, paddingHorizontal: 13, flexDirection: "row", alignItems: "center", gap: 6 },
+  activeTrackText: { color: C.primary, fontSize: 11, fontWeight: "800" },
+  homeServicesGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10, marginTop: 2 },
+  homeServiceTile: { width: "23.5%", minHeight: 91, borderRadius: 16, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", paddingHorizontal: 5, paddingVertical: 10, gap: 7 },
+  homeServiceLabel: { color: C.ink, fontSize: 10, fontWeight: "700" },
+  homeMoreTile: { backgroundColor: C.surfaceMuted, borderStyle: "dashed" },
+  homeMoreIcon: { width: 43, height: 43, borderRadius: 14, backgroundColor: C.line, alignItems: "center", justifyContent: "center" },
+  serviceSearchEmpty: { width: "100%", paddingVertical: 14, paddingHorizontal: 8 },
+  rebookCard: { flexDirection: "row", alignItems: "center", gap: 11, padding: 13, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 17 },
+  routineHintCard: { flexDirection: "row", alignItems: "flex-start", backgroundColor: C.amberSoft, borderRadius: 15, padding: 14, marginTop: 14, gap: 10 },
+  routineHintTitle: { color: C.ink, fontSize: 12, fontWeight: "800" },
+  routineHintText: { color: C.secondary, fontSize: 11, lineHeight: 16, marginTop: 3, marginBottom: 8 },
+  routineHintDismiss: { width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.7)" },
+  activitySegments: { flexDirection: "row", backgroundColor: C.surfaceMuted, padding: 4, borderRadius: 14, marginBottom: 14 },
+  activitySegment: { flex: 1, minHeight: 38, borderRadius: 11, alignItems: "center", justifyContent: "center" },
+  activitySegmentActive: { backgroundColor: C.surface, shadowColor: "#000000", shadowOpacity: 0.06, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
+  activitySegmentText: { color: C.secondary, fontSize: 12, fontWeight: "700" },
+  activitySegmentTextActive: { color: C.primary },
   serviceGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 10 },
   serviceTile: { width: "48.2%", minHeight: 116, borderRadius: 17, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, padding: 13, justifyContent: "space-between" },
   serviceIconWrap: { width: 43, height: 43, borderRadius: 14, alignItems: "center", justifyContent: "center" },
