@@ -1,38 +1,74 @@
 # Neighbourhood Help — backend implementation status
 
-**Last updated:** 12 December 2026
+**Last updated:** 13 December 2026
 
-## Implemented
+## Current architecture
 
-- Dedicated Node.js 22+/TypeScript API package under `backend/`, with Express, strict environment validation, security headers, CORS allow-list, request IDs and consistent errors.
-- PostgreSQL database created separately for Neighbourhood Help in Supabase (London, `eu-west-2`). The existing Steth.3 project was not modified.
-- Three tracked migrations applied successfully. Database verification returned 38 public tables with RLS enabled on all 38, 10 active services and 8 active areas. No anon/authenticated table policies were created; data access is through the private API connection.
-- Identity and access tables for users, customer/helper roles, password hashes and revocable/rotating refresh sessions.
-- Helper application and evidence metadata tables, reviewer decision history and audit trail.
-- Request/offer/assignment/state-event, completion-token hash, routine/occurrence, request-scoped location, review, support, notification, payment/payout, outbox and idempotency tables.
-- API endpoints: `POST /v1/auth/register`, `/verify-email`, `/resend-verification`, `/login`, `/refresh`, `/logout`; `GET /v1/me`; `GET /v1/catalog/services`, `/areas`; `POST/GET /v1/requests`, `GET /v1/requests/:id`, `POST /v1/requests/:id/cancel`; `POST /v1/helper-applications`, `GET /v1/helper-applications/me`, and reviewer-only `POST /v1/helper-applications/:id/decision`.
-- Request creation is server validated and idempotent. Cancellation is server-side restricted to matching/assigned requests. No price, assignment, completion code or helper approval is trusted from the phone.
-- Reviewer approval is blocked unless clean, privately stored and reviewed profile-photo/identity evidence records exist. Local camera/gallery URIs are not accepted as evidence uploads.
-- Supabase Edge Function `neighbourhood-help-api` deployed with JWT gateway verification disabled and a strict GET-only surface. It uses the function runtime service key internally and returns only health, active services and active neighbourhood areas. Live checks passed: database connected, 10 services, 8 areas.
-- Expo startup now checks the live Supabase API through a client-safe publishable key and reports the connection status. The publishable key is public by design; no service-role key is bundled into the app.
-- GitHub dependency vulnerability alerts enabled for the public repository.
-- Backend TypeScript typecheck, production build and 3 request-state unit tests pass.
+The Expo app connects directly to the Neighbourhood Help Supabase project (`czfkfufhpigdxgaooaua`) with a client-safe publishable key. Public catalogue reads use `neighbourhood-help-api`; authenticated customer, helper, support, privacy, location and administrative workflows use purpose-specific Supabase Edge Functions.
 
-## Not yet live or complete
+A separate Node.js 22+/TypeScript API package exists under `backend/`, with an Express application, PostgreSQL migrations, security middleware and domain routes. That full Node API is **not deployed**. Do not confuse it with the live Supabase Edge Functions.
 
-- The full Node.js API has not yet been deployed. Only the read-only catalogue/area Supabase Edge Function is live; authentication, request writes and private user data remain unconnected.
-- The mobile app now performs a live Supabase health/catalogue/area read on startup, but sign-up, login, requests, routines, reviews, support and helper workflows still use local AsyncStorage/demo state.
-- SMTP is not configured, so real verification emails and password-reset emails cannot yet be delivered.
-- Private object storage, file scanning, signed upload/download URLs and document-retention jobs are not implemented; helper document upload is deliberately disabled.
-- Automatic matching workers, offer expiry/retry, atomic helper offer acceptance endpoints and helper job-state endpoints are not implemented yet.
-- Real-time subscriptions, push notification delivery, request-scoped server location endpoints and retention workers are not implemented yet.
-- No payment provider, pricing rules, refunds, chargebacks or payouts are connected. Payment tables are schema only.
-- Operations console, support agent API, account deletion/export and complete security/concurrency end-to-end tests remain future work.
+## Implemented and deployed
 
-## Local backend setup
+- Dedicated Supabase project in London (`eu-west-2`) with 47 public tables in the current inventory.
+- Row-level security enabled on the reviewed application data tables. Sensitive operations are performed through authenticated Edge Functions and server-side database functions.
+- 18 active Edge Functions in the current deployment inventory, covering:
+  - public health, service catalogue and neighbourhood areas;
+  - customer request creation, listing and cancellation;
+  - helper applications and private evidence uploads;
+  - helper work, offer responses, availability schedules and phone-verification endpoints;
+  - request price negotiation and private customer/helper chats;
+  - request-scoped live-location sharing;
+  - customer routines, reviews, support cases/messages and notification preferences;
+  - user notification retrieval, push-token registration and dispatch;
+  - helper verification review and admin operations;
+  - privacy export/deletion requests;
+  - Paystack quote, checkout and verification endpoints.
+- Mobile client functions in `src/native/api.ts` are wired from `App.tsx` for the implemented signed-in paths. These include email/password auth, customer request creation/listing/cancellation, helper application and evidence upload, helper work/offer/job status, working hours, price negotiation, chat, live location, notifications, routines, reviews, support, privacy requests, payment quote/checkout calls and admin operations.
+- Request creation is server-validated and idempotent. Pricing/assignment and request-state decisions are not trusted from the phone.
+- Helper matching checks active account status, approved helper and service, verified profile photo and phone, online state, current location, service radius, capacity and saved working hours using `Africa/Lagos`.
+- Request offers expire after 15 minutes. The recurring request operations job rechecks eligible unmatched requests and processes the outbox.
+- Customer/helper price negotiation is persisted server-side. Agreement is locked before assignment.
+- Completion requires the helper to mark the job ready and the customer to confirm using the private six-digit completion code. Payment eligibility is restricted to completed requests after customer confirmation.
+- Request-scoped live-location sharing is private to the assigned helper and matching customer, with explicit start/stop behaviour and terminal-state cleanup.
+- Helper online presence is refreshed from foreground GPS heartbeats. Stale helper locations are rejected for new matching and stale online helpers are automatically moved offline.
+- Helper working hours are persisted remotely and enforced again by server-side matching.
+- Customer routines, reviews, support cases/messages and notification preferences use authenticated remote workflows.
+- Notification preferences and database outbox processing create in-app notifications. Expo push-token registration is implemented; actual external push delivery still depends on provider credentials.
+- Helper identity evidence is uploaded through signed URLs into the private `helper-verification-evidence` bucket. Upload finalization checks ownership, MIME type, byte size, file signature and SHA-256, and records the file in quarantine.
+- The verification review API only creates short-lived private view links for scan-clean evidence and requires a separate human reviewer decision. Application approval is blocked until the profile photo and both ID sides are uploaded, scan-clean and accepted by review.
+- A ClamAV scanner worker is present under `scanner/`. It checks quarantined files, verifies size/checksum again, scans in a private container and reports results through a service-role-only RPC. The database RPC is restricted to `postgres` and `service_role`.
+- A GitHub Actions workflow now builds the scanner image, checks non-root filesystem permissions, refreshes ClamAV signatures and runs a harmless EICAR detection test. The workflow result must pass before the image is treated as validated.
+- GitHub Actions runs the mobile tests, TypeScript checks and Android/iOS JavaScript bundle exports. The backend package has separate typecheck, test and build checks.
 
-See [`backend/README.md`](../backend/README.md). Use separate staging/production credentials. Never put `DATABASE_URL`, JWT secrets, SMTP credentials or storage secrets in the Expo client or commit them to Git.
+## Active scheduled database jobs
+
+The current database schedule contains four active jobs:
+
+1. Every minute: expire helper offers, retry matching for eligible requests and process supported outbox notification events.
+2. Every minute: create due customer recurring requests.
+3. Every five minutes: remove expired live-location updates.
+4. Every minute: set helpers offline and clear presence coordinates when their latest location heartbeat is older than ten minutes.
+
+## Provider and deployment blockers
+
+These are intentionally not treated as complete:
+
+- **Phone OTP:** Supabase phone auth is disabled and Twilio credentials are not configured. The helper phone-verification endpoint is not usable until this is configured.
+- **Google sign-in:** Google OAuth credentials are not configured.
+- **Email verification/password reset:** email auth exists, but SMTP delivery is not configured.
+- **Push delivery:** device-token registration is implemented; Firebase FCM V1 credentials and a fresh native build are still required for Android delivery. APNs credentials are required for iOS delivery.
+- **Private document scanner:** worker source and image CI are present, but the scanner has not been deployed to a private container host with `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` configured as protected secrets. Until the scanner runs, uploaded evidence remains quarantined and reviewers cannot approve helpers.
+- **Payments:** Paystack backend endpoint supports the payment flow and idempotency checks, but `PAYSTACK_SECRET_KEY` is not configured in Supabase. Real customer checkout/settlement remains disabled.
+- **Helper payouts:** the payout ledger table exists, but there is no active Paystack transfer recipient/transfer/webhook workflow. No helper payout should be reported as available.
+- **Private file retention and complete deletion/export operations:** API requests are available, but the operational lifecycle still needs security and end-to-end verification.
+- **Node API hosting:** the separate Express API package has not been deployed; the app uses Supabase Edge Functions for the current connected workflows.
+- **Real-device QA:** CI exports and domain tests do not replace testing with actual customer/helper accounts on physical Android/iOS devices. Background location is not implemented.
 
 ## Release boundary
 
-The new API and database are a backend foundation, not a claim that the full product is production-ready. Keep customer-facing previews clearly labelled until mobile API integration, private evidence storage, matching, support/safety, notification and payment workflows have been completed and tested.
+The app has live Supabase-connected workflows, but it is not yet production-ready. Keep phone OTP, Google sign-in, push delivery, payments, payouts and helper verification clearly labelled as unavailable until their required providers and private services are configured and tested. Do not bypass evidence quarantine, manually mark documents clean, bundle service-role keys into the app, or ship an old APK as the latest build.
+
+## Local backend package
+
+See [`backend/README.md`](../backend/README.md). Keep staging and production credentials separate. Never put `DATABASE_URL`, JWT secrets, SMTP credentials, storage secrets or service-role keys in Expo client code or Git.
