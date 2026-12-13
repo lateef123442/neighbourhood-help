@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo, Alert, Animated, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet,
-  Switch, Text, TextInput, View
+  Switch, Text as NativeText, TextInput as NativeTextInput, View
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { palette as C } from "./theme";
@@ -52,6 +52,24 @@ function Field({ label, value, onChangeText, placeholder, keyboardType, secureTe
     accessibilityLabel={label} value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={C.subtle}
     keyboardType={keyboardType ?? "default"} secureTextEntry={secureTextEntry} autoCapitalize={autoCapitalize}
     autoCorrect={false} style={s.field} /></View>;
+}
+
+function poppinsFamily(weight: unknown, existing?: string): string {
+  if (existing) return existing;
+  const value = String(weight ?? "400");
+  if (value === "900") return "Poppins_900Black";
+  if (value === "800") return "Poppins_800ExtraBold";
+  if (value === "700" || value === "bold") return "Poppins_700Bold";
+  if (value === "600") return "Poppins_600SemiBold";
+  return "Poppins_400Regular";
+}
+function Text(props: React.ComponentProps<typeof NativeText>) {
+  const flat = StyleSheet.flatten(props.style) ?? {};
+  return <NativeText {...props} style={[props.style, { fontFamily: poppinsFamily(flat.fontWeight, flat.fontFamily) }]} />;
+}
+function TextInput(props: React.ComponentProps<typeof NativeTextInput>) {
+  const flat = StyleSheet.flatten(props.style) ?? {};
+  return <NativeTextInput {...props} style={[props.style, { fontFamily: poppinsFamily(flat.fontWeight, flat.fontFamily) }]} />;
 }
 
 function normalizeNigeriaPhoneInput(value: string): string {

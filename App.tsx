@@ -1,8 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AccessibilityInfo, ActivityIndicator, Alert, Animated, AppState as NativeAppState, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView,
-  Share, StatusBar, StyleSheet, Switch, Text, TextInput, View
+  Share, StatusBar, StyleSheet, Switch, Text as NativeText, TextInput as NativeTextInput, View
 } from "react-native";
+import { useFonts } from "expo-font";
+import { Poppins_400Regular } from "@expo-google-fonts/poppins/400Regular";
+import { Poppins_600SemiBold } from "@expo-google-fonts/poppins/600SemiBold";
+import { Poppins_700Bold } from "@expo-google-fonts/poppins/700Bold";
+import { Poppins_800ExtraBold } from "@expo-google-fonts/poppins/800ExtraBold";
+import { Poppins_900Black } from "@expo-google-fonts/poppins/900Black";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -35,6 +41,24 @@ function mapRemoteHelperApplication(remote: { full_name: string; phone_e164: str
     status: "pending", submittedAt: remote.submitted_at ?? new Date().toISOString(), remoteStatus: remote.status,
     evidenceStatus: evidence,
   };
+}
+
+function poppinsFamily(weight: unknown, existing?: string): string {
+  if (existing) return existing;
+  const value = String(weight ?? "400");
+  if (value === "900") return "Poppins_900Black";
+  if (value === "800") return "Poppins_800ExtraBold";
+  if (value === "700" || value === "bold") return "Poppins_700Bold";
+  if (value === "600") return "Poppins_600SemiBold";
+  return "Poppins_400Regular";
+}
+function Text(props: React.ComponentProps<typeof NativeText>) {
+  const flat = StyleSheet.flatten(props.style) ?? {};
+  return <NativeText {...props} style={[props.style, { fontFamily: poppinsFamily(flat.fontWeight, flat.fontFamily) }]} />;
+}
+function TextInput(props: React.ComponentProps<typeof NativeTextInput>) {
+  const flat = StyleSheet.flatten(props.style) ?? {};
+  return <NativeTextInput {...props} style={[props.style, { fontFamily: poppinsFamily(flat.fontWeight, flat.fontFamily) }]} />;
 }
 
 function haptic() { Haptics.selectionAsync().catch(() => undefined); }
@@ -3598,6 +3622,10 @@ class StartupErrorBoundary extends React.Component<React.PropsWithChildren, { me
 }
 
 export default function App() {
+  const [fontsLoaded, fontError] = useFonts({
+    Poppins_400Regular, Poppins_600SemiBold, Poppins_700Bold, Poppins_800ExtraBold, Poppins_900Black,
+  });
+  if (!fontsLoaded && !fontError) return <SafeAreaProvider><View style={{ flex: 1, backgroundColor: C.background, alignItems: "center", justifyContent: "center", gap: 10 }}><ActivityIndicator color={C.primary} /><NativeText style={{ color: C.secondary, fontSize: 11 }}>Loading Neighbourhood Help…</NativeText></View></SafeAreaProvider>;
   return <SafeAreaProvider><StartupErrorBoundary><NativeApp /></StartupErrorBoundary></SafeAreaProvider>;
 }
 
