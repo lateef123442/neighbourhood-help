@@ -38,7 +38,7 @@ A separate Node.js 22+/TypeScript API package exists under `backend/`, with an E
 - Helper identity evidence is uploaded through signed URLs into the private `helper-verification-evidence` bucket. Upload finalization checks ownership, MIME type, byte size, file signature and SHA-256, and records the file in quarantine.
 - The verification review API only creates short-lived private view links for scan-clean evidence and requires a separate human reviewer decision. Application approval is blocked until the profile photo and both ID sides are uploaded, scan-clean and accepted by review.
 - A ClamAV scanner worker is present under `scanner/`. It checks quarantined files, verifies size/checksum again, scans in a private container and reports results through a service-role-only RPC. The database RPC is restricted to `postgres` and `service_role`.
-- A GitHub Actions workflow now builds the scanner image, checks non-root filesystem permissions, refreshes ClamAV signatures and runs a harmless EICAR detection test. The workflow result must pass before the image is treated as validated.
+- A GitHub Actions workflow now builds the scanner image, checks non-root filesystem permissions, refreshes ClamAV signatures and runs a harmless EICAR detection test. The scanner image validation workflow passed on 13 December 2026. The worker still needs deployment to a private container host before evidence scans can run.
 - GitHub Actions runs the mobile tests, TypeScript checks and Android/iOS JavaScript bundle exports. The backend package has separate typecheck, test and build checks.
 
 ## Active scheduled database jobs
