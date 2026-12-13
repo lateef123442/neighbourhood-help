@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  AccessibilityInfo, Alert, Animated, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet,
+  AccessibilityInfo, Alert, Animated, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet,
   Switch, Text, TextInput, View
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { palette as C } from "./theme";
 import * as ImagePicker from "expo-image-picker";
+import * as Location from "expo-location";
 import { SERVICES, SERVICE_AREAS } from "./model";
 import type { HelperApplicationDraft } from "./model";
 export type { HelperApplicationDraft } from "./model";
@@ -16,6 +17,9 @@ export interface CustomerEntryProfile {
   phone: string;
   area: string;
   address: string;
+  howHeardAboutUs: string;
+  latitude: number;
+  longitude: number;
 }
 interface Props {
   hasApplication?: HelperApplicationDraft | null;
@@ -151,8 +155,11 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   const [confirmPassword, setConfirmPassword] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [area, setArea] = useState("Yaba");
+  const [area, setArea] = useState("");
   const [address, setAddress] = useState("");
+  const [howHeardAboutUs, setHowHeardAboutUs] = useState("");
+  const [locationPoint, setLocationPoint] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [locationStatus, setLocationStatus] = useState<"idle" | "loading" | "granted" | "denied" | "error">("idle");
   const [onboardingStep, setOnboardingStep] = useState(0);
   const [helperStep, setHelperStep] = useState(0);
   const [selectedServices, setSelectedServices] = useState<string[]>(["waste", "water"]);
@@ -167,6 +174,45 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   const [pendingEmail, setPendingEmail] = useState("");
   const authSubmitLock = useRef(false);
 
+  const captureCustomerLocation = async () => {
+    setLocationStatus("loading");
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (permission.status !== "granted") {
+        setLocationStatus("denied");
+        return;
+      }
+      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const point = { latitude: position.coords.latitude, longitude: position.coords.longitude };
+      setLocationPoint(point);
+      let areaLabel = "Current location";
+      let addressLabel = "Current location";
+      try {
+        const places = await Location.reverseGeocodeAsync(point);
+        const place = places[0];
+        if (place) {
+          const neighbourhood = place.district || place.subregion || place.name || place.city || place.region || "Current location";
+          const city = place.city || place.region || "";
+          areaLabel = city && city.toLowerCase() !== neighbourhood.toLowerCase() ? neighbourhood + ", " + city : neighbourhood;
+          addressLabel = [place.name, place.street, place.district, place.city, place.region]
+            .filter((value, index, values): value is string => Boolean(value) && values.indexOf(value) === index)
+            .join(", ") || areaLabel;
+        }
+      } catch { /* Coordinates remain valid when reverse geocoding is unavailable. */ }
+      setArea(areaLabel);
+      setAddress(addressLabel);
+      setLocationStatus("granted");
+    } catch {
+      setLocationStatus("error");
+    }
+  };
+
+  useEffect(() => {
+    if (route === "onboarding" && onboardingStep === 0 && locationStatus === "idle") {
+      void captureCustomerLocation();
+    }
+  }, [route, onboardingStep, locationStatus]);
+
   const toCustomer = async (intent: "login" | "signup") => {
     if (authSubmitLock.current) return;
     authSubmitLock.current = true;
@@ -174,7 +220,8 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     try {
       const profile = {
         name: name.trim() || email.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) || "Neighbour",
-        email: email.trim().toLowerCase(), phone: nigeriaPhoneE164(phone), area, address: address.trim()
+        email: email.trim().toLowerCase(), phone: nigeriaPhoneE164(phone), area, address: address.trim(),
+        howHeardAboutUs, latitude: locationPoint?.latitude ?? 0, longitude: locationPoint?.longitude ?? 0
       };
       const result = await onCustomerAccess(profile, password, intent);
       if (result.verificationRequired) {
@@ -189,7 +236,11 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
       setAuthSubmitting(false);
     }
   };
-  const startSignup = () => { setName(""); setEmail(""); setPhone(""); setPassword(""); setConfirmPassword(""); setRoute("signup"); };
+  const startSignup = () => {
+    setName(""); setEmail(""); setPhone(""); setPassword(""); setConfirmPassword("");
+    setHowHeardAboutUs(""); setArea(""); setAddress(""); setLocationPoint(null); setLocationStatus("idle");
+    setOnboardingStep(0); setRoute("signup");
+  };
   const submitLogin = () => {
     if (!email.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || !password.trim()) {
       Alert.alert("Check your details", "Enter a valid email address and password to continue."); return;
@@ -197,8 +248,8 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     void toCustomer("login");
   };
   const submitSignup = () => {
-    if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || !isValidNigeriaPhone(phone) || password.length < 10) {
-      Alert.alert("Complete your details", "Add your name, valid email, a valid 10-digit Nigerian phone number and a password with at least 10 characters."); return;
+    if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || !isValidNigeriaPhone(phone) || !howHeardAboutUs || password.length < 10) {
+      Alert.alert("Complete your details", "Add your name, valid email, a valid 10-digit Nigerian phone number, how you heard about us and a password with at least 10 characters."); return;
     }
     if (password !== confirmPassword) { Alert.alert("Passwords don't match", "Check both password fields and try again."); return; }
     setOnboardingStep(0); setRoute("onboarding");
@@ -305,6 +356,13 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     <Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" />
     <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" />
     <NigeriaPhoneField value={phone} onChangeText={setPhone} />
+    <Text style={s.fieldLabel}>How did you hear about us?</Text>
+    <View style={s.choiceGrid}>{["Instagram", "TikTok", "Facebook", "Google", "WhatsApp", "Friend or family", "University / campus", "Other"].map((source) => (
+      <Pressable key={source} accessibilityRole="radio" accessibilityState={{ selected: howHeardAboutUs === source }} onPress={() => setHowHeardAboutUs(source)} style={[s.choiceChip, howHeardAboutUs === source && s.choiceChipActive]}>
+        <Text style={[s.choiceText, howHeardAboutUs === source && s.choiceTextActive]}>{source}</Text>
+        {howHeardAboutUs === source ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}
+      </Pressable>
+    ))}</View>
     <Field label="Password" value={password} onChangeText={setPassword} placeholder="At least 10 characters" secureTextEntry={!showPassword} autoCapitalize="none" />
     <Field label="Confirm password" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Enter your password again" secureTextEntry={!showPassword} autoCapitalize="none" />
     <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? "Hide passwords" : "Show passwords"} onPress={() => setShowPassword(!showPassword)} style={s.passwordToggle}><Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={16} color={C.secondary} /><Text style={s.passwordToggleText}>{showPassword ? "Hide passwords" : "Show passwords"}</Text></Pressable>
@@ -325,13 +383,44 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   if (route === "verification-pending") return <Animated.View style={[s.centerPage, routeMotionStyle]}><View style={s.successIcon}><Ionicons name="mail-open-outline" size={30} color={C.primary} /></View><Text style={s.formTitle}>Confirm your email.</Text><Text style={s.formDescription}>We requested a confirmation link for {pendingEmail}. Open that link on this phone to return to Neighbourhood Help and finish signing in. You can also return here and sign in after confirming.</Text><PrimaryButton label="Back to sign in" onPress={() => { setRoute("login"); setPassword(""); }} /></Animated.View>;
 
   if (route === "onboarding") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
-    <BackBar onBack={() => onboardingStep === 0 ? setRoute("signup") : setOnboardingStep(onboardingStep - 1)} label="Previous" />
-    <Text style={s.stepEyebrow}>CUSTOMER SETUP · STEP {onboardingStep + 1} OF 3</Text><Progress step={onboardingStep} total={3} />
-    {onboardingStep === 0 ? <><Text style={s.formTitle}>A little about you.</Text><Text style={s.formDescription}>We'll use these details to personalise your requests.</Text><Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" /><Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" /><NigeriaPhoneField value={phone} onChangeText={setPhone} /></> : null}
-    {onboardingStep === 1 ? <><Text style={s.formTitle}>Where should we look?</Text><Text style={s.formDescription}>Your neighbourhood helps us match requests to people who cover your area.</Text><Text style={s.fieldLabel}>Choose your area</Text><View style={s.choiceGrid}>{SERVICE_AREAS.map((item) => <Pressable accessibilityRole="radio" accessibilityState={{ selected: area === item }} accessibilityLabel={item} key={item} onPress={() => setArea(item)} style={[s.choiceChip, area === item && s.choiceChipActive]}><Text style={[s.choiceText, area === item && s.choiceTextActive]}>{item}</Text>{area === item ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}</Pressable>)}</View><Field label="Your usual service address (optional)" value={address} onChangeText={setAddress} placeholder="Street, estate, landmark" /></> : null}
-    {onboardingStep === 2 ? <><View style={s.largeIcon}><Ionicons name="location-outline" size={28} color={C.primary} /></View><Text style={s.formTitle}>You're all set.</Text><Text style={s.formDescription}>We'll ask for location access only when you choose to use your current location for a request. You stay in control of that permission.</Text><View style={s.summaryCard}><Text style={s.summaryLabel}>YOUR PROFILE</Text><Text style={s.summaryValue}>{name || "Your name"}</Text><Text style={s.summaryDetail}>{email}</Text><Text style={s.summaryDetail}>{phone ? nigeriaPhoneE164(phone) : "Phone not added"}</Text><View style={s.summaryDivider} /><Text style={s.summaryLabel}>YOUR NEIGHBOURHOOD</Text><Text style={s.summaryValue}>{area}, Lagos</Text><Text style={s.summaryDetail}>{address || "You can add a service address later."}</Text></View></> : null}
-    <PrimaryButton label={onboardingStep === 2 ? "Finish setup" : "Continue"} icon={onboardingStep === 2 ? "checkmark" : "arrow-forward"} onPress={() => { if (onboardingStep === 0 && (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()))) { Alert.alert("Complete your profile", "Name and a valid email are required."); return; } if (onboardingStep < 2) setOnboardingStep(onboardingStep + 1); else void toCustomer("signup"); }} disabled={authSubmitting} />
-    {onboardingStep < 2 ? <Pressable accessibilityRole="button" onPress={() => onboardingStep === 0 ? setOnboardingStep(1) : setOnboardingStep(2)} style={s.skipLink}><Text style={s.skipText}>Skip for now</Text></Pressable> : null}
+    <BackBar onBack={() => onboardingStep === 0 ? setRoute("signup") : setOnboardingStep(0)} label="Previous" />
+    <Text style={s.stepEyebrow}>CUSTOMER SETUP · STEP {onboardingStep + 1} OF 2</Text><Progress step={onboardingStep} total={2} />
+    {onboardingStep === 0 ? <>
+      <View style={s.largeIcon}><Ionicons name="location" size={28} color={C.primary} /></View>
+      <Text style={s.formTitle}>Find your neighbourhood.</Text>
+      <Text style={s.formDescription}>Neighbourhood Help uses your current location to find nearby helpers. We don't substitute a preset area such as Yaba.</Text>
+      <View style={s.summaryCard}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <Ionicons name={locationStatus === "granted" ? "checkmark-circle" : locationStatus === "loading" ? "locate" : "navigate-circle-outline"} size={24} color={locationStatus === "granted" ? C.primary : C.secondary} />
+          <View style={{ flex: 1 }}>
+            <Text style={s.summaryValue}>{locationStatus === "granted" ? area : locationStatus === "loading" ? "Finding your location…" : "Location access is required"}</Text>
+            <Text style={s.summaryDetail}>{locationStatus === "granted" ? address : locationStatus === "denied" ? "Allow location in your phone settings, then try again." : locationStatus === "error" ? "We couldn't get a GPS fix. Check that Location is turned on." : "Your phone will ask you to allow location while using the app."}</Text>
+          </View>
+        </View>
+      </View>
+      {locationStatus !== "granted" ? <PrimaryButton label={locationStatus === "loading" ? "Finding location…" : "Try location again"} icon="locate-outline" disabled={locationStatus === "loading"} onPress={() => { void captureCustomerLocation(); }} /> : null}
+      {locationStatus === "denied" || locationStatus === "error" ? <PrimaryButton label="Open phone location settings" secondary icon="settings-outline" onPress={() => { void Linking.openSettings().catch(() => Alert.alert("Settings unavailable", "Open your phone Settings, choose Apps → Neighbourhood Help → Permissions → Location, and allow access while using the app.")); }} /> : null}
+      <Text style={s.demoNoteText}>You can change or revoke this permission from your phone settings at any time. You must allow location to continue.</Text>
+    </> : null}
+    {onboardingStep === 1 ? <>
+      <View style={s.largeIcon}><Ionicons name="checkmark-circle" size={28} color={C.primary} /></View>
+      <Text style={s.formTitle}>You're all set.</Text>
+      <Text style={s.formDescription}>We'll use your actual location to look for helpers nearby. You can update your service address when you place a request.</Text>
+      <View style={s.summaryCard}>
+        <Text style={s.summaryLabel}>YOUR PROFILE</Text>
+        <Text style={s.summaryValue}>{name || "Your name"}</Text>
+        <Text style={s.summaryDetail}>{email}</Text>
+        <Text style={s.summaryDetail}>{nigeriaPhoneE164(phone)}</Text>
+        <View style={s.summaryDivider} />
+        <Text style={s.summaryLabel}>DETECTED LOCATION</Text>
+        <Text style={s.summaryValue}>{area}</Text>
+        <Text style={s.summaryDetail}>{address}</Text>
+        <View style={s.summaryDivider} />
+        <Text style={s.summaryLabel}>HOW YOU FOUND US</Text>
+        <Text style={s.summaryValue}>{howHeardAboutUs}</Text>
+      </View>
+    </> : null}
+    <PrimaryButton label={onboardingStep === 1 ? "Create my account" : locationStatus === "loading" ? "Finding location…" : "Continue"} icon={onboardingStep === 1 ? "checkmark" : "arrow-forward"} disabled={authSubmitting || (onboardingStep === 0 && (!locationPoint || locationStatus !== "granted"))} onPress={() => { if (onboardingStep === 0) { if (!locationPoint || locationStatus !== "granted") { void captureCustomerLocation(); return; } setOnboardingStep(1); } else void toCustomer("signup"); }} />
   </ScrollView></AnimatedKeyboardAvoidingView>;
 
   if (route === "helper-application") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>

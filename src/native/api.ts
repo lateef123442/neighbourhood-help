@@ -4,7 +4,7 @@ import { AppState, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient, type User } from "@supabase/supabase-js";
 
-export interface CustomerAuthInput { name: string; email: string; phone: string; area: string; address: string; }
+export interface CustomerAuthInput { name: string; email: string; phone: string; area: string; address: string; howHeardAboutUs?: string; latitude?: number; longitude?: number; }
 export interface AuthenticatedProfile { id: string; name: string; email: string; phone: string; area: string; address: string; }
 
 const SUPABASE_URL = "https://czfkfufhpigdxgaooaua.supabase.co";
@@ -47,6 +47,8 @@ export async function signUpCustomer(profile: CustomerAuthInput, password: strin
     options: { emailRedirectTo: AUTH_REDIRECT_URL, data: {
       display_name: profile.name.trim(), phone_e164: profile.phone.trim(),
       default_area: profile.area, address_line: profile.address.trim(),
+      how_heard_about_us: profile.howHeardAboutUs ?? "",
+      signup_latitude: profile.latitude ?? null, signup_longitude: profile.longitude ?? null,
     } },
   });
   if (error) throw error;
