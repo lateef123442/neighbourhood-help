@@ -2786,12 +2786,10 @@ function RequestChatScreen(props: {
   const [draft, setDraft] = useState("");
   const [counterInput, setCounterInput] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
-  const scrollRef = useRef<ScrollView>(null);
   useEffect(() => {
     if (!props.chat?.chat_id) return;
     return subscribeToRequestChatMessages(props.chat.chat_id, props.onRealtimeMessage);
   }, [props.chat?.chat_id]);
-  useEffect(() => { scrollRef.current?.scrollToEnd({ animated: true }); }, [props.messages.length]);
   const send = async () => {
     const message = draft.trim();
     if (!message || props.sending || !props.chat?.can_send) return;
@@ -2825,7 +2823,7 @@ function RequestChatScreen(props: {
       </View>
       {props.chat.agreed_price_minor != null ? <Text style={{ color: C.primary, fontSize: 13, fontWeight: "700", marginTop: 9 }}>Agreed price · {formatNaira(props.chat.agreed_price_minor)}</Text> : <Text style={styles.formFootnote}>Discuss the service and agree on the price here. Your address and phone number are not exposed in this chat.</Text>}
     </View> : null}
-    <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 10, flexGrow: 1 }}>
+    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 10, flexGrow: 1 }}>
       {props.loading ? <View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Opening your private conversation…</Text></View> : !props.chat ? <EmptyState icon="chatbubble-ellipses-outline" title="Chat unavailable" detail="Go back to Messages and open a request conversation again." /> : null}
       {props.chat && props.messages.length === 0 ? <View style={{ alignItems: "center", paddingVertical: 28, gap: 8 }}><Ionicons name="chatbubbles-outline" size={31} color={C.primary} /><Text style={styles.cardTitle}>Start the conversation</Text><Text style={styles.cardSub}>Ask questions, clarify the job and discuss the price before agreeing.</Text></View> : null}
       {props.messages.map((message) => {
