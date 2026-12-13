@@ -106,7 +106,8 @@ Deno.serve(async (request: Request) => {
       intent_id: latestIntent?.id ?? null, amount_minor: latestIntent?.amount_minor ?? null,
       currency: latestIntent?.currency ? String(latestIntent.currency).trim() : null, reference: latestIntent?.provider_reference ?? null } });
     if (requestRow.payment_state === "not_required") return json({ data: { status: "no_payment_required", request_id: requestRow.id, service_name: service?.name ?? requestRow.task_title } });
-    if (requestRow.status !== "matching" || requestRow.payment_state !== "unpaid") return json({ error: { code: "REQUEST_NOT_PAYABLE", message: "This request is no longer awaiting payment." } }, 409);
+    // Checkout is only offered after helper completion is confirmed by the customer.
+    if (requestRow.status !== "completed" || requestRow.payment_state !== "unpaid") return json({ error: { code: "REQUEST_NOT_PAYABLE", message: "This request is no longer awaiting payment." } }, 409);
     if (latestIntent && ["created", "requires_action"].includes(latestIntent.status)) {
       return json({ data: { status: latestIntent.checkout_url ? "payment_pending" : "initializing", request_id: requestRow.id,
         service_name: service?.name ?? requestRow.task_title, pricing_id: latestIntent.service_pricing_id,
