@@ -6,6 +6,7 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import { Observe, ObserveRoot } from "expo-observe";
 import * as Location from "expo-location";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import * as ImagePicker from "expo-image-picker";
@@ -2979,6 +2980,7 @@ class StartupErrorBoundary extends React.Component<React.PropsWithChildren, { me
 
   componentDidCatch(error: Error) {
     console.error("[Neighbourhood Help startup error]", error);
+    Observe.reportError(error, { attributes: { "app.phase": "startup-render" } });
   }
 
   render() {
