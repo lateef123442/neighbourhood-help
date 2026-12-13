@@ -143,7 +143,7 @@ export interface CreatedServiceRequest {
 
 export async function createServiceRequest(input: {
   serviceId: string; description: string; area: string; address: string;
-  preferredWindow: string; scheduledAt?: string;
+  preferredWindow: string; scheduledAt?: string; latitude: number; longitude: number;
 }): Promise<CreatedServiceRequest> {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;

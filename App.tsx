@@ -767,16 +767,17 @@ function NativeApp() {
   const patchRequest = (id: string, patch: Partial<ServiceRequest>) => {
     setState((previous) => ({ ...previous, requests: previous.requests.map((item) => item.id === id ? { ...item, ...patch } : item) }));
   };
-  const createRequest = async (input: { serviceId: string; description: string; address: string; preferredWindow: string; scheduledAt?: string; location?: GeoPoint }) => {
+  const createRequest = async (input: { serviceId: string; description: string; area: string; address: string; preferredWindow: string; scheduledAt?: string; location: GeoPoint }) => {
+    if (!input.location) throw new Error("Allow location access to submit a service request.");
     const authProfile = await getCurrentAuthProfile();
     let request: ServiceRequest;
     if (authProfile) {
-      const saved = await createServiceRequest({ serviceId: input.serviceId, description: input.description, area: state.area, address: input.address, preferredWindow: input.preferredWindow, scheduledAt: input.scheduledAt });
+      const saved = await createServiceRequest({ serviceId: input.serviceId, description: input.description, area: input.area, address: input.address, preferredWindow: input.preferredWindow, scheduledAt: input.scheduledAt, latitude: input.location.latitude, longitude: input.location.longitude });
       request = {
         id: saved.id, serviceId: saved.service_id, taskTitle: saved.task_title, description: saved.description,
         area: saved.area, address: saved.address_snapshot.address, preferredWindow: saved.preferred_window,
         scheduledAt: saved.scheduled_at ?? undefined, requestedOn: "Just now", status: saved.status, paymentState: saved.payment_state ?? "unpaid",
-        helperId: null, completionCode: null, customerLocation: undefined, trackingProgress: 0,
+        helperId: null, completionCode: null, customerLocation: input.location, trackingProgress: 0,
       };
     } else {
       const service = serviceFor(input.serviceId);
@@ -2107,10 +2108,10 @@ function SupportComposer({ onSend }: { onSend: (text: string) => void }) {
   return <View style={styles.composerRow}><TextInput accessibilityLabel="Write a support message" value={message} onChangeText={updateMessage} placeholder="Write a message..." placeholderTextColor={C.subtle} style={styles.composerInput} multiline /><Pressable accessibilityRole="button" accessibilityLabel="Send support message" accessibilityState={{ disabled: !message.trim() || sending }} disabled={!message.trim() || sending} onPress={sendMessage} style={[styles.sendButton, (!message.trim() || sending) && styles.buttonDisabled]}><Ionicons name="arrow-up" size={19} color="#FFFFFF" /></Pressable></View>;
 }
 
-function ComposeScreen(props: { initialServiceId: string | null; addresses: string[]; area: string; liveAccount?: boolean; onBack: () => void; onCreate: (input: { serviceId: string; description: string; address: string; preferredWindow: string; scheduledAt?: string; location?: GeoPoint }) => void | Promise<void> }) {
+function ComposeScreen(props: { initialServiceId: string | null; addresses: string[]; area: string; liveAccount?: boolean; onBack: () => void; onCreate: (input: { serviceId: string; description: string; area: string; address: string; preferredWindow: string; scheduledAt?: string; location: GeoPoint }) => void | Promise<void> }) {
   const [serviceId, setServiceId] = useState(props.initialServiceId ?? SERVICES[0].id);
   const [description, setDescription] = useState("");
-  const [address, setAddress] = useState(props.addresses[0] ?? "");
+  const [address, setAddress] = useState("");
   const [scheduleMode, setScheduleMode] = useState<"asap" | "scheduled">("asap");
   const [scheduledDate, setScheduledDate] = useState(() => { const value = new Date(); value.setHours(value.getHours() + 1, 0, 0, 0); return value; });
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -2119,7 +2120,10 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
   const [submitting, setSubmitting] = useState(false);
   const submitLock = useRef(false);
   const [location, setLocation] = useState<GeoPoint | undefined>();
+  const [locationArea, setLocationArea] = useState(props.area || "");
   const [locating, setLocating] = useState(false);
+  const [locationPermissionDenied, setLocationPermissionDenied] = useState(false);
+  const locationRequested = useRef(false);
   const preferredWindow = scheduleMode === "asap" ? "As soon as available" : scheduledDate.toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
   const finalDescription = description.trim() || serviceFor(serviceId).description;
   const submitRequest = async () => {
@@ -2127,7 +2131,8 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
     submitLock.current = true;
     setSubmitting(true);
     try {
-      await props.onCreate({ serviceId, description: finalDescription, address, preferredWindow, scheduledAt: scheduleMode === "scheduled" ? scheduledDate.toISOString() : undefined, location });
+      if (!location) throw new Error("Allow location access before sending your request.");
+      await props.onCreate({ serviceId, description: finalDescription, area: locationArea || props.area || "Current location", address: address.trim() || locationArea || "Current location", preferredWindow, scheduledAt: scheduleMode === "scheduled" ? scheduledDate.toISOString() : undefined, location });
     } catch (error) {
       submitLock.current = false; setSubmitting(false);
       Alert.alert("Request not saved", error instanceof Error ? error.message : "Please check your connection and try again.");
@@ -2135,11 +2140,14 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
   };
 
   const useLocation = async () => {
+    if (locating) return;
     setLocating(true);
+    setLocationPermissionDenied(false);
     try {
       const permission = await Location.requestForegroundPermissionsAsync();
       if (permission.status !== "granted") {
-        Alert.alert("Location permission", "Allow location access while using the app, or type your address below.");
+        setLocation(undefined);
+        setLocationPermissionDenied(true);
         return;
       }
       const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
@@ -2149,21 +2157,40 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
         const results = await Location.reverseGeocodeAsync({ latitude: point.latitude, longitude: point.longitude });
         const first = results[0];
         if (first) {
-          const label = [first.name, first.street, first.district, first.city].filter(Boolean).join(", ");
-          if (label) setAddress(label);
+          const neighbourhood = first.district || first.subregion || first.name || first.city || first.region || "Current location";
+          const city = first.city || first.region || "";
+          const area = city && city.toLowerCase() !== neighbourhood.toLowerCase() ? neighbourhood + ", " + city : neighbourhood;
+          const label = [first.name, first.street, first.district, first.city, first.region].filter((value, index, all): value is string => Boolean(value) && all.indexOf(value) === index).join(", ");
+          setLocationArea(area);
+          setAddress(label || area);
+        } else {
+          setLocationArea(props.area || "Current location");
+          setAddress(props.area || "Current location");
         }
-      } catch { /* Coordinates remain usable when reverse geocoding is unavailable. */ }
+      } catch {
+        setLocationArea(props.area || "Current location");
+        setAddress(props.area || "Current location");
+      }
     } catch {
-      Alert.alert("Couldn't find your location", "Check that location services are turned on and try again.");
+      setLocation(undefined);
+      setLocationPermissionDenied(true);
+      Alert.alert("Couldn't find your location", "Turn on Location on your phone and try again.");
     } finally { setLocating(false); }
   };
+
+  useEffect(() => {
+    if (!locationRequested.current) {
+      locationRequested.current = true;
+      void useLocation();
+    }
+  }, []);
 
   if (reviewing) return <View style={styles.flex}>
     <BackHeader title="Review your request" onBack={() => setReviewing(false)} />
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
       <View style={styles.requestReviewHero}><View style={styles.reviewAvatar}><Ionicons name="clipboard-outline" size={24} color={C.primary} /></View><Text style={styles.reviewHeadline}>Check everything before you send.</Text><Text style={styles.reviewSub}>You can still go back and make changes.</Text></View>
       <View style={styles.detailCard}><Text style={styles.sectionTitle}>Service</Text><DetailRow label="Selected service" value={serviceFor(serviceId).name} /><DetailRow label="Instructions" value={finalDescription} /></View>
-      <View style={styles.detailCard}><Text style={styles.sectionTitle}>Location and time</Text><DetailRow label="Service address" value={address} /><DetailRow label="Neighbourhood" value={props.area + ", Lagos"} /><DetailRow label="Preferred time" value={preferredWindow} /></View>
+      <View style={styles.detailCard}><Text style={styles.sectionTitle}>Location and time</Text><DetailRow label="Service address" value={address} /><DetailRow label="Neighbourhood" value={locationArea || "Current location"} /><DetailRow label="Preferred time" value={preferredWindow} /></View>
       <View style={styles.noticeBox}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>You are not choosing a provider or bidding on a price. The platform matches this request to an eligible helper.</Text></View>
       <AppButton label="Edit request details" variant="secondary" icon="create-outline" onPress={() => setReviewing(false)} />
       <AppButton label={submitting ? "Sending request…" : "Confirm and send request"} icon="send-outline" disabled={submitting} loading={submitting} onPress={submitRequest} />
@@ -2188,10 +2215,11 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
         </View>
         <Text style={styles.inputLabel}>Tell us a little more</Text>
         <TextInput accessibilityLabel="Describe the service you need" value={description} onChangeText={setDescription} placeholder="Describe what you need done..." placeholderTextColor={C.subtle} multiline style={[styles.textInput, styles.multilineInput]} textAlignVertical="top" />
-        <View style={styles.inputHeading}><Text style={styles.inputLabel}>Where should the helper go?</Text><Text style={styles.smallMuted}>{props.area}, Lagos</Text></View>
-        <Pressable accessibilityRole="button" accessibilityState={{ disabled: locating }} disabled={locating} onPress={useLocation} style={styles.locationAction}><Ionicons name="locate-outline" size={18} color={C.primary} /><Text style={styles.locationActionText}>{locating ? "Finding your location..." : "Use my current location"}</Text><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
-        <TextInput accessibilityLabel="Service address" value={address} onChangeText={(value) => { setAddress(value); setLocation(undefined); }} placeholder="Enter street address and area" placeholderTextColor={C.subtle} style={styles.textInput} />
-        {props.addresses.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedAddressChips}>{props.addresses.map((saved) => <Pressable accessibilityRole="button" key={saved} onPress={() => { setAddress(saved); setLocation(undefined); }} style={styles.savedAddressChip}><Ionicons name="bookmark-outline" size={13} color={C.primary} /><Text numberOfLines={1} style={styles.savedAddressText}>{saved}</Text></Pressable>)}</ScrollView> : null}
+        <View style={styles.inputHeading}><Text style={styles.inputLabel}>Your current location</Text><Text style={styles.smallMuted}>{locationArea || (locating ? "Finding…" : "Not detected")}</Text></View>
+        <Pressable accessibilityRole="button" accessibilityState={{ disabled: locating }} disabled={locating} onPress={useLocation} style={styles.locationAction}><Ionicons name="locate-outline" size={18} color={C.primary} /><Text style={styles.locationActionText}>{locating ? "Finding your location…" : location ? "Refresh current location" : "Allow location access"}</Text><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
+        {location ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={styles.noticeText}>Location detected. Add your house, flat or building details below so the helper can find you.</Text></View> : <View style={styles.noticeBox}><Ionicons name="location-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>{locationPermissionDenied ? "Location permission is needed. Allow it in your phone settings, then try again." : "We're finding your location. You cannot send a request until it is detected."}</Text></View>}
+        {locationPermissionDenied ? <AppButton label="Open phone location settings" icon="settings-outline" variant="secondary" onPress={() => { void Linking.openSettings().catch(() => Alert.alert("Settings", "Open your phone Settings → Apps → Neighbourhood Help → Permissions → Location.")); }} /> : null}
+        <TextInput accessibilityLabel="Building or service address details" value={address} onChangeText={setAddress} editable={Boolean(location)} placeholder="Add house, flat, building or landmark details" placeholderTextColor={C.subtle} style={styles.textInput} />
         <Text style={styles.inputLabel}>When do you need it?</Text>
         <View style={styles.windowOptions}>
           <Pressable accessibilityRole="radio" accessibilityState={{ selected: scheduleMode === "asap" }} onPress={() => setScheduleMode("asap")} style={[styles.windowOption, scheduleMode === "asap" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "asap" && styles.windowOptionTextActive]}>As soon as possible</Text></Pressable>
@@ -2204,7 +2232,7 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
           {showTimePicker ? <DateTimePicker value={scheduledDate} mode="time" display="default" onChange={(event, value) => { setShowTimePicker(false); if (event.type !== "dismissed" && value) { const next = new Date(scheduledDate); next.setHours(value.getHours(), value.getMinutes(), 0, 0); setScheduledDate(next); } }} /> : null}
         </View> : null}
         <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>You won't compare helper bids. We'll match the request to an approved, available helper.</Text></View>
-        <AppButton label="Review request" icon="arrow-forward" onPress={() => { if (!address.trim()) { Alert.alert("Add an address", "Enter the service address or use your current location."); return; } if (scheduleMode === "scheduled" && scheduledDate.getTime() <= Date.now()) { Alert.alert("Choose a future time", "Your scheduled service time must be in the future."); return; } setReviewing(true); }} />
+        <AppButton label="Review request" icon="arrow-forward" disabled={!location || locating} onPress={() => { if (!location) { Alert.alert("Location required", "Allow location access before continuing."); return; } if (scheduleMode === "scheduled" && scheduledDate.getTime() <= Date.now()) { Alert.alert("Choose a future time", "Your scheduled service time must be in the future."); return; } setReviewing(true); }} />
         <Text style={styles.formFootnote}>{props.liveAccount ? "Requests are submitted to your account and the live matching service after confirmation." : "This is a local app preview. Requests are saved on this device only."}</Text>
       </ScrollView>
     </KeyboardAvoidingView>
