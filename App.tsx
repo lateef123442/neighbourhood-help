@@ -2897,11 +2897,14 @@ function NotificationsScreen(props: {
     return titles[kind] ?? kind.replaceAll(".", " ").replaceAll("_", " ");
   };
   const liveDetail = (notification: RemoteNotification) => {
-    const aggregateId = notification.payload_reference?.aggregateId;
     const aggregateType = notification.payload_reference?.aggregateType;
-    if (!aggregateId) return "Account activity";
-    return `${aggregateType === "service_request" ? "Request" : aggregateType === "helper_application" ? "Application" : "Update"} · ${aggregateId.slice(0, 8)}`;
+    return aggregateType === "service_request" ? "Service request update"
+      : aggregateType === "helper_application" ? "Helper application update"
+      : aggregateType === "helper_evidence" ? "Verification update" : "Account activity";
   };
+  const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
+  const todayNotifications = props.remoteNotifications.filter((notification) => new Date(notification.created_at).getTime() >= startOfToday.getTime());
+  const earlierNotifications = props.remoteNotifications.filter((notification) => new Date(notification.created_at).getTime() < startOfToday.getTime());
   return <View style={styles.flex}>
     <BackHeader title="Notifications" onBack={props.onBack} />
     <ScrollView contentContainerStyle={styles.subPageContent}>
@@ -2910,14 +2913,22 @@ function NotificationsScreen(props: {
         <Text style={styles.sectionTitle}>Account notifications {unreadCount ? `· ${unreadCount} unread` : ""}</Text>
         {unreadCount ? <AppButton label="Mark all read" compact variant="secondary" onPress={props.onMarkAllRead} /> : null}
       </View>
-      {props.remoteNotifications.map((notification) => (
-        <Pressable accessibilityRole="button" key={notification.id} onPress={() => props.onOpenRemote(notification)} style={({ pressed }) => [styles.notificationRow, pressed && styles.pressed, !notification.read_at && { backgroundColor: C.primarySoft }]}>
+      {todayNotifications.length ? <><Text style={styles.notificationGroupHeading}>Today</Text>{todayNotifications.map((notification) => (
+        <Pressable accessibilityRole="button" key={notification.id} onPress={() => props.onOpenRemote(notification)} style={({ pressed }) => [styles.notificationRow, pressed && styles.pressed, !notification.read_at && styles.notificationUnread]}>
           <View style={styles.notificationIcon}><Ionicons name={notification.kind.includes("offer") ? "briefcase-outline" : notification.kind.includes("application") || notification.kind.includes("evidence") ? "shield-checkmark-outline" : notification.kind.includes("completed") ? "checkmark-circle-outline" : "notifications-outline"} size={21} color={C.primary} /></View>
-          <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{liveTitle(notification.kind)}</Text><Text style={styles.rowSub}>{liveDetail(notification)}</Text><Text style={styles.smallMuted}>{new Date(notification.created_at).toLocaleString()} · {notification.read_at ? "Read" : "Unread"}</Text></View>
-          {!notification.read_at ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.primary }} /> : null}
+          <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{liveTitle(notification.kind)}</Text><Text style={styles.rowSub}>{liveDetail(notification)}</Text><Text style={styles.smallMuted}>{new Date(notification.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</Text></View>
+          {!notification.read_at ? <View style={styles.notificationUnreadDot} /> : null}
           <Ionicons name="chevron-forward" size={16} color={C.subtle} />
         </Pressable>
-      ))}
+      ))}</> : null}
+      {earlierNotifications.length ? <><Text style={styles.notificationGroupHeading}>Earlier</Text>{earlierNotifications.map((notification) => (
+        <Pressable accessibilityRole="button" key={notification.id} onPress={() => props.onOpenRemote(notification)} style={({ pressed }) => [styles.notificationRow, pressed && styles.pressed, !notification.read_at && styles.notificationUnread]}>
+          <View style={styles.notificationIcon}><Ionicons name={notification.kind.includes("offer") ? "briefcase-outline" : notification.kind.includes("application") || notification.kind.includes("evidence") ? "shield-checkmark-outline" : notification.kind.includes("completed") ? "checkmark-circle-outline" : "notifications-outline"} size={21} color={C.primary} /></View>
+          <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{liveTitle(notification.kind)}</Text><Text style={styles.rowSub}>{liveDetail(notification)}</Text><Text style={styles.smallMuted}>{new Date(notification.created_at).toLocaleDateString([], { day: "numeric", month: "short" })} · {new Date(notification.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</Text></View>
+          {!notification.read_at ? <View style={styles.notificationUnreadDot} /> : null}
+          <Ionicons name="chevron-forward" size={16} color={C.subtle} />
+        </Pressable>
+      ))}</> : null}
       {props.loadingRemote && !props.remoteNotifications.length ? <View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading your notifications…</Text></View> : null}
       {!props.loadingRemote && !props.remoteNotifications.length ? <Text style={styles.smallMuted}>No live account notifications yet.</Text> : null}
       <View style={{ height: 1, backgroundColor: C.line, marginVertical: 16 }} />
@@ -3250,6 +3261,9 @@ const styles = StyleSheet.create({
   reviewTagChipActive: { backgroundColor: C.primarySoft, borderColor: C.primary },
   reviewTagText: { color: C.secondary, fontSize: 10, fontWeight: "700" },
   reviewTagTextActive: { color: C.primary },
+  notificationGroupHeading: { color: C.ink, fontSize: 12, fontWeight: "800", marginTop: 10, marginBottom: 7 },
+  notificationUnread: { backgroundColor: C.primarySoft, borderRadius: 13, paddingHorizontal: 8, marginHorizontal: -8 },
+  notificationUnreadDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.primary, marginRight: 2 },
   completedServiceHero: { alignItems: "center", justifyContent: "center", padding: 20, borderRadius: 19, backgroundColor: C.primarySoft, marginBottom: 11 },
   completedServiceIcon: { width: 48, height: 48, borderRadius: 24, backgroundColor: C.primary, alignItems: "center", justifyContent: "center", marginBottom: 9 },
   completedServiceTitle: { color: C.primaryDark, fontSize: 18, fontWeight: "800" },
