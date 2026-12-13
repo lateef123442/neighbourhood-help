@@ -2063,8 +2063,15 @@ function PaymentsScreen({ request, onBack, onHelp, onPaid }: { request: ServiceR
     try { return new Intl.NumberFormat("en-NG", { style: "currency", currency }).format(minor / 100); }
     catch { return `${currency.toUpperCase()} ${(minor / 100).toFixed(2)}`; }
   };
+  const paymentUnavailableMessage = "Payment is available only after the helper completes the service and you confirm completion.";
   const loadQuote = async () => {
     if (!request || !/^[0-9a-f-]{36}$/i.test(request.id)) return;
+    if (request.status !== "completed") {
+      setQuote(null);
+      setCheckout(null);
+      setNotice(paymentUnavailableMessage);
+      return;
+    }
     setQuoteLoading(true); setNotice("");
     try {
       const result = await getPaystackQuote(request.id);
@@ -2089,9 +2096,10 @@ function PaymentsScreen({ request, onBack, onHelp, onPaid }: { request: ServiceR
   useEffect(() => {
     setQuote(null); setCheckout(null); setNotice("");
     if (request && /^[0-9a-f-]{36}$/i.test(request.id)) void loadQuote();
-  }, [request?.id]);
+  }, [request?.id, request?.status]);
 
   const verifyPayment = async () => {
+    if (request?.status !== "completed") { setNotice(paymentUnavailableMessage); return; }
     const intentId = checkout?.intent_id ?? quote?.intent_id ?? undefined;
     if (!intentId || busy) return;
     setBusy("verify"); setNotice("");
@@ -2128,6 +2136,7 @@ function PaymentsScreen({ request, onBack, onHelp, onPaid }: { request: ServiceR
   }, [checkout?.intent_id]);
 
   const openSavedCheckout = async () => {
+    if (request?.status !== "completed") { setNotice(paymentUnavailableMessage); return; }
     if (!checkout?.authorization_url || busy) return;
     try {
       await Linking.openURL(checkout.authorization_url);
@@ -2137,7 +2146,8 @@ function PaymentsScreen({ request, onBack, onHelp, onPaid }: { request: ServiceR
     }
   };
   const recoverCheckout = async () => {
-    if (!request || !quote?.pricing_id || busy) return;
+    if (!request || request.status !== "completed") { setNotice(paymentUnavailableMessage); return; }
+    if (!quote?.pricing_id || busy) return;
     setBusy("checkout"); setNotice("");
     try {
       const result = await createPaystackCheckout(request.id, quote.pricing_id);
@@ -2155,8 +2165,9 @@ function PaymentsScreen({ request, onBack, onHelp, onPaid }: { request: ServiceR
   };
 
   const startCheckout = () => {
-    if (!request || !quote?.pricing_id || quote.amount_minor == null || !quote.currency) {
-      setNotice("The exact service total is not ready yet. No payment has been started."); return;
+    if (!request || request.status !== "completed") { setNotice(paymentUnavailableMessage); return; }
+    if (!quote?.pricing_id || quote.amount_minor == null || !quote.currency) {
+      setNotice("The exact agreed service total is not ready yet. No payment has been started."); return;
     }
     const amount = formatAmount(quote.amount_minor, quote.currency);
     Alert.alert("Confirm your service total", `${quote.service_name}
@@ -2188,6 +2199,7 @@ This is the amount Neighbourhood Help will send to Paystack. Check it before con
 
 
   const decideEstimate = (decision: "approved" | "rejected") => {
+    if (request?.status !== "completed") { setNotice(paymentUnavailableMessage); return; }
     const estimate = quote?.quote;
     if (!estimate || quoteDecisionLoading) return;
     const amount = formatAmount(estimate.total_minor, estimate.currency);
@@ -2242,7 +2254,7 @@ This is the amount Neighbourhood Help will send to Paystack. Check it before con
         {quote?.status === "not_configured" ? <View style={styles.detailCard}><Text style={styles.sectionTitle}>Price not available yet</Text><Text style={styles.cardSub}>{quote.message ?? "We need to confirm the service total before taking payment."}</Text><AppButton label="Talk to support" variant="secondary" icon="chatbubble-ellipses-outline" onPress={onHelp} /></View> : null}
         {quote?.status === "no_payment_required" ? <Text style={styles.cardSub}>No payment is due for this request.</Text> : null}
         {!isPaid && quote?.status === "ready" && hasTotal ? <>
-          <View style={styles.detailCard}><Text style={styles.sectionTitle}>Secure payment</Text><Text style={styles.cardSub}>You will confirm the amount above before leaving for Paystack. Neighbourhood Help never asks for your card PIN or OTP in chat or by phone. Helper matching begins only after the server verifies the payment with Paystack.</Text></View>
+          <View style={styles.detailCard}><Text style={styles.sectionTitle}>Secure payment</Text><Text style={styles.cardSub}>You will confirm the final agreed amount above before leaving for Paystack. Payment is only available after the service is completed and you confirm it. Neighbourhood Help never asks for your card PIN or OTP in chat or by phone.</Text></View>
           <AppButton label={busy === "checkout" ? "Preparing secure checkout…" : `Pay ${formatAmount(quote!.amount_minor!, quote!.currency!)} with Paystack`} icon="lock-closed-outline" loading={busy === "checkout"} disabled={busy !== null || quoteLoading} onPress={startCheckout} />
         </> : null}
         {!isPaid && checkout?.authorization_url ? <AppButton label="Resume saved Paystack checkout" icon="open-outline" variant="secondary" disabled={busy !== null} onPress={() => { void openSavedCheckout(); }} /> : null}
