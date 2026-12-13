@@ -23,7 +23,7 @@ import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/
 import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemotePrivacyRequest, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage } from "./src/native/api";
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "earnings" | "you";
-type ViewId = TabId | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "helper-phone-verification" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre" | "admin-services";
+type ViewId = TabId | "all-services" | "compose" | "routine-compose" | "request-detail" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "helper-phone-verification" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre" | "admin-services";
 const STORAGE_KEY = "neighbourhood-help-native-demo-v1";
 const CURRENT_HELPER_ID = "helper-kemi";
 
@@ -122,6 +122,7 @@ function mapRemoteCustomerRequest(row: import("./src/native/api").RemoteCustomer
 function LiveHelperWorkspaceScreen(props: {
   section: "all" | "offers" | "jobs";
   work: RemoteHelperWork;
+  helperName?: string;
   onRefresh: () => void;
   onAvailability: (available: boolean) => Promise<void>;
   onRespond: (offerId: string, accept: boolean) => Promise<void>;
@@ -151,7 +152,7 @@ function LiveHelperWorkspaceScreen(props: {
   const offerLabel = (offer: RemoteHelperOffer) => `${offer.service_name} · ${offer.area}`;
   return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
     <View style={styles.homeTopRow}>
-      <View style={{ flex: 1 }}><Text style={styles.eyebrow}>LIVE HELPER WORKSPACE</Text><Text style={styles.homeTitle}>Your work</Text><Text style={styles.homeSub}>Offers and assigned jobs from Supabase.</Text></View>
+      <View style={{ flex: 1 }}><Text style={styles.eyebrow}>HELPER WORKSPACE</Text><Text style={styles.homeTitle}>Hello, {(props.helperName || "Neighbour").split(" ")[0]}</Text><Text style={styles.homeSub}>Here's what is happening with your work.</Text></View>
       <IconButton icon="refresh-outline" label="Refresh helper work" onPress={props.onRefresh} />
     </View>
     <View style={styles.helperStatusCard}>
@@ -316,6 +317,8 @@ function NativeApp() {
   const [requestFilter, setRequestFilter] = useState<"all" | "active" | "completed" | "cancelled">("all");
   const [activitySection, setActivitySection] = useState<"requests" | "routines">("requests");
   const [serviceSearch, setServiceSearch] = useState("");
+  const [catalogueQuery, setCatalogueQuery] = useState("");
+  const [catalogueCategory, setCatalogueCategory] = useState<"All" | "Home" | "Repairs" | "Errands">("All");
   const [routineHintDismissed, setRoutineHintDismissed] = useState(false);
   const [remoteHelperWork, setRemoteHelperWork] = useState<RemoteHelperWork | null>(null);
   const [helperSessionStatus, setHelperSessionStatus] = useState<"unknown" | "signed_out" | "loading" | "ready" | "blocked">("unknown");
@@ -328,6 +331,8 @@ function NativeApp() {
   const [remoteNotifications, setRemoteNotifications] = useState<RemoteNotification[]>([]);
   const [remoteSupportMessages, setRemoteSupportMessages] = useState<RemoteSupportMessage[]>([]);
   const [activeSupportCaseId, setActiveSupportCaseId] = useState<string | null>(null);
+  const [messageFilter, setMessageFilter] = useState<"all" | "helpers" | "support">("all");
+  const [supportTopicDraft, setSupportTopicDraft] = useState("");
   const [currentAuthUserId, setCurrentAuthUserId] = useState<string | null>(null);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
 
@@ -558,7 +563,13 @@ function NativeApp() {
     }
   };
   const startCompose = (serviceId: string | null) => {
-    setReturnTab(view === "routines" ? "requests" : ["home", "requests", "inbox", "jobs", "earnings", "you"].includes(view) ? view as TabId : "home");
+    setReturnTab(view === "all-services" ? "all-services" : view === "routines" ? "requests" : ["home", "requests", "inbox", "jobs", "earnings", "you"].includes(view) ? view as TabId : "home");
+    if (!serviceId) {
+      setCatalogueQuery("");
+      setCatalogueCategory("All");
+      setView("all-services");
+      return;
+    }
     setSelectedServiceId(serviceId);
     setView("compose");
   };
@@ -1146,6 +1157,41 @@ function NativeApp() {
     setTrackingRequestId(null);
   };
 
+  const allServicesScreen = () => {
+    const homeIds = new Set(["gas", "water", "waste", "laundry", "cleaning"]);
+    const repairIds = new Set(["electrical", "plumbing"]);
+    const errandIds = new Set(["market", "parcel", "moving"]);
+    const inCategory = (service: Service) => catalogueCategory === "All"
+      || (catalogueCategory === "Home" && homeIds.has(service.id))
+      || (catalogueCategory === "Repairs" && repairIds.has(service.id))
+      || (catalogueCategory === "Errands" && errandIds.has(service.id));
+    const filtered = SERVICES.filter((service) => inCategory(service)
+      && `${service.name} ${service.shortName} ${service.description}`.toLowerCase().includes(catalogueQuery.trim().toLowerCase()));
+    return <View style={styles.flex}>
+      <BackHeader title="All services" onBack={goBack} />
+      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <View style={styles.catalogueSearch}>
+          <Ionicons name="search-outline" size={19} color={C.secondary} />
+          <TextInput accessibilityLabel="Search services" value={catalogueQuery} onChangeText={setCatalogueQuery} placeholder="Search services" placeholderTextColor={C.subtle} returnKeyType="search" style={styles.catalogueSearchInput} />
+          {catalogueQuery ? <Pressable accessibilityRole="button" accessibilityLabel="Clear service search" onPress={() => setCatalogueQuery("")}><Ionicons name="close-circle" size={18} color={C.subtle} /></Pressable> : null}
+        </View>
+        <View style={styles.catalogueCategories}>
+          {(["All", "Home", "Repairs", "Errands"] as const).map((category) => <Pressable accessibilityRole="button" accessibilityState={{ selected: catalogueCategory === category }} key={category} onPress={() => setCatalogueCategory(category)} style={[styles.catalogueCategory, catalogueCategory === category && styles.catalogueCategoryActive]}><Text style={[styles.catalogueCategoryText, catalogueCategory === category && styles.catalogueCategoryTextActive]}>{category}</Text></Pressable>)}
+        </View>
+        <View style={styles.catalogueGrid}>
+          {filtered.map((service) => <Pressable accessibilityRole="button" key={service.id} onPress={() => startCompose(service.id)} style={({ pressed }) => [styles.catalogueCard, pressed && styles.pressed]}>
+            <View style={styles.catalogueCardTop}><ServiceIcon service={service} size={21} /><Ionicons name="chevron-forward" size={16} color={C.subtle} /></View>
+            <Text style={styles.catalogueCardName}>{service.shortName}</Text>
+            <Text style={styles.catalogueCardDescription} numberOfLines={2}>{service.description}</Text>
+            <Text style={styles.catalogueCardPrice}>{service.amountMinor != null ? servicePriceLabel(service) : "Quote first"}</Text>
+          </Pressable>)}
+        </View>
+        {!filtered.length ? <EmptyState icon="search-outline" title="No services found" detail="Try a different search or choose another category." action="Clear search" onAction={() => { setCatalogueQuery(""); setCatalogueCategory("All"); }} /> : null}
+        <Text style={styles.catalogueFootnote}>Your final price is confirmed before payment. No charge is made when you send a request.</Text>
+      </ScrollView>
+    </View>;
+  };
+
   const customerHome = () => {
     const hour = new Date().getHours();
     const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
@@ -1166,7 +1212,7 @@ function NativeApp() {
             <Text style={styles.homeTitle}>{state.customerName.split(" ")[0]}</Text>
             <Pressable accessibilityRole="button" style={styles.locationLine} onPress={() => { setReturnTab("home"); setView("addresses"); }}>
               <Ionicons name="location" size={15} color={C.primary} />
-              <Text style={styles.locationText}>{state.area}, Lagos</Text>
+              <Text style={styles.locationText}>{state.area || "Set your location"}</Text>
               <Ionicons name="chevron-down" size={14} color={C.secondary} />
             </Pressable>
           </View>
@@ -1187,7 +1233,7 @@ function NativeApp() {
           <Ionicons name="shield-checkmark" size={14} color={C.primary} />
           <Text style={styles.homeTrustText}>Verified helpers</Text>
           <View style={styles.homeTrustDot} />
-          <Text style={styles.homeTrustText}>Price confirmed before you pay</Text>
+          <Text style={styles.homeTrustText}>No upfront payment</Text>
         </View>
 
         {active ? (
@@ -1265,32 +1311,66 @@ function NativeApp() {
     </View>
   );
 
+  const startRoutineTemplate = (serviceId: string, title: string, frequency: string) => {
+    const firstRun = new Date();
+    firstRun.setDate(firstRun.getDate() + 1);
+    firstRun.setHours(10, 0, 0, 0);
+    setEditingRoutine({
+      id: "template-" + serviceId + "-" + Date.now().toString(36), serviceId, title,
+      address: state.savedAddresses[0] ?? "", frequency,
+      nextDate: firstRun.toLocaleDateString("en-NG"), scheduledAt: firstRun.toISOString(), active: true,
+    });
+    setReturnTab("requests");
+    setView("routine-compose");
+  };
+
   const customerRequests = () => {
     const items = state.requests.filter((item) => requestFilter === "all" || (requestFilter === "completed" ? item.status === "completed" : requestFilter === "cancelled" ? item.status === "cancelled" : !["completed", "cancelled"].includes(item.status)));
+    const templates = [
+      { serviceId: "cleaning", title: "Weekly cleaning", frequency: "Weekly", subtitle: "A regular home clean" },
+      { serviceId: "gas", title: "Monthly gas refill", frequency: "Monthly", subtitle: "Keep your cylinder topped up" },
+      { serviceId: "laundry", title: "Fortnightly ironing", frequency: "Every 2 weeks", subtitle: "Fresh clothes, on a schedule" },
+    ];
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <ScreenHeading title="Activity" subtitle="Requests and recurring help, all in one place." right={<IconButton icon="add" label="Create a new request" onPress={() => startCompose(null)} />} />
         {activitySegmentControl()}
         {activitySection === "requests" ? <>
           <View style={styles.filterRow}>
-            {(["all", "active", "completed", "cancelled"] as const).map((filter) => (
+            {(["active", "completed", "cancelled", "all"] as const).map((filter) => (
               <Pressable accessibilityRole="button" accessibilityState={{ selected: requestFilter === filter }} key={filter} onPress={() => setRequestFilter(filter)} style={[styles.filterChip, requestFilter === filter && styles.filterChipActive]}>
                 <Text style={[styles.filterText, requestFilter === filter && styles.filterTextActive]}>{filter === "all" ? "All" : filter === "active" ? "Active" : filter === "completed" ? "Completed" : "Cancelled"}</Text>
               </Pressable>
             ))}
           </View>
-          {items.length ? items.map((request) => (
-            <Pressable accessibilityRole="button" key={request.id} onPress={() => openDetail(request, "requests")} style={({ pressed }) => [styles.requestCard, pressed && styles.pressed]}>
-              <View style={styles.requestCardTop}><ServiceIcon service={serviceFor(request.serviceId)} size={21} /><StatusPill status={request.status} /></View>
+          {items.length ? items.map((request) => {
+            const complete = request.status === "completed";
+            const active = !complete && request.status !== "cancelled";
+            const helperName = request.helperName?.trim();
+            return <View accessibilityLabel={request.taskTitle} key={request.id} style={styles.activityRequestCard}>
+              <View style={styles.requestCardTop}><ServiceIcon service={serviceFor(request.serviceId)} size={23} /><StatusPill status={request.status} /></View>
               <Text style={styles.cardTitle}>{request.taskTitle}</Text>
-              <Text style={styles.cardSub}>{request.address}</Text>
-              <View style={styles.cardFooter}><Text style={styles.smallMuted}>{request.requestedOn}</Text><Ionicons name="chevron-forward" size={17} color={C.subtle} /></View>
-            </Pressable>
-          )) : <EmptyState icon="file-tray-outline" title="Nothing here yet" detail="Requests in this category will appear here." action="Request a service" onAction={() => startCompose(null)} />}
+              <Text style={styles.activityRequestMeta}>{request.preferredWindow === "As soon as available" ? "ASAP" : request.preferredWindow} · {request.requestedOn}</Text>
+              <View style={styles.activityAddressRow}><Ionicons name="location-outline" size={15} color={C.secondary} /><Text numberOfLines={2} style={styles.activityAddressText}>{request.address}</Text></View>
+              {helperName && request.helperId ? <View style={styles.activityHelperRow}><Avatar initials={helperName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} /><View style={{ flex: 1 }}><Text style={styles.activityHelperName}>{helperName}</Text><Text style={styles.activityHelperMeta}>Assigned helper</Text></View><View style={styles.activityVerified}><Ionicons name="shield-checkmark" size={13} color={C.primary} /><Text style={styles.activityVerifiedText}>Verified</Text></View></View> : active ? <Text style={styles.activityMatchingText}>{request.status === "matching" ? "Matching with approved helpers nearby" : "Your service is underway"}</Text> : null}
+              <View style={styles.activityCardActions}>
+                {active ? <AppButton label="Track" icon="navigate-outline" compact onPress={() => openDetail(request, "requests")} /> : null}
+                {request.status === "matching" ? <AppButton label="Cancel" variant="secondary" compact onPress={() => cancelRequest(request)} /> : null}
+                {complete ? <><AppButton label="Rebook" icon="repeat-outline" compact variant="secondary" onPress={() => startCompose(request.serviceId)} /><Pressable accessibilityRole="button" onPress={() => openReview(request)} style={styles.activityRateAction}><Ionicons name="star-outline" size={14} color={C.primary} /><Text style={styles.activityRateText}>Rate</Text></Pressable></> : null}
+                {!active && !complete ? <Pressable accessibilityRole="button" onPress={() => openDetail(request, "requests")} style={styles.activityDetailsAction}><Text style={styles.activityRateText}>View details</Text><Ionicons name="chevron-forward" size={15} color={C.primary} /></Pressable> : null}
+              </View>
+            </View>;
+          }) : <EmptyState icon="file-tray-outline" title="No requests yet" detail="Your first request takes only a moment. Choose a service and we'll find nearby help." action="Request a service" onAction={() => startCompose(null)} />}
         </> : <>
-          <View style={styles.infoStrip}><Ionicons name="repeat-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>A routine is a schedule. Each visit is still matched to an available helper.</Text></View>
-          {state.routines.length ? state.routines.map((routine) => <RoutineCard key={routine.id} routine={routine} onToggle={() => setState((previous) => ({ ...previous, routines: previous.routines.map((item) => item.id === routine.id ? { ...item, active: !item.active } : item) }))} onEdit={() => openRoutineEditor(routine)} onDelete={() => deleteRoutine(routine)} />) : <EmptyState icon="repeat-outline" title="No routines yet" detail="Create a schedule for regular household help." action="Create a routine" onAction={() => { setEditingRoutine(null); setReturnTab("requests"); setView("routine-compose"); }} />}
-          <AppButton label="Create a routine" icon="add" variant="secondary" onPress={() => { setEditingRoutine(null); setReturnTab("requests"); setView("routine-compose"); }} />
+          <View style={styles.infoStrip}><Ionicons name="repeat-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Each visit is still matched to an available helper. Pause a routine any time.</Text></View>
+          {state.routines.length ? <><SectionHeading title="Your routines" />{state.routines.map((routine) => <RoutineCard key={routine.id} routine={routine} onToggle={() => setState((previous) => ({ ...previous, routines: previous.routines.map((item) => item.id === routine.id ? { ...item, active: !item.active } : item) }))} onEdit={() => openRoutineEditor(routine)} onDelete={() => deleteRoutine(routine)} />)}</> : <View style={styles.routineEmptyCard}><View style={styles.routineEmptyIcon}><Ionicons name="repeat-outline" size={25} color={C.primary} /></View><Text style={styles.cardTitle}>No routines yet</Text><Text style={styles.cardSub}>Start with a regular service and adjust the schedule later.</Text></View>}
+          <SectionHeading title="Quick start" action="Pick one, adjust later" />
+          {templates.map((template) => <Pressable accessibilityRole="button" key={template.title} onPress={() => startRoutineTemplate(template.serviceId, template.title, template.frequency)} style={({ pressed }) => [styles.routineTemplateCard, pressed && styles.pressed]}>
+            <ServiceIcon service={serviceFor(template.serviceId)} size={22} />
+            <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{template.title}</Text><Text style={styles.rowSub}>{template.subtitle} · {template.frequency}</Text></View>
+            <View style={styles.routineStartPill}><Text style={styles.routineStartText}>Start</Text></View>
+          </Pressable>)}
+          <AppButton label="Create custom routine" icon="add" variant="secondary" onPress={() => { setEditingRoutine(null); setReturnTab("requests"); setView("routine-compose"); }} />
         </>}
       </ScrollView>
     );
@@ -1301,7 +1381,6 @@ function NativeApp() {
       <ScreenHeading title="Your routines" subtitle="Set up regular help that keeps life moving." />
       <View style={styles.infoStrip}><Ionicons name="repeat-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>A routine is a schedule. Each visit is still matched to an available helper.</Text></View>
       {state.routines.length ? state.routines.map((routine) => <RoutineCard key={routine.id} routine={routine} onToggle={() => setState((previous) => ({ ...previous, routines: previous.routines.map((item) => item.id === routine.id ? { ...item, active: !item.active } : item) }))} onEdit={() => openRoutineEditor(routine)} onDelete={() => deleteRoutine(routine)} />) : <EmptyState icon="repeat-outline" title="No routines yet" detail="Create a schedule for regular household help." action="Create a routine" onAction={() => { setEditingRoutine(null); setReturnTab("requests"); setView("routine-compose"); }} />}
-      <AppButton label="Create a routine" icon="add" variant="secondary" onPress={() => { setEditingRoutine(null); setReturnTab("requests"); setView("routine-compose"); }} />
     </ScrollView>
   );
 
@@ -1309,39 +1388,65 @@ function NativeApp() {
     const remoteCases = state.supportCases.filter((item) => /^[0-9a-f-]{36}$/i.test(item.id));
     const selectedCaseId = activeSupportCaseId && remoteCases.some((item) => item.id === activeSupportCaseId) ? activeSupportCaseId : remoteCases[0]?.id ?? null;
     const liveMessages = selectedCaseId ? remoteSupportMessages.filter((message) => message.case_id === selectedCaseId) : [];
+    const helperContacts = state.requests
+      .filter((request) => request.helperId && request.helperName && request.helperPhone && !["cancelled"].includes(request.status))
+      .reduce((rows, request) => {
+        const phone = request.helperPhone!.trim();
+        const key = phone.replace(/\D/g, "");
+        if (key && !rows.some((row) => row.key === key)) rows.push({ key, name: request.helperName!, phone, service: request.taskTitle, status: request.status, photo: request.helperPhotoUrl ?? null });
+        return rows;
+      }, [] as Array<{ key: string; name: string; phone: string; service: string; status: RequestStatus; photo: string | null }>);
+    const openHelperWhatsApp = (phone: string, helperName: string) => {
+      let digits = phone.replace(/\D/g, "");
+      if (digits.startsWith("0")) digits = "234" + digits.slice(1);
+      if (!digits.startsWith("234") && digits.length === 10) digits = "234" + digits;
+      if (digits.length < 10) { Alert.alert("WhatsApp unavailable", "This helper's phone number is not in a usable format."); return; }
+      void Linking.openURL(`https://wa.me/${digits}?text=${encodeURIComponent("Hello " + helperName.split(" ")[0] + ", I'm contacting you about my Neighbourhood Help service request.")}`).catch(() => Alert.alert("WhatsApp unavailable", "Your phone could not open WhatsApp. You can call the helper instead."));
+    };
+    const topicOptions = ["Payment issue", "Change my request", "Report a helper", "Something else"];
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <ScreenHeading title="Messages" subtitle="Support conversations and service updates for your requests." />
-        {remoteCases.length ? <>
-          <SectionHeading title="Your support cases" />
-          {remoteCases.map((item) => {
-            const request = state.requests.find((candidate) => candidate.id === item.requestId);
-            const selected = item.id === selectedCaseId;
-            return <Pressable accessibilityRole="button" key={item.id} onPress={() => setActiveSupportCaseId(item.id)} style={({ pressed }) => [styles.simpleCard, pressed && styles.pressed, selected && { borderColor: C.primary, borderWidth: 1.5 }]}>
-              <Text style={styles.cardTitle}>{item.category}</Text>
-              <Text style={styles.cardSub}>{request?.taskTitle ?? (item.requestId || "General support")}</Text>
-              <Text style={styles.smallMuted}>Created {formatTime(item.createdAt)} · {item.status.replaceAll("_", " ")}</Text>
-            </Pressable>;
-          })}
+        <ScreenHeading title="Messages" subtitle="Stay in touch about your services and get support." />
+        <View style={styles.messageSegments}>
+          {(["all", "helpers", "support"] as const).map((filter) => <Pressable accessibilityRole="button" accessibilityState={{ selected: messageFilter === filter }} key={filter} onPress={() => setMessageFilter(filter)} style={[styles.messageSegment, messageFilter === filter && styles.messageSegmentActive]}><Text style={[styles.messageSegmentText, messageFilter === filter && styles.messageSegmentTextActive]}>{filter === "all" ? "All" : filter === "helpers" ? "Helpers" : "Support"}</Text></Pressable>)}
+        </View>
+        {messageFilter !== "support" ? <>
+          <SectionHeading title="Your helpers" />
+          {helperContacts.length ? helperContacts.map((contact) => <View key={contact.key} style={styles.helperContactCard}>
+            {contact.photo ? <Image source={{ uri: contact.photo }} style={styles.helperContactAvatar} /> : <Avatar initials={contact.name.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} />}
+            <View style={{ flex: 1 }}><Text style={styles.helperContactName}>{contact.name}</Text><Text style={styles.helperContactDetail}>{contact.service}</Text><Text style={styles.helperContactStatus}>{statusLabel(contact.status)}</Text></View>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Call ${contact.name}`} onPress={() => { void Linking.openURL("tel:" + contact.phone).catch(() => Alert.alert("Call unavailable", "Your phone could not open the dialler.")); }} style={styles.helperContactAction}><Ionicons name="call-outline" size={17} color={C.primary} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Message ${contact.name} on WhatsApp`} onPress={() => openHelperWhatsApp(contact.phone, contact.name)} style={styles.helperWhatsAppAction}><Ionicons name="logo-whatsapp" size={17} color="#FFFFFF" /></Pressable>
+          </View>) : <View style={styles.messageEmptyCard}><View style={styles.messageEmptyIcon}><Ionicons name="chatbubbles-outline" size={24} color={C.primary} /></View><Text style={styles.cardTitle}>Your helper conversations appear here</Text><Text style={styles.cardSub}>Once a verified helper accepts a request, their contact card will appear here. You can call or message them on WhatsApp.</Text></View>}
         </> : null}
-        <SectionHeading title={selectedCaseId ? "Support conversation" : "Start a support conversation"} />
-        <View style={styles.infoStrip}><Ionicons name="chatbubbles-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>{selectedCaseId ? "Messages in this case are stored in Supabase and visible to the support team." : "Send a message to open a support case. Your conversation will be saved to your account."}</Text></View>
-        {liveMessages.map((message) => (
-          <View key={message.id} style={styles.simpleCard}>
-            <Text style={styles.smallMuted}>{message.author_id === currentAuthUserId ? "You" : "Support"} · {new Date(message.created_at).toLocaleString()}</Text>
-            <Text style={styles.cardSub}>{message.body}</Text>
-          </View>
-        ))}
-        {!liveMessages.length && selectedCaseId ? <Text style={styles.smallMuted}>No messages loaded for this case. Refresh the app to sync the conversation.</Text> : null}
-        <SupportComposer onSend={(message) => { void sendSupportInboxMessage(message); }} />
+        {messageFilter !== "helpers" ? <>
+          <SectionHeading title="Support" />
+          <Text style={styles.messageSectionSub}>Choose a topic or send the support team a message.</Text>
+          <View style={styles.supportTopicsGrid}>{topicOptions.map((topic) => <Pressable accessibilityRole="button" key={topic} onPress={() => { setSupportTopicDraft(topic + ": "); setMessageFilter("support"); }} style={styles.supportTopicChip}><Text style={styles.supportTopicText}>{topic}</Text><Ionicons name="chevron-forward" size={13} color={C.primary} /></Pressable>)}</View>
+          {remoteCases.length ? <>
+            <SectionHeading title="Your support cases" />
+            {remoteCases.map((item) => {
+              const request = state.requests.find((candidate) => candidate.id === item.requestId);
+              const selected = item.id === selectedCaseId;
+              return <Pressable accessibilityRole="button" key={item.id} onPress={() => setActiveSupportCaseId(item.id)} style={({ pressed }) => [styles.supportCaseCard, pressed && styles.pressed, selected && styles.supportCaseSelected]}>
+                <View style={{ flex: 1 }}><Text style={styles.cardTitle}>{item.category.replaceAll("_", " ")}</Text><Text style={styles.cardSub}>{request?.taskTitle ?? (item.requestId || "General support")}</Text><Text style={styles.smallMuted}>Created {formatTime(item.createdAt)} · {item.status.replaceAll("_", " ")}</Text></View>
+                <Ionicons name={selected ? "chevron-down" : "chevron-forward"} size={17} color={C.subtle} />
+              </Pressable>;
+            })}
+          </> : null}
+          <View style={styles.supportConversationHeader}><Text style={styles.sectionTitle}>{selectedCaseId ? "Support conversation" : "Start a support conversation"}</Text><View style={styles.supportOnlinePill}><View style={styles.supportOnlineDot} /><Text style={styles.supportOnlineText}>Support</Text></View></View>
+          {liveMessages.map((message) => <View key={message.id} style={[styles.supportMessageBubble, message.author_id === currentAuthUserId && styles.supportMessageMine]}><Text style={styles.supportMessageAuthor}>{message.author_id === currentAuthUserId ? "You" : "Support"} · {new Date(message.created_at).toLocaleString()}</Text><Text style={styles.supportMessageText}>{message.body}</Text></View>)}
+          {!liveMessages.length ? <Text style={styles.messageSectionSub}>{selectedCaseId ? "No messages in this case yet. Send the support team a message below." : "Send your first message to create a support case."}</Text> : null}
+          <SupportComposer initialMessage={supportTopicDraft} onMessageConsumed={() => setSupportTopicDraft("")} onSend={(message) => { void sendSupportInboxMessage(message); }} />
+          <Text style={styles.formFootnote}>Helper messaging opens WhatsApp on your phone. Support messages are sent and stored in your Neighbourhood Help support case.</Text>
+        </> : null}
       </ScrollView>
     );
   };
 
-
   const helperHome = () => {
     if (helperSessionStatus === "loading" || helperSessionStatus === "unknown") return <View style={styles.flex}><BackHeader title="Helper workspace" onBack={goBack} /><View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Checking your helper approval and live job access…</Text></View></View>;
-    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
+    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" helperName={state.helperApplication?.fullName || state.customerName} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
     if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="Helper workspace" onBack={goBack} /><View style={styles.subPageContent}><View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Live helper access is protected by identity, profile and phone verification.</Text></View><Text style={styles.formTitle}>Not ready for live jobs yet</Text><Text style={styles.formSubtitle}>{helperSessionMessage || "Your helper account has not passed all required checks."}</Text><AppButton label="Check again" icon="refresh-outline" onPress={() => { void refreshLiveHelperWork(); }} /><AppButton label="View helper application" variant="secondary" onPress={() => setView(state.helperApplication ? "application-status" : "helper-application-edit")} /></View></View>;
     const jobs = state.requests.filter((item) => item.helperId === currentHelper.id && !["completed", "cancelled"].includes(item.status));
     return (
@@ -1371,7 +1476,7 @@ function NativeApp() {
   };
 
   const helperRequests = () => {
-    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="offers" work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
+    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="offers" helperName={state.helperApplication?.fullName || state.customerName} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
     if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="Available requests" onBack={goBack} /><View style={styles.subPageContent}><Text style={styles.formTitle}>Live offers unavailable</Text><Text style={styles.formSubtitle}>{helperSessionMessage}</Text><AppButton label="Refresh eligibility" onPress={() => { void refreshLiveHelperWork(); }} /></View></View>;
     return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
       <View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>DEMO PREVIEW · These sample requests are stored on this device. They are not live customer assignments.</Text></View>
@@ -1381,43 +1486,63 @@ function NativeApp() {
   };
 
   const helperJobs = () => {
-    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
+    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" helperName={state.helperApplication?.fullName || state.customerName} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
     if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="My jobs" onBack={goBack} /><View style={styles.subPageContent}><Text style={styles.formTitle}>Live jobs unavailable</Text><Text style={styles.formSubtitle}>{helperSessionMessage}</Text><AppButton label="Refresh eligibility" onPress={() => { void refreshLiveHelperWork(); }} /></View></View>;
     const jobs = state.requests.filter((item) => item.helperId === currentHelper.id && item.status !== "cancelled");
     return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}><View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>DEMO PREVIEW · Sample offers and jobs are stored only on this device.</Text></View><ScreenHeading title="Jobs" subtitle="Incoming requests and work you've accepted." /><SectionHeading title="New requests" />{!state.helperOnline ? <EmptyState icon="pause-circle-outline" title="You're offline" detail="Turn your status on from the Home tab." /> : eligibleRequests.length ? eligibleRequests.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="search-outline" title="No new requests" detail="Matching offers appear when your services and area fit." />}<SectionHeading title="Active jobs" />{jobs.length ? jobs.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="briefcase-outline" title="No active jobs" detail="Accepted requests will appear here." />}</ScrollView>;
   };
 
-  const customerYou = () => (
-    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-      <ScreenHeading title="Your account" subtitle="Manage your profile, preferences and help." />
-      <View style={styles.profileCard}>
-        <Avatar initials={state.customerName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} />
+  const customerYou = () => {
+    const completedCount = state.requests.filter((item) => item.status === "completed").length;
+    const activeCount = state.requests.filter((item) => !["completed", "cancelled"].includes(item.status)).length;
+    const initials = state.customerName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase();
+    return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <View style={styles.accountProfileHeader}>
+        <View style={styles.accountProfileAvatar}><Text style={styles.accountProfileInitials}>{initials || "N"}</Text></View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.profileName}>{state.customerName}</Text>
-          <Text style={styles.rowSub}>{state.email || "No email added"}</Text>
-          <Text style={styles.memberLabel}>CUSTOMER ACCOUNT</Text>
+          <Text style={styles.accountGreeting}>{currentAuthUserId ? "YOUR ACCOUNT" : "PREVIEW ACCOUNT"}</Text>
+          <Text style={styles.accountProfileName}>{state.customerName || "Neighbour"}</Text>
+          <Text style={styles.accountProfileContact}>{state.phone || state.email || "Contact details not added"}</Text>
         </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Edit personal details" onPress={() => { setReturnTab("you"); setView("profile-edit"); }} style={styles.accountEditButton}><Ionicons name="create-outline" size={18} color={C.primary} /></Pressable>
       </View>
-      <SectionHeading title="Account settings" />
-      <MenuRow icon="person-outline" title="Personal details" detail={state.phone || "Add or update your contact details"} onPress={() => { setReturnTab("you"); setView("profile-edit"); }} />
-      {state.helperApplication ? <MenuRow icon="briefcase-outline" title="Helper application" detail={state.helperApplication.remoteStatus?.replaceAll("_", " ") || "View your application status"} onPress={() => { setReturnTab("you"); setView(state.helperApplication?.remoteStatus === "more_information_required" ? "helper-application-edit" : "application-status"); }} /> : <MenuRow icon="briefcase-outline" title="Become a helper" detail="Apply to offer services in your neighbourhood" onPress={() => { setReturnTab("you"); setView("helper-application-edit"); }} />}
-      <MenuRow icon="location-outline" title="Saved addresses" detail={`${state.savedAddresses.length} saved address${state.savedAddresses.length === 1 ? "" : "es"}`} onPress={() => { setReturnTab("you"); setView("addresses"); }} />
-      <MenuRow icon="repeat-outline" title="Service routines" detail={`${state.routines.filter((item) => item.active).length} active routine${state.routines.filter((item) => item.active).length === 1 ? "" : "s"}`} onPress={() => { setActivitySection("routines"); setView("requests"); }} />
-      <MenuRow icon="notifications-outline" title="Notification preferences" detail="Choose the updates you receive" onPress={() => { setReturnTab("you"); setView("notification-settings"); }} />
-      <MenuRow icon="card-outline" title="Payments and receipts" detail="Checkout, payment status and receipts" onPress={() => { setReturnTab("you"); setView("payments"); }} />
-      <SectionHeading title="Help and privacy" />
-      <MenuRow icon="help-circle-outline" title="Help Centre" detail="Answers to common questions" onPress={() => { setReturnTab("you"); setView("help-centre"); }} />
-      <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Your safety and account protection" onPress={() => { setReturnTab("you"); setView("trust-safety"); }} />
-      <MenuRow icon="lock-closed-outline" title="Data and privacy" detail="Request a copy of your data or account deletion" onPress={() => { setReturnTab("you"); setView("privacy-data"); }} />
-      <View style={styles.modeCard}>
-        <View style={styles.modeIcon}><Ionicons name="briefcase-outline" size={21} color={C.primary} /></View>
-        <View style={{ flex: 1 }}><Text style={styles.cardTitle}>Helper workspace</Text><Text style={styles.rowSub}>Switch to the helper side of the app.</Text></View>
+      <View style={styles.accountStatsCard}>
+        <View style={styles.accountStat}><Text style={styles.accountStatValue}>{state.requests.length}</Text><Text style={styles.accountStatLabel}>Requests</Text></View>
+        <View style={styles.accountStatDivider} />
+        <View style={styles.accountStat}><Text style={styles.accountStatValue}>{completedCount}</Text><Text style={styles.accountStatLabel}>Completed</Text></View>
+        <View style={styles.accountStatDivider} />
+        <View style={styles.accountStat}><Text style={styles.accountStatValue}>{activeCount}</Text><Text style={styles.accountStatLabel}>Active</Text></View>
+      </View>
+
+      <Pressable accessibilityRole="button" onPress={() => { setReturnTab("you"); setView(state.helperApplication ? (state.helperApplication.remoteStatus === "more_information_required" ? "helper-application-edit" : "application-status") : "helper-application-edit"); }} style={({ pressed }) => [styles.accountHelperBanner, pressed && styles.pressed]}>
+        <View style={styles.accountHelperIcon}><Ionicons name="briefcase-outline" size={23} color="#FFFFFF" /></View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.accountHelperTitle}>Earn with your skills</Text>
+          <Text style={styles.accountHelperDescription}>{state.helperApplication ? "View your helper application and verification status." : "Offer services in your neighbourhood and earn from your skills."}</Text>
+          <Text style={styles.accountHelperAction}>{state.helperApplication ? "View application" : "Become a helper"} <Ionicons name="arrow-forward" size={13} color="#FFFFFF" /></Text>
+        </View>
+        <Ionicons name="people-outline" size={27} color="#D7E9E0" />
+      </Pressable>
+
+      <SectionHeading title="Account" />
+      <MenuRow icon="person-outline" title="Personal details" detail={state.email || "Name, phone number and email"} onPress={() => { setReturnTab("you"); setView("profile-edit"); }} />
+      <MenuRow icon="location-outline" title="Saved addresses" detail={`${state.savedAddresses.length} saved location${state.savedAddresses.length === 1 ? "" : "s"}`} onPress={() => { setReturnTab("you"); setView("addresses"); }} />
+      <MenuRow icon="repeat-outline" title="Service routines" detail={`${state.routines.filter((item) => item.active).length} active schedule${state.routines.filter((item) => item.active).length === 1 ? "" : "s"}`} onPress={() => { setActivitySection("routines"); setView("requests"); }} />
+      <MenuRow icon="card-outline" title="Payments and receipts" detail="Payment status and completed service receipts" onPress={() => { setReturnTab("you"); setView("payments"); }} />
+      <MenuRow icon="notifications-outline" title="Notifications" detail="Request updates and reminders" onPress={() => { setReturnTab("you"); setView("notification-settings"); }} />
+
+      <SectionHeading title="Help and safety" />
+      <MenuRow icon="help-circle-outline" title="Help Centre" detail="Get help with a request or your account" onPress={() => { setReturnTab("you"); setView("help-centre"); }} />
+      <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Verification, privacy and safe service handoff" onPress={() => { setReturnTab("you"); setView("trust-safety"); }} />
+      <MenuRow icon="lock-closed-outline" title="Data and privacy" detail="Your data and account controls" onPress={() => { setReturnTab("you"); setView("privacy-data"); }} />
+      <View style={styles.accountSwitchCard}>
+        <View style={styles.accountSwitchIcon}><Ionicons name="briefcase-outline" size={20} color={C.primary} /></View>
+        <View style={{ flex: 1 }}><Text style={styles.rowTitle}>Helper workspace</Text><Text style={styles.rowSub}>Switch to the helper side of the app.</Text></View>
         <AppButton label="Switch" onPress={() => switchMode("helper")} compact variant="secondary" />
       </View>
-      <MenuRow icon="log-out-outline" title="Sign out" detail="Sign out of this device" onPress={signOut} />
-      <Text style={styles.versionText}>Neighbourhood Help · Mobile preview 1.0</Text>
-    </ScrollView>
-  );
+      <Pressable accessibilityRole="button" onPress={signOut} style={styles.accountSignOut}><Ionicons name="log-out-outline" size={18} color={C.danger} /><Text style={styles.accountSignOutText}>Sign out</Text></Pressable>
+    </ScrollView>;
+  };
 
   const helperYou = () => {
     const isLiveApproved = helperSessionStatus === "ready" && Boolean(remoteHelperWork);
@@ -1456,6 +1581,7 @@ function NativeApp() {
   else if (view === "inbox") body = state.mode === "customer" ? customerInbox() : <HelperInboxScreen messages={state.helperMessages} onBack={goBack} onSend={(message) => setState((previous) => ({ ...previous, helperMessages: [...previous.helperMessages, { id: "helper-msg-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 5), author: "helper", text: message, time: "Just now" }] }))} />;
   else if (view === "jobs") body = helperJobs();
   else if (view === "you") body = state.mode === "customer" ? customerYou() : helperYou();
+  else if (view === "all-services") body = allServicesScreen();
   else if (view === "compose") body = <ComposeScreen initialServiceId={selectedServiceId} addresses={state.savedAddresses} area={state.area} liveAccount={Boolean(currentAuthUserId)} onBack={goBack} onCreate={createRequest} />;
   else if (view === "routine-compose") body = <RoutineComposeScreen routine={editingRoutine} addresses={state.savedAddresses} liveAccount={Boolean(currentAuthUserId)} onBack={() => { setEditingRoutine(null); goBack(); }} onSave={saveRoutine} />;
   else if (view === "notification-settings") body = <NotificationPreferencesScreen preferences={state.notificationPreferences} onBack={goBack} onChange={(preferences) => { void saveNotificationPreferences(preferences); }} />;
@@ -1466,7 +1592,7 @@ function NativeApp() {
   else if (view === "operations-preview") body = <OperationsPreviewScreen section={operationsSection} onSectionChange={setOperationsSection} requests={state.requests} application={state.helperApplication} supportCases={state.supportCases} onBack={() => { setState((previous) => ({ ...previous, entryCompleted: false })); setView("home"); }} />;
   else if (view === "privacy-data") body = <PrivacyDataScreen authenticated={Boolean(currentAuthUserId)} onBack={goBack} onClear={() => Alert.alert("Reset to sample data?", "This resets only the local demo profile and its sample activity. It does not delete a signed-in online account.", [{ text: "Keep my changes", style: "cancel" }, { text: "Reset preview", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setTrackingRequestId(null); setSelectedRequestId(null); } }])} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
-    ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={() => { void refreshCustomerRequestStatus(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} onPay={() => { setReturnTab("requests"); setView("payments"); }} onCallHelper={() => { const phone = selectedRequest.helperPhone; if (!phone) return; void Linking.openURL(`tel:${phone}`).catch(() => Alert.alert("Call unavailable", "Your device could not open the phone dialler.")); }} />
+    ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={() => { void refreshCustomerRequestStatus(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} onPay={() => { setReturnTab("requests"); setView("payments"); }} onCallHelper={() => { const phone = selectedRequest.helperPhone; if (!phone) return; void Linking.openURL(`tel:${phone}`).catch(() => Alert.alert("Call unavailable", "Your device could not open the phone dialler.")); }} onMessageHelper={() => { const raw = selectedRequest.helperPhone ?? ""; let digits = raw.replace(/\D/g, ""); if (digits.startsWith("0")) digits = "234" + digits.slice(1); if (!digits.startsWith("234") && digits.length === 10) digits = "234" + digits; if (digits.length < 10) { Alert.alert("WhatsApp unavailable", "This helper's phone number is not in a usable format."); return; } void Linking.openURL(`https://wa.me/${digits}?text=${encodeURIComponent("Hello " + (selectedRequest.helperName ?? "there").split(" ")[0] + ", I'm contacting you about my Neighbourhood Help request.")}`).catch(() => Alert.alert("WhatsApp unavailable", "Your phone could not open WhatsApp.")); }} onSafety={() => { setReturnTab("request-detail"); setView("trust-safety"); }} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onStopLocation={() => stopLocationSharing(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} onSupport={openSupport} />;
   else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onPreferences={() => { setReturnTab("notifications"); setView("notification-settings"); }} onOpenRequest={(request) => openDetail(request, "notifications")} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} remoteNotifications={remoteNotifications} loadingRemote={notificationsLoading} onOpenRemote={(notification) => { void openRemoteNotification(notification); }} onMarkAllRead={() => { void markAllRemoteNotificationsRead(); }} />;
   else if (view === "addresses") body = <AddressesScreen addresses={state.savedAddresses} onBack={goBack} onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))} onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))} />;
@@ -1586,38 +1712,54 @@ function HelperScheduleScreen({ schedule, onBack, onSave }: {
 
 function HelpCentreScreen({ mode, onBack, onContact, onCall }: { mode: "customer" | "helper"; onBack: () => void; onContact: () => void; onCall: () => void }) {
   const [expanded, setExpanded] = useState<number | null>(0);
+  const [query, setQuery] = useState("");
+  const [topic, setTopic] = useState("All topics");
   const customerFaq = [
-    { q: "How does a service request work?", a: "Choose a service, describe the work, add the address and select a suitable time. Your request is saved securely. Where payment is required, matching begins only after the server confirms payment; variable jobs may need a quote that you approve first." },
-    { q: "Can I choose a particular helper?", a: "No. Neighbourhood Help is designed to match the request for you. Customers do not browse providers or compare bids." },
-    { q: "When can I cancel a request?", a: "You can cancel while the request is still matching or before the helper has started travelling, subject to the status shown in the app. For later changes, contact support so the team can review the request." },
-    { q: "How does completion confirmation work?", a: "The helper marks the job ready. The customer checks the work and uses the private completion code shown in the customer app. Never share it before the work is finished." },
-    { q: "How do payments work?", a: "The app shows the approved total before checkout. Paystack confirmation is checked by the server before a paid request can proceed. A price that has not been configured or quoted will not be charged." },
-    { q: "How will I receive updates?", a: "In-app notifications and your notification preferences are supported. SMS and email delivery depend on the relevant provider settings being configured and verified." },
+    { category: "Requests", q: "How does a service request work?", a: "Choose a service, add the details, confirm your current location and service address, then review the request. The app matches it with eligible nearby helpers. A final price must be confirmed before any payment is requested." },
+    { category: "Helpers", q: "Can I choose a particular helper?", a: "No. Neighbourhood Help matches the request for you. Customers do not browse providers or compare bids. Only approved, available helpers who offer the requested service and are nearby can receive eligible offers." },
+    { category: "Requests", q: "When can I cancel a request?", a: "You can cancel while the request is matching or assigned, subject to the status shown in the app. If the helper has started travelling or work, contact support so the team can review the request." },
+    { category: "Safety", q: "How does completion confirmation work?", a: "The helper marks the work ready. Check that the service is complete, then use the private six-digit completion code in your app. Never share it before the work is finished." },
+    { category: "Payments", q: "When do I pay?", a: "You do not pay when you send a request or when a helper accepts it. Payment is requested only after the helper marks the service ready and you confirm completion. A service without a confirmed price will not be charged." },
+    { category: "Updates", q: "How will I receive updates?", a: "In-app notifications and your notification preferences are supported. SMS and email delivery depend on the relevant provider settings being configured and verified." },
   ];
   const helperFaq = [
-    { q: "How do I receive requests?", a: "Your account must be approved, identity evidence reviewed, phone verified, available, within capacity and approved for the service. Only then can the matching service offer you eligible jobs." },
-    { q: "Does submitting an application make me approved?", a: "No. Your application and evidence are submitted for review. You cannot receive real jobs until the required evidence has been scanned, accepted and your application approved." },
-    { q: "Can I control when I work?", a: "Use the availability switch to go online or offline. Your approved services, verification state and current job capacity are checked before matching offers are sent." },
-    { q: "How do I progress an accepted job?", a: "Use the job detail actions to mark that you are heading out, start work and mark the work ready for customer confirmation." },
-    { q: "When will I receive my earnings?", a: "Payouts are not yet enabled. The payout schedule, platform fee and verified payout-account process must be approved and connected before earnings can be released." },
-    { q: "Can the customer see my location?", a: "Only when you choose to share it for an active job and the operating system grants foreground location access. Stop sharing from the job screen when you are done." },
+    { category: "Requests", q: "How do I receive requests?", a: "Your account must be approved, identity evidence reviewed, phone verified, available, within capacity and approved for the requested service. Only then can matching offer you eligible jobs." },
+    { category: "Safety", q: "Does submitting an application make me approved?", a: "No. Your application and evidence are submitted for review. You cannot receive real jobs until the required evidence has been scanned, accepted and your application approved." },
+    { category: "Requests", q: "Can I control when I work?", a: "Use the availability switch to go online or offline. Your approved services, verification state and current job capacity are checked before matching offers are sent." },
+    { category: "Requests", q: "How do I progress an accepted job?", a: "Use the job actions to mark that you are heading out, start work and mark the work ready for customer confirmation. The customer then checks the service and provides the private completion code." },
+    { category: "Payments", q: "When will I receive my earnings?", a: "Payouts are not yet enabled. The payout schedule, platform fee and verified payout-account process must be approved and connected before earnings can be released." },
+    { category: "Safety", q: "Can the customer see my location?", a: "Only when you choose to share it for an active job and the operating system grants foreground location access. Stop sharing from the job screen when you are done." },
   ];
   const faq = mode === "customer" ? customerFaq : helperFaq;
+  const topics = [
+    { label: "All topics", icon: "grid-outline" as const },
+    { label: "Requests", icon: "clipboard-outline" as const },
+    { label: "Payments", icon: "card-outline" as const },
+    { label: "Safety", icon: "shield-checkmark-outline" as const },
+    { label: "Helpers", icon: "people-outline" as const },
+  ];
+  const filteredFaq = faq.filter((item) => (topic === "All topics" || item.category === topic)
+    && `${item.q} ${item.a}`.toLowerCase().includes(query.trim().toLowerCase()));
   return <View style={styles.flex}>
     <BackHeader title="Help Centre" onBack={onBack} />
-    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
-      <View style={styles.helpHero}><View style={styles.helpHeroIcon}><Ionicons name="help-buoy-outline" size={24} color={C.primary} /></View><Text style={styles.helpHeroTitle}>How can we help?</Text><Text style={styles.helpHeroSub}>Common answers for the {mode} workspace.</Text></View>
+    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
+      <View style={styles.helpHero}><View style={styles.helpHeroIcon}><Ionicons name="help-buoy-outline" size={24} color={C.primary} /></View><Text style={styles.helpHeroTitle}>How can we help?</Text><Text style={styles.helpHeroSub}>Find answers or contact the Neighbourhood Help team.</Text></View>
+      <View style={styles.helpSearch}><Ionicons name="search-outline" size={18} color={C.secondary} /><TextInput accessibilityLabel="Search help articles" value={query} onChangeText={(value) => { setQuery(value); setExpanded(null); }} placeholder="Search for help" placeholderTextColor={C.subtle} style={styles.helpSearchInput} />{query ? <Pressable accessibilityRole="button" accessibilityLabel="Clear help search" onPress={() => setQuery("")}><Ionicons name="close-circle" size={17} color={C.subtle} /></Pressable> : null}</View>
+      <Text style={styles.helpTopicLabel}>BROWSE BY TOPIC</Text>
+      <View style={styles.helpTopicGrid}>{topics.map((item) => <Pressable accessibilityRole="button" accessibilityState={{ selected: topic === item.label }} key={item.label} onPress={() => { setTopic(item.label); setExpanded(null); }} style={[styles.helpTopicCard, topic === item.label && styles.helpTopicCardActive]}><Ionicons name={item.icon} size={18} color={topic === item.label ? "#FFFFFF" : C.primary} /><Text style={[styles.helpTopicText, topic === item.label && styles.helpTopicTextActive]}>{item.label}</Text></Pressable>)}</View>
       <Text style={styles.opsSectionTitle}>Frequently asked questions</Text>
-      {faq.map((item, index) => {
+      {filteredFaq.map((item, index) => {
         const isOpen = expanded === index;
         return <View key={item.q} style={styles.faqCard}>
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: isOpen }} onPress={() => setExpanded(isOpen ? null : index)} style={styles.faqQuestion}><Text style={styles.faqQuestionText}>{item.q}</Text><Ionicons name={isOpen ? "chevron-up" : "chevron-down"} size={18} color={C.primary} /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: isOpen }} onPress={() => setExpanded(isOpen ? null : index)} style={styles.faqQuestion}><View style={{ flex: 1 }}><Text style={styles.faqCategory}>{item.category}</Text><Text style={styles.faqQuestionText}>{item.q}</Text></View><Ionicons name={isOpen ? "chevron-up" : "chevron-down"} size={18} color={C.primary} /></Pressable>
           {isOpen ? <Text style={styles.faqAnswer}>{item.a}</Text> : null}
         </View>;
       })}
-      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Availability of payments, messaging and notifications depends on production configuration. The app will not take payment when a confirmed service total is missing.</Text></View>
+      {!filteredFaq.length ? <EmptyState icon="search-outline" title="No answers found" detail="Try another word or choose a different topic." action="Clear search" onAction={() => { setQuery(""); setTopic("All topics"); setExpanded(null); }} /> : null}
+      <View style={styles.helpContactCard}><View style={styles.helpContactIcon}><Ionicons name="headset-outline" size={22} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.helpContactTitle}>Still need help?</Text><Text style={styles.helpContactText}>Contact the support team about a request or account issue.</Text></View></View>
       <AppButton label="Call official support" icon="call-outline" variant="secondary" onPress={onCall} />
       <AppButton label="Message support" icon="chatbubble-ellipses-outline" onPress={onContact} />
+      <Text style={styles.formFootnote}>Payment is not requested until the service is completed and you confirm it. SMS, Google sign-in and helper payouts require their provider setup.</Text>
     </ScrollView>
   </View>;
 }
@@ -2173,10 +2315,13 @@ function MenuRow(props: { icon: keyof typeof Ionicons.glyphMap; title: string; d
 function HelperRequestCard({ request, onPress }: { request: ServiceRequest; onPress: () => void }) {
   return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.requestCard, pressed && styles.pressed]}><View style={styles.requestCardTop}><ServiceIcon service={serviceFor(request.serviceId)} size={21} /><StatusPill status={request.status} /></View><Text style={styles.cardTitle}>{request.taskTitle}</Text><Text style={styles.cardSub}>{request.address}</Text><Text style={styles.smallMuted}>{request.preferredWindow}</Text><View style={styles.cardFooter}><Text style={styles.smallMuted}>{request.id}</Text><Text style={styles.linkText}>{request.status === "matching" ? "Review request" : "View job"} <Ionicons name="arrow-forward" size={12} /></Text></View></Pressable>;
 }
-function SupportComposer({ onSend }: { onSend: (text: string) => void }) {
+function SupportComposer({ onSend, initialMessage = "", onMessageConsumed }: { onSend: (text: string) => void; initialMessage?: string; onMessageConsumed?: () => void }) {
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
   const sendLock = useRef(false);
+  useEffect(() => {
+    if (initialMessage) { setMessage(initialMessage); sendLock.current = false; setSending(false); onMessageConsumed?.(); }
+  }, [initialMessage]);
   const updateMessage = (value: string) => {
     setMessage(value);
     if (value.trim()) {
@@ -2196,16 +2341,18 @@ function SupportComposer({ onSend }: { onSend: (text: string) => void }) {
 }
 
 function ComposeScreen(props: { initialServiceId: string | null; addresses: string[]; area: string; liveAccount?: boolean; onBack: () => void; onCreate: (input: { serviceId: string; description: string; area: string; address: string; preferredWindow: string; scheduledAt?: string; location: GeoPoint }) => void | Promise<void> }) {
-  const [serviceId, setServiceId] = useState(props.initialServiceId ?? SERVICES[0].id);
+  const serviceId = props.initialServiceId ?? SERVICES[0].id;
+  const selectedService = serviceFor(serviceId);
   const [description, setDescription] = useState("");
   const [address, setAddress] = useState("");
-  const [scheduleMode, setScheduleMode] = useState<"asap" | "scheduled">("asap");
+  const [scheduleMode, setScheduleMode] = useState<"asap" | "today-5pm" | "scheduled">("asap");
   const [scheduledDate, setScheduledDate] = useState(() => { const value = new Date(); value.setHours(value.getHours() + 1, 0, 0, 0); return value; });
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [reviewing, setReviewing] = useState(false);
-  const [serviceStep, setServiceStep] = useState<1 | 2>(props.initialServiceId ? 2 : 1);
   const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
+  const [quantity, setQuantity] = useState(1);
+  const [emptyCylinderSwap, setEmptyCylinderSwap] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const submitLock = useRef(false);
   const [location, setLocation] = useState<GeoPoint | undefined>();
@@ -2213,13 +2360,10 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
   const [locating, setLocating] = useState(false);
   const [locationPermissionDenied, setLocationPermissionDenied] = useState(false);
   const locationRequested = useRef(false);
-  const preferredWindow = scheduleMode === "asap" ? "As soon as available" : scheduledDate.toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
-  const finalDescription = [selectedOptions.join(", "), description.trim()].filter(Boolean).join(". ") || serviceFor(serviceId).description;
-  const selectedService = serviceFor(serviceId);
   const quickOptionsByService: Record<string, string[]> = {
     laundry: ["Wash & fold", "Wash & iron", "Iron only", "Pickup & delivery"],
     cleaning: ["Studio", "1 bedroom", "2 bedrooms", "Deep cleaning"],
-    gas: ["12.5 kg", "25 kg", "Cylinder pickup", "Refill"],
+    gas: ["3 kg", "6 kg", "12.5 kg", "25 kg"],
     water: ["1 dispenser", "2 dispensers", "Bottled water", "Bulk delivery"],
     plumbing: ["Leaking tap", "Blocked sink", "Pipe repair", "New installation"],
     electrical: ["Fault diagnosis", "Lighting", "Socket repair", "Installation"],
@@ -2230,15 +2374,32 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
   };
   const quickOptions = quickOptionsByService[serviceId] ?? ["One-time service", "Regular service"];
   const toggleQuickOption = (option: string) => setSelectedOptions((previous) => previous.includes(option) ? previous.filter((item) => item !== option) : [...previous, option]);
+  const todayAtFive = () => { const value = new Date(); value.setHours(17, 0, 0, 0); if (value.getTime() <= Date.now()) value.setDate(value.getDate() + 1); return value; };
+  const preferredWindow = scheduleMode === "asap" ? "As soon as available"
+    : scheduleMode === "today-5pm" ? (scheduledDate.toDateString() === new Date().toDateString() ? "Today · 5 PM" : "Tomorrow · 5 PM")
+    : scheduledDate.toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
+  const selectedDetailText = [
+    selectedOptions.join(", "),
+    `Quantity: ${quantity}`,
+    serviceId === "gas" && emptyCylinderSwap ? "Empty cylinder swap requested" : "",
+    description.trim(),
+  ].filter(Boolean).join(". ");
+  const finalDescription = selectedDetailText || selectedService.description;
+  const showQuantity = ["gas", "water", "market", "parcel", "waste", "laundry"].includes(serviceId);
+  const scheduledAt = scheduleMode === "asap" ? undefined : (scheduleMode === "today-5pm" ? todayAtFive().toISOString() : scheduledDate.toISOString());
+  const priceLabel = selectedService.amountMinor != null ? servicePriceLabel(selectedService) : "Quote first";
+
   const submitRequest = async () => {
     if (submitLock.current) return;
     submitLock.current = true;
     setSubmitting(true);
     try {
       if (!location) throw new Error("Allow location access before sending your request.");
-      await props.onCreate({ serviceId, description: finalDescription, area: locationArea || props.area || "Current location", address: address.trim() || locationArea || "Current location", preferredWindow, scheduledAt: scheduleMode === "scheduled" ? scheduledDate.toISOString() : undefined, location });
+      if (!address.trim() || address.trim().length < 6) throw new Error("Add your house, flat, building or a nearby landmark so the helper can find you.");
+      await props.onCreate({ serviceId, description: finalDescription, area: locationArea || props.area || "Current location", address: address.trim(), preferredWindow, scheduledAt, location });
     } catch (error) {
-      submitLock.current = false; setSubmitting(false);
+      submitLock.current = false;
+      setSubmitting(false);
       Alert.alert("Request not saved", error instanceof Error ? error.message : "Please check your connection and try again.");
     }
   };
@@ -2290,71 +2451,64 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
   }, []);
 
   if (reviewing) return <View style={styles.flex}>
-    <BackHeader title="Review your request" onBack={() => setReviewing(false)} />
+    <BackHeader title="Review request" onBack={() => setReviewing(false)} />
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
-      <View style={styles.requestReviewHero}><View style={styles.reviewAvatar}><Ionicons name="clipboard-outline" size={24} color={C.primary} /></View><Text style={styles.reviewHeadline}>Check everything before you send.</Text><Text style={styles.reviewSub}>You can still go back and make changes.</Text></View>
-      <View style={styles.requestStepTrack}><View style={styles.requestStepDone} /><View style={styles.requestStepDone} /><View style={styles.requestStepDone} /></View>
-      <View style={styles.detailCard}><View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Service</Text><Text style={styles.reviewPriceLabel}>{servicePriceLabel(selectedService)}</Text></View><DetailRow label="Selected service" value={selectedService.name} /><DetailRow label="What you need" value={finalDescription} /></View>
-      <View style={styles.detailCard}><Text style={styles.sectionTitle}>Location and time</Text><DetailRow label="Service address" value={address || "Not provided"} /><DetailRow label="Neighbourhood" value={locationArea || "Current location"} /><DetailRow label="Preferred time" value={preferredWindow} /></View>
-      <View style={styles.noticeBox}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Your request is matched to an approved nearby helper. No payment is taken now. You will only be asked to pay after the service is completed and you confirm it.</Text></View>
-      <AppButton label="Edit request details" variant="secondary" icon="create-outline" onPress={() => { setReviewing(false); setServiceStep(2); }} />
-      <AppButton label={submitting ? "Sending request…" : "Confirm and send request"} icon="send-outline" disabled={submitting} loading={submitting} onPress={submitRequest} />
-      <Text style={styles.formFootnote}>{props.liveAccount ? "Your request will be submitted to live matching after confirmation." : "Local preview only. No helper will receive this request on another device."}</Text>
+      <View style={styles.requestStepTrack}><View style={styles.requestStepDone} /><View style={styles.requestStepDone} /><View style={styles.requestStepBar} /></View>
+      <Text style={styles.requestStepEyebrow}>STEP 2 OF 3</Text>
+      <View style={styles.requestReviewHero}><View style={styles.reviewAvatar}><Ionicons name="clipboard-outline" size={24} color={C.primary} /></View><Text style={styles.reviewHeadline}>Check your request.</Text><Text style={styles.reviewSub}>Make sure the service, address and time are right.</Text></View>
+      <View style={styles.detailCard}>
+        <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>{selectedService.name} · {selectedOptions[0] ?? "Service details"}</Text><Text style={styles.reviewPriceLabel}>{priceLabel}</Text></View>
+        <DetailRow label="Service details" value={finalDescription} />
+        {selectedService.amountMinor != null ? <DetailRow label="Current catalogue price" value={servicePriceLabel(selectedService)} /> : <DetailRow label="Final price" value="Confirmed before payment" />}
+      </View>
+      <View style={styles.detailCard}><Text style={styles.sectionTitle}>Delivery details</Text><DetailRow label="Address" value={address} /><DetailRow label="Neighbourhood" value={locationArea || "Current location"} /><DetailRow label="When" value={preferredWindow} /></View>
+      <View style={styles.priceTrustNote}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.sectionTitle}>No payment is due now</Text><Text style={styles.noticeText}>The final amount is confirmed before payment. You will only be asked to pay after the helper completes the service and you confirm it.</Text></View></View>
+      <AppButton label="Edit details" variant="secondary" icon="create-outline" onPress={() => setReviewing(false)} />
+      <AppButton label={submitting ? "Sending request…" : "Confirm request"} icon="arrow-forward" disabled={submitting} loading={submitting} onPress={submitRequest} />
+      <Text style={styles.formFootnote}>{props.liveAccount ? "Your request will be sent to nearby approved helpers after confirmation." : "Local preview only. No helper will receive this request on another device."}</Text>
     </ScrollView>
   </View>;
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <BackHeader title={serviceStep === 1 ? "Choose a service" : "Service details"} onBack={() => { if (serviceStep === 2) { setServiceStep(1); setSelectedOptions([]); } else props.onBack(); }} />
+      <BackHeader title="New request" onBack={props.onBack} />
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
-        <View style={styles.requestStepTrack}><View style={[styles.requestStepBar, styles.requestStepDone]} /><View style={[styles.requestStepBar, serviceStep === 2 && styles.requestStepDone]} /><View style={styles.requestStepBar} /></View>
-        <Text style={styles.requestStepEyebrow}>STEP {serviceStep} OF 3</Text>
-        {serviceStep === 1 ? <>
-          <Text style={styles.formTitle}>What do you need help with?</Text>
-          <Text style={styles.formSubtitle}>Choose a service to get started. You can add the details next.</Text>
-          <View style={styles.guidedServicesGrid}>
-            {SERVICES.map((service) => (
-              <Pressable accessibilityRole="radio" accessibilityState={{ selected: serviceId === service.id }} accessibilityLabel={service.name} key={service.id} onPress={() => setServiceId(service.id)} style={[styles.guidedServiceOption, serviceId === service.id && styles.guidedServiceOptionSelected]}>
-                <ServiceIcon service={service} size={21} />
-                <Text style={[styles.guidedServiceName, serviceId === service.id && styles.chooseServiceTextSelected]}>{service.shortName}</Text>
-                {serviceId === service.id ? <Ionicons name="checkmark-circle" size={17} color={C.primary} /> : <View style={{ width: 17 }} />}
-              </Pressable>
-            ))}
-          </View>
-          <View style={styles.priceTrustNote}><Ionicons name="shield-checkmark-outline" size={17} color={C.primary} /><Text style={styles.noticeText}>You'll see the service price information before sending. Payment only happens after the work is done and you confirm it.</Text></View>
-          <AppButton label="Continue" icon="arrow-forward" onPress={() => setServiceStep(2)} />
-        </> : <>
-          <View style={styles.selectedServiceSummary}><ServiceIcon service={selectedService} size={22} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{selectedService.name}</Text><Text style={styles.rowSub}>{servicePriceLabel(selectedService)}</Text></View><Pressable accessibilityRole="button" onPress={() => { setServiceStep(1); setSelectedOptions([]); }}><Text style={styles.linkText}>Change</Text></Pressable></View>
-          <Text style={styles.inputLabel}>What do you need?</Text>
-          <View style={styles.quickOptionWrap}>{quickOptions.map((option) => <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selectedOptions.includes(option) }} key={option} onPress={() => toggleQuickOption(option)} style={[styles.quickOptionChip, selectedOptions.includes(option) && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, selectedOptions.includes(option) && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
-          <Text style={styles.inputLabel}>Anything we should know?</Text>
-          <TextInput accessibilityLabel="Describe the service you need" value={description} onChangeText={setDescription} placeholder="Add special instructions, quantity or preferences..." placeholderTextColor={C.subtle} multiline style={[styles.textInput, styles.multilineInput]} textAlignVertical="top" />
-          <View style={styles.formSectionDivider} />
-          <View style={styles.inputHeading}><Text style={styles.inputLabel}>Where should the helper come?</Text><Text style={styles.smallMuted}>{locationArea || (locating ? "Finding…" : "Not detected")}</Text></View>
-        <Pressable accessibilityRole="button" accessibilityState={{ disabled: locating }} disabled={locating} onPress={useLocation} style={styles.locationAction}><Ionicons name="locate-outline" size={18} color={C.primary} /><Text style={styles.locationActionText}>{locating ? "Finding your location…" : location ? "Refresh current location" : "Allow location access"}</Text><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
-        {location ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={styles.noticeText}>Location detected. Add your house, flat or building details below so the helper can find you.</Text></View> : <View style={styles.noticeBox}><Ionicons name="location-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>{locationPermissionDenied ? "Location permission is needed. Allow it in your phone settings, then try again." : "We're finding your location. You cannot send a request until it is detected."}</Text></View>}
+        <View style={styles.requestStepTrack}><View style={[styles.requestStepBar, styles.requestStepDone]} /><View style={styles.requestStepBar} /><View style={styles.requestStepBar} /></View>
+        <Text style={styles.requestStepEyebrow}>STEP 1 OF 3</Text>
+        <View style={styles.selectedServiceSummary}><ServiceIcon service={selectedService} size={23} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{selectedService.name}</Text><Text style={styles.rowSub}>{selectedService.description}</Text></View><Text style={styles.reviewPriceLabel}>{priceLabel}</Text></View>
+        <Text style={styles.inputLabel}>{serviceId === "gas" ? "Cylinder size" : serviceId === "laundry" ? "What do you need?" : serviceId === "cleaning" ? "What size is your home?" : "Choose the options that fit"}</Text>
+        <View style={styles.quickOptionWrap}>{quickOptions.map((option) => <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selectedOptions.includes(option) }} key={option} onPress={() => toggleQuickOption(option)} style={[styles.quickOptionChip, selectedOptions.includes(option) && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, selectedOptions.includes(option) && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
+        {serviceId === "gas" ? <Pressable accessibilityRole="switch" accessibilityState={{ checked: emptyCylinderSwap }} onPress={() => setEmptyCylinderSwap((value) => !value)} style={styles.swapOptionRow}><View style={{ flex: 1 }}><Text style={styles.rowTitle}>I have an empty cylinder to swap</Text><Text style={styles.rowSub}>The helper takes the empty one back.</Text></View><View style={[styles.toggleTrack, emptyCylinderSwap && styles.toggleTrackActive]}><View style={[styles.toggleThumb, emptyCylinderSwap && styles.toggleThumbActive]} /></View></Pressable> : null}
+        {showQuantity ? <View style={styles.quantityRow}><View style={{ flex: 1 }}><Text style={styles.inputLabel}>Quantity</Text><Text style={styles.rowSub}>How many {serviceId === "gas" ? "cylinders" : serviceId === "water" ? "dispensers" : "items"}?</Text></View><View style={styles.quantityStepper}><Pressable accessibilityRole="button" accessibilityLabel="Decrease quantity" disabled={quantity <= 1} onPress={() => setQuantity((value) => Math.max(1, value - 1))} style={[styles.quantityButton, quantity <= 1 && { opacity: 0.45 }]}><Ionicons name="remove" size={18} color={C.primary} /></Pressable><Text style={styles.quantityValue}>{quantity}</Text><Pressable accessibilityRole="button" accessibilityLabel="Increase quantity" onPress={() => setQuantity((value) => Math.min(50, value + 1))} style={[styles.quantityButton, styles.quantityButtonActive]}><Ionicons name="add" size={18} color="#FFFFFF" /></Pressable></View></View> : null}
+        <Text style={styles.inputLabel}>Anything else the helper should know?</Text>
+        <TextInput accessibilityLabel="Describe the service you need" value={description} onChangeText={setDescription} placeholder="Add special instructions, quantities or preferences..." placeholderTextColor={C.subtle} multiline style={[styles.textInput, styles.multilineInput]} textAlignVertical="top" />
+        <View style={styles.formSectionDivider} />
+        <View style={styles.inputHeading}><Text style={styles.inputLabel}>Where should the helper come?</Text><Text style={styles.smallMuted}>{locationArea || (locating ? "Finding…" : "Not detected")}</Text></View>
+        <Pressable accessibilityRole="button" accessibilityState={{ disabled: locating }} disabled={locating} onPress={useLocation} style={styles.locationAction}><Ionicons name="locate-outline" size={18} color={C.primary} /><Text style={styles.locationActionText}>{locating ? "Finding your location…" : location ? "Refresh current location" : "Use my current location"}</Text><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
+        {location ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={styles.noticeText}>Location detected. Check the address and add your house, flat or building details.</Text></View> : <View style={styles.noticeBox}><Ionicons name="location-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>{locationPermissionDenied ? "Location permission is needed. Allow it in your phone settings, then try again." : "We're finding your location. You cannot send a request until it is detected."}</Text></View>}
         {locationPermissionDenied ? <AppButton label="Open phone location settings" icon="settings-outline" variant="secondary" onPress={() => { void Linking.openSettings().catch(() => Alert.alert("Settings", "Open your phone Settings → Apps → Neighbourhood Help → Permissions → Location.")); }} /> : null}
-        <TextInput accessibilityLabel="Building or service address details" value={address} onChangeText={setAddress} editable={Boolean(location)} placeholder="Add house, flat, building or landmark details" placeholderTextColor={C.subtle} style={styles.textInput} />
+        <TextInput accessibilityLabel="Building or service address details" value={address} onChangeText={setAddress} editable={Boolean(location)} placeholder="House / flat number, street or landmark" placeholderTextColor={C.subtle} style={styles.textInput} />
+        {props.addresses.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedAddressChips}>{props.addresses.map((saved) => <Pressable accessibilityRole="button" key={saved} onPress={() => setAddress(saved)} style={styles.savedAddressChip}><Ionicons name="bookmark-outline" size={13} color={C.primary} /><Text numberOfLines={1} style={styles.savedAddressText}>{saved}</Text></Pressable>)}</ScrollView> : null}
         <Text style={styles.inputLabel}>When do you need it?</Text>
         <View style={styles.windowOptions}>
           <Pressable accessibilityRole="radio" accessibilityState={{ selected: scheduleMode === "asap" }} onPress={() => setScheduleMode("asap")} style={[styles.windowOption, scheduleMode === "asap" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "asap" && styles.windowOptionTextActive]}>As soon as possible</Text></Pressable>
-          <Pressable accessibilityRole="radio" accessibilityState={{ selected: scheduleMode === "scheduled" }} onPress={() => setScheduleMode("scheduled")} style={[styles.windowOption, scheduleMode === "scheduled" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "scheduled" && styles.windowOptionTextActive]}>Choose date & time</Text></Pressable>
+          <Pressable accessibilityRole="radio" accessibilityState={{ selected: scheduleMode === "today-5pm" }} onPress={() => { setScheduledDate(todayAtFive()); setScheduleMode("today-5pm"); }} style={[styles.windowOption, scheduleMode === "today-5pm" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "today-5pm" && styles.windowOptionTextActive]}>5 PM</Text></Pressable>
+          <Pressable accessibilityRole="radio" accessibilityState={{ selected: scheduleMode === "scheduled" }} onPress={() => setScheduleMode("scheduled")} style={[styles.windowOption, scheduleMode === "scheduled" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "scheduled" && styles.windowOptionTextActive]}>Pick time</Text></Pressable>
         </View>
-        {scheduleMode === "scheduled" ? <View style={styles.dateTimeCard}>
+        {scheduleMode !== "asap" ? <View style={styles.dateTimeCard}>
           <Pressable accessibilityRole="button" onPress={() => { setShowTimePicker(false); setShowDatePicker(true); }} style={styles.dateTimeAction}><Ionicons name="calendar-outline" size={19} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.dateTimeLabel}>Date</Text><Text style={styles.dateTimeValue}>{scheduledDate.toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "long", year: "numeric" })}</Text></View><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
-          <Pressable accessibilityRole="button" onPress={() => { setShowDatePicker(false); setShowTimePicker(true); }} style={styles.dateTimeAction}><Ionicons name="time-outline" size={19} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.dateTimeLabel}>Time</Text><Text style={styles.dateTimeValue}>{scheduledDate.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit" })}</Text></View><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
+          {scheduleMode === "scheduled" ? <Pressable accessibilityRole="button" onPress={() => { setShowDatePicker(false); setShowTimePicker(true); }} style={styles.dateTimeAction}><Ionicons name="time-outline" size={19} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.dateTimeLabel}>Time</Text><Text style={styles.dateTimeValue}>{scheduledDate.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit" })}</Text></View><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable> : null}
           {showDatePicker ? <DateTimePicker value={scheduledDate} mode="date" minimumDate={new Date()} display="default" onChange={(event, value) => { setShowDatePicker(false); if (event.type !== "dismissed" && value) { const next = new Date(scheduledDate); next.setFullYear(value.getFullYear(), value.getMonth(), value.getDate()); setScheduledDate(next); } }} /> : null}
           {showTimePicker ? <DateTimePicker value={scheduledDate} mode="time" display="default" onChange={(event, value) => { setShowTimePicker(false); if (event.type !== "dismissed" && value) { const next = new Date(scheduledDate); next.setHours(value.getHours(), value.getMinutes(), 0, 0); setScheduledDate(next); } }} /> : null}
         </View> : null}
-          <View style={styles.priceTrustNote}><Ionicons name="information-circle-outline" size={17} color={C.primary} /><Text style={styles.noticeText}>We'll match your request with an approved helper nearby. You are not charged at this stage.</Text></View>
-          <AppButton label="Review request" icon="arrow-forward" disabled={!location || locating} onPress={() => { if (!location) { Alert.alert("Location required", "Allow location access before continuing."); return; } if (!address.trim()) { Alert.alert("Add your service address", "Include your house, flat, building or a nearby landmark."); return; } if (scheduleMode === "scheduled" && scheduledDate.getTime() <= Date.now()) { Alert.alert("Choose a future time", "Your scheduled service time must be in the future."); return; } setReviewing(true); }} />
-          <Text style={styles.formFootnote}>{props.liveAccount ? "Your request is submitted to live matching after you confirm." : "This is a local app preview. Requests are saved on this device only."}</Text>
-        </>}
+        <View style={styles.priceEstimateRow}><View style={{ flex: 1 }}><Text style={styles.priceEstimateLabel}>Price</Text><Text style={styles.priceEstimateValue}>{priceLabel}</Text></View><Text style={styles.priceEstimateNote}>Before payment</Text></View>
+        <View style={styles.priceTrustNote}><Ionicons name="shield-checkmark-outline" size={17} color={C.primary} /><Text style={styles.noticeText}>We'll match your request with an approved nearby helper. You only pay after the service is completed and you confirm it.</Text></View>
+        <AppButton label="Review request" icon="arrow-forward" disabled={!location || locating} onPress={() => { if (!location) { Alert.alert("Location required", "Allow location access before continuing."); return; } if (!address.trim() || address.trim().length < 6) { Alert.alert("Add your service address", "Include your house, flat, building or a nearby landmark."); return; } if (scheduleMode !== "asap" && scheduledDate.getTime() <= Date.now()) { Alert.alert("Choose a future time", "Your scheduled service time must be in the future."); return; } setReviewing(true); }} />
+        <Text style={styles.formFootnote}>{props.liveAccount ? "Your request is submitted to live matching after you confirm." : "This is a local app preview. Requests are saved on this device only."}</Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
-
 
 function RoutineComposeScreen(props: {
   routine: Routine | null;
@@ -2480,14 +2634,14 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   return <View style={styles.detailRow}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>;
 }
 
-function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; supportCase?: SupportCase; remote?: boolean; completionCode?: string; completionCodeExpiresAt?: string; completionCodeLoading?: boolean; onIssueCompletionCode: () => void; onRefreshStatus: () => void; onReportIssue: () => void; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void; onPay: () => void; onCallHelper: () => void }) {
+function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; supportCase?: SupportCase; remote?: boolean; completionCode?: string; completionCodeExpiresAt?: string; completionCodeLoading?: boolean; onIssueCompletionCode: () => void; onRefreshStatus: () => void; onReportIssue: () => void; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void; onPay: () => void; onCallHelper: () => void; onMessageHelper: () => void; onSafety: () => void }) {
   const request = props.request;
   return (
     <View style={styles.flex}>
       <BackHeader title="Request details" onBack={props.onBack} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
-        <View style={styles.detailIntro}><ServiceIcon service={serviceFor(request.serviceId)} size={25} /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{request.taskTitle}</Text><Text style={styles.smallMuted}>{request.id} · {request.requestedOn}</Text></View><StatusPill status={request.status} /></View>
-        <View style={styles.detailCard}><Text style={styles.sectionTitle}>{request.status === "cancelled" ? "Request cancelled" : "Request progress"}</Text><Text style={styles.cardSub}>{request.status === "cancelled" ? "This request was cancelled before helper travel began. No further matching or job updates will happen for this request." : request.status === "matching" ? "We're checking approved helpers by service and current distance from your location." : "Follow each update here. We'll keep the status current."}</Text>{request.status === "matching" ? <MatchingPulse area={request.area} /> : null}{request.status !== "cancelled" ? <ProgressSteps status={request.status} /> : null}</View>
+        <View style={styles.detailIntro}><ServiceIcon service={serviceFor(request.serviceId)} size={25} /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{request.taskTitle}</Text><Text style={styles.smallMuted}>{request.requestedOn}</Text></View><StatusPill status={request.status} /></View>
+        <View style={styles.detailCard}>{request.status === "matching" ? <Text style={styles.requestStepEyebrow}>STEP 3 OF 3 · MATCHING</Text> : null}<Text style={styles.sectionTitle}>{request.status === "cancelled" ? "Request cancelled" : request.status === "matching" ? "Finding your nearby helper" : "Request progress"}</Text><Text style={styles.cardSub}>{request.status === "cancelled" ? "This request was cancelled before helper travel began. No further matching or job updates will happen for this request." : request.status === "matching" ? "We're checking approved helpers by service and current distance from your location." : "Follow each update here. We'll keep the status current."}</Text>{request.status === "matching" ? <MatchingPulse area={request.area} /> : null}{request.status !== "cancelled" ? <ProgressSteps status={request.status} /> : null}</View>
         <View style={styles.detailCard}><Text style={styles.sectionTitle}>Service details</Text><DetailRow label="Service" value={serviceFor(request.serviceId).name} /><DetailRow label="Address" value={request.address} /><DetailRow label="Preferred time" value={request.preferredWindow} /><DetailRow label="Instructions" value={request.description} /></View>
         {request.helperId && request.helperName && ["assigned", "on_the_way", "in_progress", "awaiting_confirmation", "completed"].includes(request.status) ? <View style={styles.detailCard}>
           <Text style={styles.sectionTitle}>Your assigned helper</Text>
@@ -2500,7 +2654,8 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
             </View>
             <View style={styles.verifiedMark}><Ionicons name="shield-checkmark" size={16} color={C.primary} /></View>
           </View>
-          {request.helperPhone ? <AppButton label={"Call " + request.helperName.split(" ")[0]} icon="call-outline" onPress={props.onCallHelper} /> : <Text style={styles.smallMuted}>This helper has not shared a callable phone number.</Text>}
+          {request.helperPhone ? <View style={styles.helperContactActions}><View style={{ flex: 1 }}><AppButton label="Call helper" icon="call-outline" onPress={props.onCallHelper} /></View><View style={{ flex: 1 }}><AppButton label="WhatsApp" icon="logo-whatsapp" variant="secondary" onPress={props.onMessageHelper} /></View></View> : <Text style={styles.smallMuted}>This helper has not shared a callable phone number.</Text>}
+          <Pressable accessibilityRole="button" onPress={props.onSafety} style={styles.safetyShortcut}><Ionicons name="shield-checkmark-outline" size={16} color={C.primary} /><Text style={styles.safetyShortcutText}>Safety and support</Text><Ionicons name="chevron-forward" size={15} color={C.primary} /></Pressable>
         </View> : null}
         {request.paymentState === "unpaid" && request.status === "completed" ? <View style={styles.detailCard}><View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Complete your payment</Text><View style={styles.pendingBadge}><Text style={styles.pendingBadgeText}>PAYMENT DUE</Text></View></View><Text style={styles.cardSub}>The service is complete. Review the final amount and pay securely through Paystack.</Text><AppButton label="Pay for completed service" icon="card-outline" onPress={props.onPay} /></View> : null}
         {request.paymentState === "unpaid" && request.status !== "completed" && request.status !== "cancelled" ? <View style={styles.noticeBox}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>No payment is due now. You will be asked to pay only after the helper completes the work and you confirm it.</Text></View> : null}
@@ -2522,7 +2677,8 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
             <View style={styles.progressTrack}><View style={[styles.progressFill, { width: (request.trackingProgress || 0) + "%" }]} /></View>
             <Text style={styles.smallMuted}>Trip preview progress · {request.trackingProgress || 0}%</Text>
             <AppButton label="Open directions" icon="navigate-outline" variant="secondary" onPress={props.onDirections} />
-            <Text style={styles.formFootnote}>Location updates are a foreground demo feature. Cross-device live tracking needs the production server.</Text>
+            <Pressable accessibilityRole="button" onPress={props.onSafety} style={styles.safetyShortcut}><Ionicons name="shield-checkmark-outline" size={16} color={C.primary} /><Text style={styles.safetyShortcutText}>Need help or feel unsafe?</Text><Ionicons name="chevron-forward" size={15} color={C.primary} /></Pressable>
+            <Text style={styles.formFootnote}>Live distance and arrival time are not yet supplied by the tracking service. The map shows only location points currently available to this request.</Text>
           </View>
         ) : null}
         {request.status === "awaiting_confirmation" ? (
@@ -2832,13 +2988,66 @@ function HelperNotificationsScreen({ onBack, onOpenRequest, offers, requests, he
 
 function AddressesScreen(props: { addresses: string[]; onBack: () => void; onAdd: (address: string) => void; onRemove: (address: string) => void }) {
   const [address, setAddress] = useState("");
-  return <View style={styles.flex}><BackHeader title="Saved addresses" onBack={props.onBack} /><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.subPageContent}>
-    <Text style={styles.formSubtitle}>Choose a saved location when making a request, or add another one.</Text>
-    {props.addresses.map((item) => <View key={item} style={styles.addressRow}><View style={styles.menuIcon}><Ionicons name="location-outline" size={19} color={C.primary} /></View><Text style={styles.addressText}>{item}</Text><Pressable accessibilityRole="button" accessibilityLabel={"Remove address " + item} onPress={() => Alert.alert("Remove saved address?", item, [{ text: "Keep", style: "cancel" }, { text: "Remove", style: "destructive", onPress: () => props.onRemove(item) }])} hitSlop={8}><Ionicons name="trash-outline" size={18} color={C.rose} /></Pressable></View>)}
-    <Text style={styles.inputLabel}>Add an address</Text><TextInput accessibilityLabel="New saved address" value={address} onChangeText={setAddress} autoCapitalize="words" style={styles.textInput} placeholder="Street, area, city" placeholderTextColor={C.subtle} />
-    <AppButton label="Save address" icon="add" disabled={!address.trim()} onPress={() => { const value = address.trim().replace(/\s+/g, " "); if (value.length < 6) { Alert.alert("Add a fuller address", "Include a street or building and neighbourhood."); return; } if (props.addresses.some((item) => item.toLowerCase() === value.toLowerCase())) { Alert.alert("Address already saved", "Choose the existing address or enter a different one."); return; } props.onAdd(value); setAddress(""); }} />
-  </ScrollView></View>;
+  const [locationArea, setLocationArea] = useState("");
+  const [point, setPoint] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locationDenied, setLocationDenied] = useState(false);
+  const useCurrentLocation = async () => {
+    if (locating) return;
+    setLocating(true);
+    setLocationDenied(false);
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (permission.status !== "granted") { setLocationDenied(true); return; }
+      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const nextPoint = { latitude: position.coords.latitude, longitude: position.coords.longitude };
+      setPoint(nextPoint);
+      const results = await Location.reverseGeocodeAsync(nextPoint);
+      const first = results[0];
+      if (first) {
+        const neighbourhood = first.district || first.subregion || first.name || first.city || first.region || "Current location";
+        const city = first.city || first.region || "";
+        const area = city && city.toLowerCase() !== neighbourhood.toLowerCase() ? neighbourhood + ", " + city : neighbourhood;
+        const street = [first.name, first.street, first.district, first.city, first.region].filter((value,index,all): value is string => Boolean(value) && all.indexOf(value) === index).join(", ");
+        setLocationArea(area);
+        setAddress(street || area);
+      } else setLocationArea("Current location");
+    } catch {
+      setLocationDenied(true);
+      Alert.alert("Location unavailable", "Turn on Location on your phone and try again, or enter the address manually.");
+    } finally { setLocating(false); }
+  };
+  const saveAddress = () => {
+    const value = address.trim().replace(/\s+/g, " ");
+    if (value.length < 6) { Alert.alert("Add a fuller address", "Include a house or building number, street and neighbourhood or a nearby landmark."); return; }
+    if (props.addresses.some((item) => item.toLowerCase() === value.toLowerCase())) { Alert.alert("Address already saved", "This address is already in your saved locations."); return; }
+    props.onAdd(value);
+    setAddress(""); setLocationArea(""); setPoint(null);
+  };
+  return <View style={styles.flex}>
+    <BackHeader title="Saved addresses" onBack={props.onBack} />
+    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
+      <Text style={styles.formTitle}>Your places</Text>
+      <Text style={styles.formSubtitle}>Save the places where you regularly need help. Add a landmark or gate detail so your helper can find you.</Text>
+      <View style={styles.addressPrivacyNote}><Ionicons name="shield-checkmark-outline" size={17} color={C.primary} /><Text style={styles.noticeText}>Your full address is shared with a helper only after they accept your request.</Text></View>
+      <SectionHeading title="Saved locations" />
+      {props.addresses.length ? props.addresses.map((item,index) => <View key={item} style={styles.savedAddressCard}>
+        <View style={styles.savedAddressIcon}><Ionicons name="location" size={19} color={C.primary} /></View>
+        <View style={{ flex: 1 }}><Text style={styles.savedAddressLabel}>{index === 0 ? "Saved location 1" : `Saved location ${index + 1}`}</Text><Text style={styles.savedAddressValue}>{item}</Text></View>
+        <Pressable accessibilityRole="button" accessibilityLabel={"Remove address " + item} onPress={() => Alert.alert("Remove saved address?", item, [{ text: "Keep", style: "cancel" }, { text: "Remove", style: "destructive", onPress: () => props.onRemove(item) }])} hitSlop={8} style={styles.savedAddressRemove}><Ionicons name="trash-outline" size={17} color={C.danger} /></Pressable>
+      </View>) : <View style={styles.addressEmptyCard}><Ionicons name="map-outline" size={24} color={C.primary} /><Text style={styles.cardTitle}>No saved locations yet</Text><Text style={styles.cardSub}>Add your home, workplace or another address to use it faster next time.</Text></View>}
+      <SectionHeading title="Add a new location" />
+      <Pressable accessibilityRole="button" accessibilityState={{ disabled: locating }} disabled={locating} onPress={useCurrentLocation} style={styles.currentLocationAction}><View style={styles.currentLocationIcon}><Ionicons name="locate-outline" size={20} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.currentLocationTitle}>{locating ? "Finding your location…" : point ? "Current location detected" : "Use my current location"}</Text><Text style={styles.currentLocationSub}>{locationArea || "Use GPS to fill your street and neighbourhood"}</Text></View><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
+      {locationDenied ? <AppButton label="Open phone location settings" icon="settings-outline" variant="secondary" onPress={() => { void Linking.openSettings().catch(() => Alert.alert("Settings", "Open Settings → Apps → Neighbourhood Help → Permissions → Location.")); }} /> : null}
+      {point ? <View style={styles.addressMapWrap}><MapView style={styles.addressMap} region={{ ...point, latitudeDelta: 0.006, longitudeDelta: 0.006 }} scrollEnabled={false} zoomEnabled={false} rotateEnabled={false} pitchEnabled={false}><Marker coordinate={point} title="Your current location" description={locationArea} pinColor={C.primary} /></MapView><View style={styles.addressMapCaption}><Ionicons name="checkmark-circle" size={15} color={C.primary} /><Text style={styles.addressMapCaptionText}>{locationArea || "GPS location detected"}</Text></View></View> : null}
+      <Text style={styles.inputLabel}>House, flat, street or landmark</Text>
+      <TextInput accessibilityLabel="New saved address" value={address} onChangeText={setAddress} autoCapitalize="words" style={styles.textInput} placeholder="e.g. Flat 4, 14 Borno Way, Alagomeji" placeholderTextColor={C.subtle} />
+      <Text style={styles.addressHelperNote}>Include your building number and a nearby landmark or gate instruction.</Text>
+      <AppButton label="Save address" icon="add" disabled={!address.trim() || locating} onPress={saveAddress} />
+    </ScrollView>
+  </View>;
 }
+
 function ProfileEditScreen(props: { name: string; email: string; phone: string; onBack: () => void; onSave: (name: string, email: string, phone: string) => void }) {
   const [name, setName] = useState(props.name);
   const [email, setEmail] = useState(props.email);
@@ -2898,6 +3107,20 @@ const styles = StyleSheet.create({
   sectionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 21, marginBottom: 12 },
   sectionTitle: { color: C.ink, fontSize: 15, fontWeight: "700" },
   sectionAction: { color: C.primary, fontSize: 12, fontWeight: "700" },
+  quantityRow: { flexDirection: "row", alignItems: "center", paddingVertical: 12, borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.line, marginBottom: 12 },
+  quantityStepper: { flexDirection: "row", alignItems: "center", gap: 12 },
+  quantityButton: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", backgroundColor: C.surface },
+  quantityButtonActive: { borderColor: C.primary, backgroundColor: C.primary },
+  quantityValue: { color: C.ink, fontSize: 14, fontWeight: "800", minWidth: 18, textAlign: "center" },
+  swapOptionRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginBottom: 12 },
+  toggleTrack: { width: 40, height: 23, borderRadius: 12, backgroundColor: C.line, padding: 3, justifyContent: "center" },
+  toggleTrackActive: { backgroundColor: C.primary },
+  toggleThumb: { width: 17, height: 17, borderRadius: 9, backgroundColor: "#FFFFFF" },
+  toggleThumbActive: { alignSelf: "flex-end" },
+  priceEstimateRow: { flexDirection: "row", alignItems: "center", padding: 14, borderRadius: 15, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginTop: 14, marginBottom: 8 },
+  priceEstimateLabel: { color: C.secondary, fontSize: 10, fontWeight: "700" },
+  priceEstimateValue: { color: C.ink, fontSize: 16, fontWeight: "800", marginTop: 3 },
+  priceEstimateNote: { color: C.primary, fontSize: 10, fontWeight: "700" },
   requestStepTrack: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 9 },
   requestStepBar: { flex: 1, height: 4, borderRadius: 3, backgroundColor: C.line },
   requestStepDone: { backgroundColor: C.primary },
@@ -2915,6 +3138,20 @@ const styles = StyleSheet.create({
   formSectionDivider: { height: 1, backgroundColor: C.line, marginVertical: 16 },
   priceTrustNote: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 12, backgroundColor: C.primarySoft, borderRadius: 14, marginTop: 10, marginBottom: 10 },
   reviewPriceLabel: { color: C.secondary, fontSize: 11, fontWeight: "700" },
+  catalogueSearch: { minHeight: 50, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, borderRadius: 999, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 12 },
+  catalogueSearchInput: { flex: 1, minHeight: 48, color: C.ink, fontSize: 13, paddingVertical: 8 },
+  catalogueCategories: { flexDirection: "row", gap: 8, marginBottom: 16 },
+  catalogueCategory: { minHeight: 34, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: "center", justifyContent: "center" },
+  catalogueCategoryActive: { backgroundColor: C.primary, borderColor: C.primary },
+  catalogueCategoryText: { color: C.secondary, fontSize: 11, fontWeight: "700" },
+  catalogueCategoryTextActive: { color: "#FFFFFF" },
+  catalogueGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10 },
+  catalogueCard: { width: "48.5%", minHeight: 142, padding: 12, borderRadius: 17, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, justifyContent: "space-between" },
+  catalogueCardTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  catalogueCardName: { color: C.ink, fontSize: 13, fontWeight: "800", marginTop: 10 },
+  catalogueCardDescription: { color: C.secondary, fontSize: 10, lineHeight: 15, marginTop: 4, minHeight: 30 },
+  catalogueCardPrice: { color: C.primary, fontSize: 10, fontWeight: "800", marginTop: 7 },
+  catalogueFootnote: { color: C.secondary, fontSize: 10, lineHeight: 15, textAlign: "center", marginTop: 18 },
   homeSearch: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 15, borderRadius: 17, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 10 },
   homeSearchInput: { flex: 1, minHeight: 48, color: C.ink, fontSize: 14, paddingVertical: 8 },
   homeTrustLine: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 7, paddingHorizontal: 3 },
@@ -2941,6 +3178,106 @@ const styles = StyleSheet.create({
   routineHintTitle: { color: C.ink, fontSize: 12, fontWeight: "800" },
   routineHintText: { color: C.secondary, fontSize: 11, lineHeight: 16, marginTop: 3, marginBottom: 8 },
   routineHintDismiss: { width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.7)" },
+  messageSegments: { flexDirection: "row", backgroundColor: C.surfaceMuted, padding: 4, borderRadius: 14, marginBottom: 14 },
+  messageSegment: { flex: 1, minHeight: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  messageSegmentActive: { backgroundColor: C.surface, elevation: 1 },
+  messageSegmentText: { color: C.secondary, fontSize: 11, fontWeight: "700" },
+  messageSegmentTextActive: { color: C.primary },
+  helperContactActions: { flexDirection: "row", gap: 8, marginTop: 8 },
+  safetyShortcut: { flexDirection: "row", alignItems: "center", gap: 7, minHeight: 42, paddingHorizontal: 4, marginTop: 8 },
+  safetyShortcutText: { flex: 1, color: C.primary, fontSize: 11, fontWeight: "800" },
+  helperContactCard: { flexDirection: "row", alignItems: "center", gap: 9, padding: 12, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 16, marginBottom: 9 },
+  helperContactAvatar: { width: 43, height: 43, borderRadius: 22, backgroundColor: C.surfaceMuted },
+  helperContactName: { color: C.ink, fontSize: 12, fontWeight: "800" },
+  helperContactDetail: { color: C.secondary, fontSize: 10, marginTop: 2 },
+  helperContactStatus: { color: C.primary, fontSize: 9, fontWeight: "700", marginTop: 3 },
+  helperContactAction: { width: 34, height: 34, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
+  helperWhatsAppAction: { width: 34, height: 34, borderRadius: 12, backgroundColor: "#25A45A", alignItems: "center", justifyContent: "center" },
+  messageEmptyCard: { alignItems: "center", padding: 20, borderWidth: 1, borderColor: C.line, borderRadius: 17, backgroundColor: C.surface, marginBottom: 15 },
+  messageEmptyIcon: { width: 50, height: 50, borderRadius: 16, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 10 },
+  messageSectionSub: { color: C.secondary, fontSize: 10, lineHeight: 15, marginTop: 4, marginBottom: 9 },
+  supportTopicsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
+  supportTopicChip: { minHeight: 36, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 999, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, flexDirection: "row", alignItems: "center", gap: 6 },
+  supportTopicText: { color: C.ink, fontSize: 10, fontWeight: "700" },
+  supportCaseCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 14, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 8 },
+  supportCaseSelected: { borderColor: C.primary, borderWidth: 1.5 },
+  supportConversationHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 14, marginBottom: 8 },
+  supportOnlinePill: { flexDirection: "row", alignItems: "center", gap: 5, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 5, backgroundColor: C.primarySoft },
+  supportOnlineDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.primary },
+  supportOnlineText: { color: C.primary, fontSize: 9, fontWeight: "800" },
+  supportMessageBubble: { alignSelf: "flex-start", maxWidth: "88%", padding: 11, borderRadius: 15, borderTopLeftRadius: 5, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 8 },
+  supportMessageMine: { alignSelf: "flex-end", backgroundColor: C.primarySoft, borderColor: "#CDE4D6", borderTopLeftRadius: 15, borderTopRightRadius: 5 },
+  supportMessageAuthor: { color: C.secondary, fontSize: 9, marginBottom: 4 },
+  supportMessageText: { color: C.ink, fontSize: 12, lineHeight: 17 },
+  helpSearch: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 13, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginTop: 12, marginBottom: 14 },
+  helpSearchInput: { flex: 1, minHeight: 46, color: C.ink, fontSize: 12, paddingVertical: 7 },
+  helpTopicLabel: { color: C.secondary, fontSize: 9, fontWeight: "800", letterSpacing: 1, marginBottom: 8 },
+  helpTopicGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 },
+  helpTopicCard: { minHeight: 42, paddingHorizontal: 11, borderRadius: 13, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, flexDirection: "row", alignItems: "center", gap: 6 },
+  helpTopicCardActive: { backgroundColor: C.primary, borderColor: C.primary },
+  helpTopicText: { color: C.ink, fontSize: 10, fontWeight: "700" },
+  helpTopicTextActive: { color: "#FFFFFF" },
+  faqCategory: { color: C.primary, fontSize: 9, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.7, marginBottom: 3 },
+  helpContactCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 13, backgroundColor: C.primarySoft, borderRadius: 16, marginTop: 17, marginBottom: 6 },
+  helpContactIcon: { width: 40, height: 40, borderRadius: 13, backgroundColor: C.surface, alignItems: "center", justifyContent: "center" },
+  helpContactTitle: { color: C.ink, fontSize: 12, fontWeight: "800" },
+  helpContactText: { color: C.secondary, fontSize: 10, lineHeight: 15, marginTop: 3 },
+  addressPrivacyNote: { flexDirection: "row", alignItems: "flex-start", gap: 8, padding: 12, backgroundColor: C.primarySoft, borderRadius: 14, marginTop: 10, marginBottom: 9 },
+  savedAddressCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginBottom: 8 },
+  savedAddressIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
+  savedAddressLabel: { color: C.secondary, fontSize: 9, fontWeight: "800", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.6 },
+  savedAddressValue: { color: C.ink, fontSize: 11, lineHeight: 16, fontWeight: "600" },
+  savedAddressRemove: { width: 34, height: 34, borderRadius: 11, backgroundColor: C.dangerSoft, alignItems: "center", justifyContent: "center" },
+  addressEmptyCard: { alignItems: "center", gap: 7, padding: 18, borderRadius: 16, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
+  currentLocationAction: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 62, padding: 12, borderRadius: 15, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginTop: 4, marginBottom: 10 },
+  currentLocationIcon: { width: 39, height: 39, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
+  currentLocationTitle: { color: C.primary, fontSize: 12, fontWeight: "800" },
+  currentLocationSub: { color: C.secondary, fontSize: 10, marginTop: 3 },
+  addressMapWrap: { overflow: "hidden", borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginBottom: 13 },
+  addressMap: { height: 150, width: "100%" },
+  addressMapCaption: { flexDirection: "row", alignItems: "center", gap: 6, padding: 10 },
+  addressMapCaptionText: { color: C.primary, fontSize: 10, fontWeight: "700" },
+  addressHelperNote: { color: C.secondary, fontSize: 10, lineHeight: 15, marginTop: -4, marginBottom: 4 },
+  accountProfileHeader: { flexDirection: "row", alignItems: "center", gap: 12, paddingTop: 8, paddingBottom: 17 },
+  accountProfileAvatar: { width: 58, height: 58, borderRadius: 29, backgroundColor: C.primarySoft, borderWidth: 1, borderColor: "#C8E1D3", alignItems: "center", justifyContent: "center" },
+  accountProfileInitials: { color: C.primary, fontSize: 19, fontWeight: "800" },
+  accountGreeting: { color: C.secondary, fontSize: 9, fontWeight: "800", letterSpacing: 1.1, marginBottom: 4 },
+  accountProfileName: { color: C.ink, fontSize: 18, fontWeight: "800" },
+  accountProfileContact: { color: C.secondary, fontSize: 11, marginTop: 3 },
+  accountEditButton: { width: 38, height: 38, borderRadius: 13, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center" },
+  accountStatsCard: { flexDirection: "row", alignItems: "center", paddingVertical: 14, paddingHorizontal: 8, borderRadius: 17, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 15 },
+  accountStat: { flex: 1, alignItems: "center", gap: 3 },
+  accountStatValue: { color: C.ink, fontSize: 19, fontWeight: "800" },
+  accountStatLabel: { color: C.secondary, fontSize: 10, fontWeight: "600" },
+  accountStatDivider: { width: 1, height: 31, backgroundColor: C.line },
+  accountHelperBanner: { flexDirection: "row", alignItems: "center", gap: 11, padding: 15, borderRadius: 18, backgroundColor: C.primaryDark, marginBottom: 7 },
+  accountHelperIcon: { width: 43, height: 43, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.16)", alignItems: "center", justifyContent: "center" },
+  accountHelperTitle: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
+  accountHelperDescription: { color: "#D7E9E0", fontSize: 10, lineHeight: 15, marginTop: 4 },
+  accountHelperAction: { color: "#FFFFFF", fontSize: 10, fontWeight: "800", marginTop: 7 },
+  accountSwitchCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginTop: 15 },
+  accountSwitchIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
+  accountSignOut: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 17 },
+  accountSignOutText: { color: C.danger, fontSize: 12, fontWeight: "800" },
+  activityRequestCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 18, padding: 13, marginBottom: 10 },
+  activityRequestMeta: { color: C.secondary, fontSize: 10, fontWeight: "700", marginTop: 4 },
+  activityAddressRow: { flexDirection: "row", alignItems: "flex-start", gap: 6, marginTop: 10 },
+  activityAddressText: { flex: 1, color: C.secondary, fontSize: 11, lineHeight: 16 },
+  activityHelperRow: { flexDirection: "row", alignItems: "center", gap: 9, borderTopWidth: 1, borderColor: C.line, marginTop: 11, paddingTop: 10 },
+  activityHelperName: { color: C.ink, fontSize: 11, fontWeight: "800" },
+  activityHelperMeta: { color: C.secondary, fontSize: 9, marginTop: 2 },
+  activityVerified: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 999, backgroundColor: C.primarySoft },
+  activityVerifiedText: { color: C.primary, fontSize: 9, fontWeight: "800" },
+  activityMatchingText: { color: C.primary, fontSize: 10, fontWeight: "700", marginTop: 10 },
+  activityCardActions: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderColor: C.line },
+  activityRateAction: { minHeight: 35, paddingHorizontal: 10, borderRadius: 12, flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: C.primarySoft },
+  activityRateText: { color: C.primary, fontSize: 11, fontWeight: "800" },
+  activityDetailsAction: { marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 5, minHeight: 35, paddingHorizontal: 9 },
+  routineEmptyCard: { alignItems: "center", padding: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, borderRadius: 18, marginBottom: 16 },
+  routineEmptyIcon: { width: 52, height: 52, borderRadius: 17, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 11 },
+  routineTemplateCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 13, borderWidth: 1, borderColor: C.line, borderRadius: 16, backgroundColor: C.surface, marginBottom: 9 },
+  routineStartPill: { paddingHorizontal: 13, paddingVertical: 8, backgroundColor: C.primarySoft, borderRadius: 999 },
+  routineStartText: { color: C.primary, fontSize: 11, fontWeight: "800" },
   activitySegments: { flexDirection: "row", backgroundColor: C.surfaceMuted, padding: 4, borderRadius: 14, marginBottom: 14 },
   activitySegment: { flex: 1, minHeight: 38, borderRadius: 11, alignItems: "center", justifyContent: "center" },
   activitySegmentActive: { backgroundColor: C.surface, shadowColor: "#000000", shadowOpacity: 0.06, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 1 },

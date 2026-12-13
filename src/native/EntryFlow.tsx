@@ -320,23 +320,28 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   if (route === "welcome") return <Animated.ScrollView style={[s.screen, routeMotionStyle]} contentContainerStyle={s.welcomeContent} showsVerticalScrollIndicator={false}>
     <View style={s.welcomeHead}><Logo /><View style={s.secureTag}><Ionicons name="shield-checkmark-outline" size={13} color={C.primary} /><Text style={s.secureTagText}>COMMUNITY FIRST</Text></View></View>
     <View style={s.welcomeHero}>
-      <View style={s.heroIllustration}><View style={s.houseCircle}><Ionicons name="home" size={48} color={C.primary} /></View><View style={s.heroSparkOne}><Ionicons name="sparkles" size={19} color="#C18A47" /></View><View style={s.heroSparkTwo}><Ionicons name="heart" size={17} color="#A96C78" /></View></View>
-      <Text style={s.welcomeEyebrow}>GOOD HELP, CLOSE TO HOME</Text>
-      <Text style={s.welcomeTitle}>Your neighbourhood, working better together.</Text>
-      <Text style={s.welcomeDescription}>Get trusted help with everyday tasks, from household essentials to local repairs.</Text>
+      <View style={s.welcomeServiceCluster}>
+        <View style={[s.welcomeServiceIcon, { backgroundColor: "#E5F2EC" }]}><Ionicons name="flame-outline" size={24} color="#B36D32" /></View>
+        <View style={[s.welcomeServiceIcon, { backgroundColor: "#F0ECF8" }]}><Ionicons name="shirt-outline" size={24} color="#7862A8" /></View>
+        <View style={[s.welcomeServiceIcon, { backgroundColor: "#F7EAF0" }]}><Ionicons name="sparkles-outline" size={24} color="#A35F7C" /></View>
+        <View style={[s.welcomeServiceIcon, { backgroundColor: "#EAF2F7" }]}><Ionicons name="flash-outline" size={24} color="#3D7597" /></View>
+      </View>
+      <Text style={s.welcomeEyebrow}>TRUSTED HELP, CLOSE TO HOME</Text>
+      <Text style={s.welcomeTitle}>Trusted help for everyday life, close to home.</Text>
+      <Text style={s.welcomeDescription}>Gas, laundry, cleaning and repairs. We match you with approved helpers nearby. No upfront payment — pay only after the work is complete and you confirm it.</Text>
     </View>
-    <View style={s.valueStack}>
-      <View style={s.valueRow}><View style={s.valueIcon}><Ionicons name="checkmark-done-outline" size={19} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={s.valueTitle}>One simple request</Text><Text style={s.valueDetail}>Tell us what you need. We match you to suitable help.</Text></View></View>
-      <View style={s.valueRow}><View style={s.valueIcon}><Ionicons name="shield-checkmark-outline" size={19} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={s.valueTitle}>People checked before matching</Text><Text style={s.valueDetail}>Only approved helpers can receive real requests.</Text></View></View>
-      <View style={s.valueRow}><View style={s.valueIcon}><Ionicons name="navigate-outline" size={19} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={s.valueTitle}>Updates as work progresses</Text><Text style={s.valueDetail}>See the progress of an accepted request.</Text></View></View>
+    <View style={s.welcomeTrustChips}>
+      <View style={s.welcomeTrustChip}><Ionicons name="shield-checkmark" size={14} color={C.primary} /><Text style={s.welcomeTrustText}>Verified helpers</Text></View>
+      <View style={s.welcomeTrustChip}><Ionicons name="wallet-outline" size={14} color={C.primary} /><Text style={s.welcomeTrustText}>No upfront payment</Text></View>
+      <View style={s.welcomeTrustChip}><Ionicons name="navigate-outline" size={14} color={C.primary} /><Text style={s.welcomeTrustText}>Live updates</Text></View>
     </View>
-    <PrimaryButton label="Continue as a customer" icon="arrow-forward" onPress={() => setRoute("login")} />
-    <PrimaryButton label="Create a customer account" secondary onPress={startSignup} />
-    <Pressable accessibilityRole="button" onPress={() => { setName(""); setEmail(""); setPhone(""); setHelperStep(0); setRoute("helper-application"); }} style={s.helperLink}><Ionicons name="briefcase-outline" size={17} color={C.primary} /><Text style={s.helperLinkText}>I want to become a helper</Text><Ionicons name="chevron-forward" size={16} color={C.primary} /></Pressable>
+    <PrimaryButton label="Create account" icon="arrow-forward" onPress={startSignup} />
+    <View style={s.authSwitch}><Text style={s.authSwitchText}>Already have an account?</Text><Pressable accessibilityRole="button" onPress={() => setRoute("login")}><Text style={s.authSwitchAction}>Log in</Text></Pressable></View>
+    <Pressable accessibilityRole="button" onPress={() => { setName(""); setEmail(""); setPhone(""); setHelperStep(0); setRoute("helper-application"); }} style={s.helperLink}><Ionicons name="briefcase-outline" size={17} color={C.primary} /><Text style={s.helperLinkText}>Want to earn? Join as a helper</Text><Ionicons name="chevron-forward" size={16} color={C.primary} /></Pressable>
     {hasApplication ? <Pressable accessibilityRole="button" onPress={() => setRoute("helper-review")} style={s.reviewLink}><Text style={s.reviewLinkText}>Check my helper application status</Text><Ionicons name="chevron-forward" size={15} color={C.primary} /></Pressable> : null}
     <Pressable accessibilityRole="button" onPress={onExploreDemo} style={s.demoLink}><Text style={s.demoLinkText}>Explore the app preview</Text></Pressable>
     <Pressable accessibilityRole="button" onPress={onOperationsPreview} style={s.operationsPreviewLink}><Ionicons name="business-outline" size={14} color={C.secondary} /><Text style={s.operationsPreviewText}>Operations console preview · read-only</Text></Pressable>
-    <Text style={s.bottomNote}>A local app preview · Demo accounts only</Text>
+    <Text style={s.bottomNote}>Phone number is collected during account setup. Phone OTP and Google sign-in will appear when those providers are connected.</Text>
   </Animated.ScrollView>;
 
   if (route === "login") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
@@ -353,9 +358,9 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   if (route === "signup") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
     <BackBar onBack={() => setRoute("welcome")} /><Logo />
     <Text style={s.formTitle}>Let's get you started.</Text><Text style={s.formDescription}>Create your customer account in a few steps.</Text>
+    <NigeriaPhoneField value={phone} onChangeText={setPhone} />
     <Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" />
     <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" />
-    <NigeriaPhoneField value={phone} onChangeText={setPhone} />
     <Text style={s.fieldLabel}>How did you hear about us?</Text>
     <View style={s.choiceGrid}>{["Instagram", "TikTok", "Facebook", "Google", "WhatsApp", "Friend or family", "University / campus", "Other"].map((source) => (
       <Pressable key={source} accessibilityRole="radio" accessibilityState={{ selected: howHeardAboutUs === source }} onPress={() => setHowHeardAboutUs(source)} style={[s.choiceChip, howHeardAboutUs === source && s.choiceChipActive]}>
@@ -508,6 +513,11 @@ const s = StyleSheet.create({
   secureTag: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: C.primarySoft, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 20 },
   secureTagText: { color: C.primary, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
   welcomeHero: { alignItems: "center", paddingTop: 26, paddingBottom: 20 },
+  welcomeServiceCluster: { flexDirection: "row", justifyContent: "center", gap: 12, marginBottom: 22 },
+  welcomeServiceIcon: { width: 52, height: 52, borderRadius: 17, alignItems: "center", justifyContent: "center" },
+  welcomeTrustChips: { flexDirection: "row", justifyContent: "center", flexWrap: "wrap", gap: 7, marginBottom: 16 },
+  welcomeTrustChip: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 999, backgroundColor: C.primarySoft },
+  welcomeTrustText: { color: C.primary, fontSize: 9, fontWeight: "700" },
   heroIllustration: { width: 180, height: 156, alignItems: "center", justifyContent: "center", marginBottom: 20 },
   houseCircle: { width: 126, height: 126, borderRadius: 42, backgroundColor: "#E3EFE7", alignItems: "center", justifyContent: "center", transform: [{ rotate: "-5deg" }] },
   heroSparkOne: { position: "absolute", right: 21, top: 20, width: 39, height: 39, borderRadius: 14, backgroundColor: "#F8F0E3", alignItems: "center", justifyContent: "center" },
