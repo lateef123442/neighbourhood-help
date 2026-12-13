@@ -19,7 +19,11 @@
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.RECORD_AUDIO"
-      ]
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#102B83"
+      }
     },
     "plugins": [
       [
@@ -41,6 +45,12 @@
         "projectId": "e669ad57-4d8b-476e-80f1-db6e303d0525"
       }
     },
-    "owner": "household2"
+    "owner": "household2",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#102B83"
+    }
   }
 }

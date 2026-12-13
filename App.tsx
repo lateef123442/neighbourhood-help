@@ -1409,7 +1409,7 @@ function NativeApp() {
     ];
 
   if (!loaded) {
-    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" /><View style={styles.loadingStage}><View style={styles.loadingMark}><Ionicons name="leaf" size={26} color="#FFFFFF" /></View><Text style={styles.loadingTitle}>Neighbourhood Help</Text><Text style={styles.loadingSubtitle}>Getting your space ready…</Text></View></View>;
+    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" /><View style={styles.loadingStage}><View style={styles.loadingMark}><Ionicons name="home" size={26} color="#FFFFFF" /></View><Text style={styles.loadingTitle}>Neighbourhood Help</Text><Text style={styles.loadingSubtitle}>Getting your space ready…</Text></View></View>;
   }
   if (!state.entryCompleted) {
     return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" /><EntryFlow
@@ -2970,8 +2970,37 @@ const styles = StyleSheet.create({
 
 });
 
+class StartupErrorBoundary extends React.Component<React.PropsWithChildren, { message: string | null }> {
+  state = { message: null as string | null };
+
+  static getDerivedStateFromError(error: unknown) {
+    return { message: error instanceof Error ? error.message : String(error) };
+  }
+
+  componentDidCatch(error: Error) {
+    console.error("[Neighbourhood Help startup error]", error);
+  }
+
+  render() {
+    if (this.state.message) {
+      return (
+        <View style={{ flex: 1, backgroundColor: "#F4F7FB", justifyContent: "center", padding: 28 }}>
+          <StatusBar barStyle="dark-content" />
+          <View style={{ width: 58, height: 58, borderRadius: 18, backgroundColor: "#E8EFFD", alignItems: "center", justifyContent: "center", marginBottom: 22 }}>
+            <Ionicons name="alert-circle-outline" size={30} color="#1746B8" />
+          </View>
+          <Text style={{ color: "#14213D", fontSize: 24, fontWeight: "800", marginBottom: 10 }}>Neighbourhood Help couldn't open</Text>
+          <Text style={{ color: "#536078", fontSize: 15, lineHeight: 22, marginBottom: 12 }}>The app encountered a startup error. Please take a screenshot of this message.</Text>
+          <Text selectable style={{ color: "#A12B35", fontSize: 13, lineHeight: 19 }}>{this.state.message}</Text>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
-  return <SafeAreaProvider><NativeApp /></SafeAreaProvider>;
+  return <SafeAreaProvider><StartupErrorBoundary><NativeApp /></StartupErrorBoundary></SafeAreaProvider>;
 }
 
 

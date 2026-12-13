@@ -52,7 +52,7 @@ function Progress({ step, total }: { step: number; total: number }) {
   return <View style={s.progressTrack}><View style={[s.progressFill, { width: ((step + 1) / total * 100) + "%" }]} /></View>;
 }
 function Logo() {
-  return <View style={s.logoRow}><View style={s.logoMark}><Ionicons name="leaf" size={25} color="#FFFFFF" /></View><View><Text style={s.brand}>neighbourhood</Text><Text style={s.brandSub}>HELP</Text></View></View>;
+  return <View style={s.logoRow}><View style={s.logoMark}><Ionicons name="home" size={25} color="#FFFFFF" /></View><View><Text style={s.brand}>neighbourhood</Text><Text style={s.brandSub}>HELP</Text></View></View>;
 }
 
 function ImageCaptureCard({ title, detail, uri, onCamera, onLibrary, onRemove }: {
