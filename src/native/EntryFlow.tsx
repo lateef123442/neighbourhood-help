@@ -7,6 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { palette as C } from "./theme";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
+import MapView, { Marker } from "react-native-maps";
 import { SERVICES, SERVICE_AREAS } from "./model";
 import type { HelperApplicationDraft } from "./model";
 export type { HelperApplicationDraft } from "./model";
@@ -403,9 +404,16 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
           </View>
         </View>
       </View>
+      {locationPoint ? <View style={s.onboardingMapWrap}>
+        <MapView accessibilityLabel="Map showing your detected current location" style={s.onboardingMap} region={{ latitude: locationPoint.latitude, longitude: locationPoint.longitude, latitudeDelta: 0.006, longitudeDelta: 0.006 }} scrollEnabled={false} zoomEnabled={false} rotateEnabled={false} pitchEnabled={false}>
+          <Marker coordinate={locationPoint} title="Your current location" description={area} pinColor={C.primary} />
+        </MapView>
+        <View style={s.onboardingMapCaption}><Ionicons name="checkmark-circle" size={15} color={C.primary} /><Text style={s.onboardingMapCaptionText}>{area || "Current GPS location"}</Text></View>
+      </View> : null}
+      {locationStatus === "granted" ? <Field label="Street, estate or landmark (optional)" value={address} onChangeText={setAddress} placeholder="Add your street, estate or nearby landmark" autoCapitalize="words" /> : null}
       {locationStatus !== "granted" ? <PrimaryButton label={locationStatus === "loading" ? "Finding location…" : "Try location again"} icon="locate-outline" disabled={locationStatus === "loading"} onPress={() => { void captureCustomerLocation(); }} /> : null}
       {locationStatus === "denied" || locationStatus === "error" ? <PrimaryButton label="Open phone location settings" secondary icon="settings-outline" onPress={() => { void Linking.openSettings().catch(() => Alert.alert("Settings unavailable", "Open your phone Settings, choose Apps → Neighbourhood Help → Permissions → Location, and allow access while using the app.")); }} /> : null}
-      <Text style={s.demoNoteText}>You can change or revoke this permission from your phone settings at any time. You must allow location to continue.</Text>
+      <Text style={s.demoNoteText}>GPS coordinates are used to find nearby helpers. Your street, flat or landmark text helps the assigned helper find the right entrance. You can change or revoke location permission from phone settings at any time.</Text>
     </> : null}
     {onboardingStep === 1 ? <>
       <View style={s.largeIcon}><Ionicons name="checkmark-circle" size={28} color={C.primary} /></View>
@@ -504,6 +512,10 @@ export function HelperApplicationStatusScreen({ application, onBack, onEdit, onP
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.background },
+  onboardingMapWrap: { borderRadius: 17, overflow: "hidden", borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginBottom: 13 },
+  onboardingMap: { width: "100%", height: 150 },
+  onboardingMapCaption: { flexDirection: "row", alignItems: "center", gap: 6, padding: 10 },
+  onboardingMapCaptionText: { color: C.primary, fontSize: 10, fontWeight: "800" },
   welcomeContent: { paddingHorizontal: 22, paddingTop: 18, paddingBottom: 34 },
   welcomeHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 },
   logoRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 0 },

@@ -1311,13 +1311,13 @@ function NativeApp() {
     </View>
   );
 
-  const startRoutineTemplate = (serviceId: string, title: string, frequency: string) => {
+  const startRoutineTemplate = (serviceId: string, title: string, frequency: string, addressOverride?: string) => {
     const firstRun = new Date();
     firstRun.setDate(firstRun.getDate() + 1);
     firstRun.setHours(10, 0, 0, 0);
     setEditingRoutine({
       id: "template-" + serviceId + "-" + Date.now().toString(36), serviceId, title,
-      address: state.savedAddresses[0] ?? "", frequency,
+      address: addressOverride || state.savedAddresses[0] || "", frequency,
       nextDate: firstRun.toLocaleDateString("en-NG"), scheduledAt: firstRun.toISOString(), active: true,
     });
     setReturnTab("requests");
@@ -1592,7 +1592,7 @@ function NativeApp() {
   else if (view === "operations-preview") body = <OperationsPreviewScreen section={operationsSection} onSectionChange={setOperationsSection} requests={state.requests} application={state.helperApplication} supportCases={state.supportCases} onBack={() => { setState((previous) => ({ ...previous, entryCompleted: false })); setView("home"); }} />;
   else if (view === "privacy-data") body = <PrivacyDataScreen authenticated={Boolean(currentAuthUserId)} onBack={goBack} onClear={() => Alert.alert("Reset to sample data?", "This resets only the local demo profile and its sample activity. It does not delete a signed-in online account.", [{ text: "Keep my changes", style: "cancel" }, { text: "Reset preview", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setTrackingRequestId(null); setSelectedRequestId(null); } }])} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
-    ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={() => { void refreshCustomerRequestStatus(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} onPay={() => { setReturnTab("requests"); setView("payments"); }} onCallHelper={() => { const phone = selectedRequest.helperPhone; if (!phone) return; void Linking.openURL(`tel:${phone}`).catch(() => Alert.alert("Call unavailable", "Your device could not open the phone dialler.")); }} onMessageHelper={() => { const raw = selectedRequest.helperPhone ?? ""; let digits = raw.replace(/\D/g, ""); if (digits.startsWith("0")) digits = "234" + digits.slice(1); if (!digits.startsWith("234") && digits.length === 10) digits = "234" + digits; if (digits.length < 10) { Alert.alert("WhatsApp unavailable", "This helper's phone number is not in a usable format."); return; } void Linking.openURL(`https://wa.me/${digits}?text=${encodeURIComponent("Hello " + (selectedRequest.helperName ?? "there").split(" ")[0] + ", I'm contacting you about my Neighbourhood Help request.")}`).catch(() => Alert.alert("WhatsApp unavailable", "Your phone could not open WhatsApp.")); }} onSafety={() => { setReturnTab("request-detail"); setView("trust-safety"); }} />
+    ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={() => { void refreshCustomerRequestStatus(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} onPay={() => { setReturnTab("requests"); setView("payments"); }} onCallHelper={() => { const phone = selectedRequest.helperPhone; if (!phone) return; void Linking.openURL(`tel:${phone}`).catch(() => Alert.alert("Call unavailable", "Your device could not open the phone dialler.")); }} onMessageHelper={() => { const raw = selectedRequest.helperPhone ?? ""; let digits = raw.replace(/\D/g, ""); if (digits.startsWith("0")) digits = "234" + digits.slice(1); if (!digits.startsWith("234") && digits.length === 10) digits = "234" + digits; if (digits.length < 10) { Alert.alert("WhatsApp unavailable", "This helper's phone number is not in a usable format."); return; } void Linking.openURL(`https://wa.me/${digits}?text=${encodeURIComponent("Hello " + (selectedRequest.helperName ?? "there").split(" ")[0] + ", I'm contacting you about my Neighbourhood Help request.")}`).catch(() => Alert.alert("WhatsApp unavailable", "Your phone could not open WhatsApp.")); }} onSafety={() => { setReturnTab("request-detail"); setView("trust-safety"); }} onMakeRoutine={() => { const title = "Weekly " + serviceFor(selectedRequest.serviceId).shortName.toLowerCase(); startRoutineTemplate(selectedRequest.serviceId, title, "Weekly", selectedRequest.address); }} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onStopLocation={() => stopLocationSharing(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} onSupport={openSupport} />;
   else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onPreferences={() => { setReturnTab("notifications"); setView("notification-settings"); }} onOpenRequest={(request) => openDetail(request, "notifications")} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} remoteNotifications={remoteNotifications} loadingRemote={notificationsLoading} onOpenRemote={(notification) => { void openRemoteNotification(notification); }} onMarkAllRead={() => { void markAllRemoteNotificationsRead(); }} />;
   else if (view === "addresses") body = <AddressesScreen addresses={state.savedAddresses} onBack={goBack} onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))} onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))} />;
@@ -1600,7 +1600,7 @@ function NativeApp() {
   else if (view === "helper-profile-edit") body = <HelperProfileEditScreen helper={currentHelper} onBack={goBack} onSave={(profile) => { setState((previous) => ({ ...previous, helperProfile: { ...currentHelper, ...profile } })); setView("you"); Alert.alert("Work profile updated", "Your local helper preview profile has been saved."); }} />;
   else if (view === "application-status" && state.helperApplication) body = <HelperApplicationStatusScreen application={state.helperApplication} onBack={goBack} onEdit={() => setView("helper-application-edit")} onPreviewHelper={previewApprovedHelperDemo} />;
   else if (view === "helper-application-edit") body = <HelperApplicationEditScreen application={state.helperApplication ?? { fullName: state.customerName, email: state.email, phone: state.phone, services: [], areas: [], available: true, verificationConsent: false, status: "pending", submittedAt: new Date().toISOString() }} onBack={goBack} onSave={(application) => { void (async () => { try { await saveHelperApplication(application); setView("application-status"); Alert.alert("Application submitted", "Your application and the three verification images are saved in private Supabase storage. The documents remain quarantined until a malware scan is completed and a reviewer accepts them."); } catch (error) { const message = error instanceof Error ? error.message : "Please check your connection and try again."; Alert.alert(message.includes("Your application is saved") ? "Application saved · upload needs attention" : "Application not submitted", message); } })(); }} />;
-  else if (view === "review-compose" && reviewingRequest) body = <CustomerReviewScreen request={reviewingRequest} helper={HELPERS.find((item) => item.id === reviewingRequest.helperId)} existingReview={state.reviews.find((item) => item.requestId === reviewingRequest.id)} onBack={() => setView("request-detail")} onSave={saveReview} />;
+  else if (view === "review-compose" && reviewingRequest) body = <CustomerReviewScreen request={reviewingRequest} helper={HELPERS.find((item) => item.id === reviewingRequest.helperId)} existingReview={state.reviews.find((item) => item.requestId === reviewingRequest.id)} liveAccount={Boolean(currentAuthUserId)} onBack={() => setView("request-detail")} onSave={saveReview} />;
   else if (view === "issue-report" && reportingRequest) body = <IssueReportScreen request={reportingRequest} existingCase={state.supportCases.find((item) => item.requestId === reportingRequest.id)} onBack={() => setView("request-detail")} onSave={saveIssueReport} />;
   else if (view === "helper-schedule") body = <HelperScheduleScreen schedule={state.helperAvailabilitySchedule} onBack={goBack} onSave={(schedule) => { setState((previous) => ({ ...previous, helperAvailabilitySchedule: schedule })); setView("you"); Alert.alert("Working hours saved", "Your preferred hours are saved in this device preview. They are not shared with a live matching service."); }} />;
   else if (view === "payments") body = <PaymentsScreen request={state.requests.find((item) => item.id === selectedRequestId) ?? null} onBack={goBack} onPaid={() => { void (async () => { try { const rows = await getCustomerRequests(); const latest = rows.find((item) => item.id === selectedRequestId); if (latest) patchRequest(latest.id, mapRemoteCustomerRequest(latest)); } catch { /* The next screen refresh will reload the latest payment state. */ } setView("request-detail"); })(); }} onHelp={() => { setReturnTab("payments"); setView("help-centre"); }} />;
@@ -2634,7 +2634,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   return <View style={styles.detailRow}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>;
 }
 
-function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; supportCase?: SupportCase; remote?: boolean; completionCode?: string; completionCodeExpiresAt?: string; completionCodeLoading?: boolean; onIssueCompletionCode: () => void; onRefreshStatus: () => void; onReportIssue: () => void; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void; onPay: () => void; onCallHelper: () => void; onMessageHelper: () => void; onSafety: () => void }) {
+function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; supportCase?: SupportCase; remote?: boolean; completionCode?: string; completionCodeExpiresAt?: string; completionCodeLoading?: boolean; onIssueCompletionCode: () => void; onRefreshStatus: () => void; onReportIssue: () => void; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void; onPay: () => void; onCallHelper: () => void; onMessageHelper: () => void; onSafety: () => void; onMakeRoutine: () => void }) {
   const request = props.request;
   return (
     <View style={styles.flex}>
@@ -2700,10 +2700,12 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
             {!props.remote && <AppButton label="Confirm demo completion" icon="checkmark-circle-outline" disabled={!customerCanConfirmCompletion(request)} onPress={props.onConfirm} />}
           </View>
         ) : null}
+        {request.status === "completed" ? <View style={styles.completedServiceHero}><View style={styles.completedServiceIcon}><Ionicons name="checkmark" size={25} color="#FFFFFF" /></View><Text style={styles.completedServiceTitle}>All done!</Text><Text style={styles.completedServiceText}>Your service has been marked complete. Thank you for using Neighbourhood Help.</Text></View> : null}
         {request.status === "completed" && request.helperId ? <View style={styles.detailCard}>
           <Text style={styles.sectionTitle}>Your feedback</Text>
           {props.review ? <><View style={styles.savedReviewStars}>{[1,2,3,4,5].map((star) => <Ionicons key={star} name={star <= props.review!.rating ? "star" : "star-outline"} size={18} color="#C58B37" />)}</View><Text style={styles.cardSub}>{props.review.comment || "No written comment added."}</Text><Text style={styles.smallMuted}>Saved {new Date(props.review.submittedAt).toLocaleDateString()}</Text></> : <Text style={styles.cardSub}>How did the service go? Leave a rating and a note about your experience.</Text>}
           <AppButton label={props.review ? "Edit your review" : "Rate this service"} icon="star-outline" variant="secondary" onPress={props.onReview} />
+          <AppButton label="Make it a routine" icon="repeat-outline" onPress={props.onMakeRoutine} />
         </View> : null}
         {["matching", "assigned"].includes(request.status) ? <AppButton label="Cancel request" variant="danger" icon="close-circle-outline" onPress={props.onCancel} /> : null}
         <View style={styles.issueReportCard}>
@@ -2808,20 +2810,23 @@ function IssueReportScreen({ request, existingCase, onBack, onSave }: {
   </KeyboardAvoidingView>;
 }
 
-function CustomerReviewScreen({ request, helper, existingReview, onBack, onSave }: {
+function CustomerReviewScreen({ request, helper, existingReview, onBack, onSave, liveAccount = false }: {
   request: ServiceRequest;
   helper?: typeof HELPERS[number];
   existingReview?: ServiceReview;
   onBack: () => void;
   onSave: (rating: number, comment: string) => void;
+  liveAccount?: boolean;
 }) {
   const [rating, setRating] = useState(existingReview?.rating ?? 5);
   const [comment, setComment] = useState(existingReview?.comment ?? "");
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const saveLock = useRef(false);
   useEffect(() => {
     setRating(existingReview?.rating ?? 5);
     setComment(existingReview?.comment ?? "");
+    setSelectedTags([]);
     setSaving(false);
     saveLock.current = false;
   }, [request.id, existingReview?.id, existingReview?.rating, existingReview?.comment]);
@@ -2832,16 +2837,18 @@ function CustomerReviewScreen({ request, helper, existingReview, onBack, onSave 
       <View style={styles.reviewHero}>
         <View style={styles.reviewAvatar}><Ionicons name="person" size={25} color={C.primary} /></View>
         <Text style={styles.reviewHeadline}>How was your experience?</Text>
-        <Text style={styles.reviewSub}>{helper?.name ?? "Your helper"} · {serviceFor(request.serviceId).shortName} · {request.id}</Text>
+        <Text style={styles.reviewSub}>{helper?.name ?? "Your helper"} · {serviceFor(request.serviceId).shortName}</Text>
       </View>
       <Text style={styles.inputLabel}>Your rating</Text>
       <View style={styles.ratingPicker}>{[1,2,3,4,5].map((star) => <Pressable key={star} accessibilityRole="radio" accessibilityState={{ selected: rating === star }} accessibilityLabel={star + " star"} onPress={() => setRating(star)} style={styles.ratingStarButton}><Ionicons name={star <= rating ? "star" : "star-outline"} size={35} color="#C58B37" /></Pressable>)}</View>
       <Text style={styles.ratingLabel}>{labels[rating]}</Text>
+      <Text style={styles.inputLabel}>What stood out? (optional)</Text>
+      <View style={styles.reviewTagsWrap}>{["On time", "Friendly", "Great work", "Careful", "Good communication"].map((tag) => <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selectedTags.includes(tag) }} key={tag} onPress={() => setSelectedTags((previous) => previous.includes(tag) ? previous.filter((item) => item !== tag) : [...previous, tag])} style={[styles.reviewTagChip, selectedTags.includes(tag) && styles.reviewTagChipActive]}><Text style={[styles.reviewTagText, selectedTags.includes(tag) && styles.reviewTagTextActive]}>{tag}</Text></Pressable>)}</View>
       <Text style={styles.inputLabel}>Tell us a little more (optional)</Text>
       <TextInput accessibilityLabel="Review comment" value={comment} onChangeText={setComment} style={[styles.textInput, styles.reviewComment]} multiline textAlignVertical="top" maxLength={500} placeholder="What went well? Is there anything we should improve?" placeholderTextColor={C.subtle} />
       <Text style={styles.reviewCounter}>{comment.length}/500</Text>
-      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>This review is saved locally for the preview. It is not published, sent to the helper or used to change public ratings.</Text></View>
-      <AppButton label={saving ? "Saving review…" : existingReview ? "Save review changes" : "Submit review"} icon="checkmark" disabled={saving} loading={saving} onPress={() => { if (saveLock.current) return; saveLock.current = true; setSaving(true); onSave(rating, comment); }} />
+      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>{liveAccount ? "Your review is submitted to Neighbourhood Help for moderation before it appears publicly." : "This review is saved only in the local preview. Sign in to submit a live review."}</Text></View>
+      <AppButton label={saving ? "Saving review…" : existingReview ? "Save review changes" : "Submit review"} icon="checkmark" disabled={saving} loading={saving} onPress={() => { if (saveLock.current) return; saveLock.current = true; setSaving(true); const value = [selectedTags.join(", "), comment.trim()].filter(Boolean).join(". "); onSave(rating, value); }} />
     </ScrollView>
   </KeyboardAvoidingView>;
 }
@@ -3238,6 +3245,15 @@ const styles = StyleSheet.create({
   addressMapCaption: { flexDirection: "row", alignItems: "center", gap: 6, padding: 10 },
   addressMapCaptionText: { color: C.primary, fontSize: 10, fontWeight: "700" },
   addressHelperNote: { color: C.secondary, fontSize: 10, lineHeight: 15, marginTop: -4, marginBottom: 4 },
+  reviewTagsWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 14 },
+  reviewTagChip: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
+  reviewTagChipActive: { backgroundColor: C.primarySoft, borderColor: C.primary },
+  reviewTagText: { color: C.secondary, fontSize: 10, fontWeight: "700" },
+  reviewTagTextActive: { color: C.primary },
+  completedServiceHero: { alignItems: "center", justifyContent: "center", padding: 20, borderRadius: 19, backgroundColor: C.primarySoft, marginBottom: 11 },
+  completedServiceIcon: { width: 48, height: 48, borderRadius: 24, backgroundColor: C.primary, alignItems: "center", justifyContent: "center", marginBottom: 9 },
+  completedServiceTitle: { color: C.primaryDark, fontSize: 18, fontWeight: "800" },
+  completedServiceText: { color: C.secondary, fontSize: 11, lineHeight: 16, textAlign: "center", marginTop: 4 },
   accountProfileHeader: { flexDirection: "row", alignItems: "center", gap: 12, paddingTop: 8, paddingBottom: 17 },
   accountProfileAvatar: { width: 58, height: 58, borderRadius: 29, backgroundColor: C.primarySoft, borderWidth: 1, borderColor: "#C8E1D3", alignItems: "center", justifyContent: "center" },
   accountProfileInitials: { color: C.primary, fontSize: 19, fontWeight: "800" },
