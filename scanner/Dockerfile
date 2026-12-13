@@ -1,6 +1,7 @@
 FROM node:22-bookworm-slim
 ENV NODE_ENV=production
-RUN apt-get update && apt-get install -y --no-install-recommends clamav clamav-freshclam ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends clamav clamav-freshclam ca-certificates && rm -rf /var/lib/apt/lists/* \
+ && sed -i '/^NotifyClamd /d' /etc/clamav/freshclam.conf
 WORKDIR /app
 COPY package.json ./
 RUN npm install --omit=dev
