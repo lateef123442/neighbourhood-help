@@ -15,3 +15,6 @@ verify_jwt = false
 
 [functions.neighbourhood-help-push-tokens]
 verify_jwt = false
+
+[functions.neighbourhood-help-helper-schedule]
+verify_jwt = false

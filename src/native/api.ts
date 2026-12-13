@@ -379,6 +379,25 @@ export async function getHelperWork(): Promise<RemoteHelperWork> {
   return authenticatedFunctionFetch<RemoteHelperWork>("neighbourhood-help-helper-jobs", "GET");
 }
 
+export interface RemoteHelperAvailabilitySchedule {
+  days: number[];
+  startTime: string;
+  endTime: string;
+  timezone?: string;
+}
+
+export async function getHelperAvailabilitySchedule(): Promise<RemoteHelperAvailabilitySchedule> {
+  return authenticatedFunctionFetch<RemoteHelperAvailabilitySchedule>("neighbourhood-help-helper-schedule", "GET");
+}
+
+export async function saveHelperAvailabilitySchedule(
+  schedule: RemoteHelperAvailabilitySchedule,
+): Promise<RemoteHelperAvailabilitySchedule> {
+  return authenticatedFunctionFetch<RemoteHelperAvailabilitySchedule>("neighbourhood-help-helper-schedule", "POST", {
+    action: "save", days: schedule.days, startTime: schedule.startTime, endTime: schedule.endTime,
+  });
+}
+
 export async function getRequestPriceNegotiation(requestId: string): Promise<RemotePriceNegotiation> {
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
