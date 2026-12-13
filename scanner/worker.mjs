@@ -9,6 +9,7 @@ const supabaseUrl = process.env.SUPABASE_URL;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const pollIntervalMs = Math.max(10_000, Number(process.env.POLL_INTERVAL_MS ?? 30_000));
 const batchSize = Math.min(20, Math.max(1, Number(process.env.BATCH_SIZE ?? 5)));
+const signatureRefreshIntervalMs = 6 * 60 * 60 * 1000;
 const bucket = "helper-verification-evidence";
 if (!supabaseUrl || !serviceRoleKey) throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be configured as container secrets.");
 
@@ -16,6 +17,9 @@ const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSess
 const scannerVersion = await commandOutput("clamscan", ["--version"]);
 const scannerReference = `clamav:${scannerVersion.trim().slice(0, 160)}`;
 let stopping = false;
+// entrypoint.sh refreshes signatures before Node starts. Refresh again every
+// six hours so a long-running worker never silently scans with stale rules.
+let lastSignatureRefreshAt = Date.now();
 process.on("SIGTERM", () => { stopping = true; });
 process.on("SIGINT", () => { stopping = true; });
 
@@ -29,6 +33,13 @@ function commandOutput(command, args) {
     child.on("error", reject);
     child.on("close", (code) => code === 0 ? resolve(output) : reject(new Error(`${command} exited with ${code}`)));
   });
+}
+async function refreshSignaturesIfDue() {
+  if (Date.now() - lastSignatureRefreshAt < signatureRefreshIntervalMs) return;
+  // Fail closed: a failed update throws, so runBatch will not scan any files.
+  await commandOutput("freshclam", ["--quiet", "--stdout"]);
+  lastSignatureRefreshAt = Date.now();
+  console.log(JSON.stringify({ event: "clamav_signatures_refreshed" }));
 }
 function scanFile(path) {
   return new Promise((resolve, reject) => {
@@ -77,6 +88,7 @@ async function report(row, checksum, result, reference) {
   if (error) throw new Error(`SCAN_RESULT_RPC_FAILED:${error.code ?? "unknown"}`);
 }
 async function runBatch() {
+  await refreshSignaturesIfDue();
   const { data, error } = await supabase.from("verification_evidence")
     .select("id,object_key,mime_type,byte_size,checksum_sha256,scan_state,review_state,created_at")
     .eq("scan_state", "quarantined")
@@ -94,7 +106,7 @@ async function runBatch() {
   }
 }
 
-console.log(JSON.stringify({ event: "private_evidence_scanner_started", scanner: scannerReference, pollIntervalMs, batchSize }));
+console.log(JSON.stringify({ event: "private_evidence_scanner_started", scanner: scannerReference, pollIntervalMs, batchSize, signatureRefreshHours: 6 }));
 while (!stopping) {
   try { await runBatch(); }
   catch (error) { console.error(JSON.stringify({ event: "scanner_batch_failed", code: error instanceof Error ? error.message.slice(0, 100) : "UNKNOWN" })); }
