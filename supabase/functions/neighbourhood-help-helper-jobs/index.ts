@@ -25,6 +25,26 @@ Deno.serve(async (req: Request) => {
  let input: Record<string, unknown>;
  try { const raw = await req.text(); if (raw.length > 8192) return json({ error: { code: "PAYLOAD_TOO_LARGE", message: "The request is too large." } }, 413); input = JSON.parse(raw) as Record<string, unknown>; }
  catch { return json({ error: { code: "INVALID_JSON", message: "The request body must be valid JSON." } }, 400); }
+ if (input.action === "set_availability") {
+   if (typeof input.available !== "boolean") return json({ error: { code: "INVALID_AVAILABILITY", message: "Choose online or offline." } }, 400);
+   const latitude = input.latitude;
+   const longitude = input.longitude;
+   if (input.available && (typeof latitude !== "number" || typeof longitude !== "number" || !Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180)) {
+     return json({ error: { code: "LOCATION_REQUIRED", message: "Allow location access before going online." } }, 400);
+   }
+   const { data, error } = await db.rpc("set_helper_availability", {
+     p_helper_id: helperId,
+     p_available: input.available,
+     p_latitude: input.available ? latitude : null,
+     p_longitude: input.available ? longitude : null,
+   });
+   if (error) {
+     const message = error.message ?? "";
+     const notVerified = message.includes("HELPER_NOT_VERIFIED") || message.includes("HELPER_ACCESS_REQUIRED");
+     return json({ error: { code: notVerified ? "HELPER_NOT_VERIFIED" : "AVAILABILITY_UPDATE_FAILED", message: notVerified ? "Your identity, profile and phone checks must be approved before you can go online." : "Your availability could not be updated. Refresh and try again." } }, notVerified ? 403 : 409);
+   }
+   return json({ data });
+ }
  if (input.action === "respond_offer") {
    if (!uuid(input.offerId) || typeof input.accept !== "boolean") return json({ error: { code: "INVALID_OFFER_RESPONSE", message: "Provide an offer ID and accept/decline choice." } }, 400);
    const { data, error } = await db.rpc("respond_to_helper_offer", { p_helper_id: helperId, p_offer_id: input.offerId, p_accept: input.accept });
