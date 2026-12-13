@@ -24,7 +24,7 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, getHelperAvailabilitySchedule, saveHelperAvailabilitySchedule, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, sendHelperLocationHeartbeat, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, getHelperAvailabilitySchedule, saveHelperAvailabilitySchedule, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, RemotePriceNegotiation, RemoteRequestChat, RemoteRequestChatMessage, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemotePrivacyRequest, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage } from "./src/native/api";
@@ -573,6 +573,56 @@ function NativeApp() {
       setHelperSessionMessage(error instanceof Error ? error.message : "This account cannot access live helper jobs yet.");
     }
   };
+  useEffect(() => {
+    if (state.mode !== "helper" || helperSessionStatus !== "ready"
+      || remoteHelperWork?.availability_state !== "online" || !currentAuthUserId) return;
+
+    let disposed = false;
+    let starting = false;
+    let watcher: Location.LocationSubscription | null = null;
+    const stopWatcher = () => {
+      watcher?.remove();
+      watcher = null;
+    };
+    const startWatcher = async () => {
+      if (disposed || starting || watcher || NativeAppState.currentState !== "active") return;
+      starting = true;
+      try {
+        const permission = await Location.getForegroundPermissionsAsync();
+        if (permission.status !== "granted" || disposed) return;
+        const nextWatcher = await Location.watchPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+          timeInterval: 60_000,
+          distanceInterval: 25,
+        }, (position) => {
+          void sendHelperLocationHeartbeat({
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+          }).catch((error) => {
+            console.warn("Helper location heartbeat could not be sent", error);
+          });
+        });
+        if (disposed || NativeAppState.currentState !== "active") nextWatcher.remove();
+        else watcher = nextWatcher;
+      } catch (error) {
+        console.warn("Helper location updates are unavailable", error);
+      } finally {
+        starting = false;
+      }
+    };
+
+    const appStateSubscription = NativeAppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") void startWatcher();
+      else stopWatcher();
+    });
+    void startWatcher();
+    return () => {
+      disposed = true;
+      stopWatcher();
+      appStateSubscription.remove();
+    };
+  }, [state.mode, helperSessionStatus, remoteHelperWork?.availability_state, currentAuthUserId]);
+
   const refreshPriceNegotiation = async (requestId: string) => {
     if (!/^[0-9a-f-]{36}$/i.test(requestId)) return;
     setPriceNegotiationLoading(true);

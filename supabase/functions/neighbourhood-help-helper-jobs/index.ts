@@ -57,6 +57,25 @@ Deno.serve(async (req: Request) => {
  let input: Record<string, unknown>;
  try { const raw = await req.text(); if (raw.length > 8192) return json({ error: { code: "PAYLOAD_TOO_LARGE", message: "The request is too large." } }, 413); input = JSON.parse(raw) as Record<string, unknown>; }
  catch { return json({ error: { code: "INVALID_JSON", message: "The request body must be valid JSON." } }, 400); }
+ if (input.action === "location_heartbeat") {
+   const latitude = input.latitude;
+   const longitude = input.longitude;
+   if (typeof latitude !== "number" || typeof longitude !== "number"
+       || !Number.isFinite(latitude) || !Number.isFinite(longitude)
+       || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+     return json({ error: { code: "INVALID_HELPER_LOCATION", message: "The GPS coordinates are invalid." } }, 400);
+   }
+   const { data, error } = await db.rpc("update_helper_location_heartbeat", {
+     p_helper_id: helperId, p_latitude: latitude, p_longitude: longitude,
+   });
+   if (error) {
+     const message = error.message ?? "";
+     const notReady = message.includes("HELPER_NOT_VERIFIED") || message.includes("HELPER_ACCESS_REQUIRED");
+     return json({ error: { code: notReady ? "HELPER_NOT_VERIFIED" : "LOCATION_HEARTBEAT_FAILED",
+       message: notReady ? "Helper verification is required to update your location." : "Your live location could not be refreshed." } }, notReady ? 403 : 409);
+   }
+   return json({ data });
+ }
  if (input.action === "set_availability") {
    if (typeof input.available !== "boolean") return json({ error: { code: "INVALID_AVAILABILITY", message: "Choose online or offline." } }, 400);
    const latitude = input.latitude;

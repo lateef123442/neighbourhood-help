@@ -484,6 +484,12 @@ export async function setHelperAvailability(available: boolean, location?: { lat
   });
 }
 
+export async function sendHelperLocationHeartbeat(location: { latitude: number; longitude: number }): Promise<{ accepted: boolean; reason?: string }> {
+  return authenticatedFunctionFetch("neighbourhood-help-helper-jobs", "POST", {
+    action: "location_heartbeat", latitude: location.latitude, longitude: location.longitude,
+  });
+}
+
 export async function respondToHelperOffer(offerId: string, accept: boolean): Promise<{ success: boolean; status?: string; assignmentId?: string; requestId?: string }> {
   return authenticatedFunctionFetch("neighbourhood-help-helper-jobs", "POST", { action: "respond_offer", offerId, accept });
 }
