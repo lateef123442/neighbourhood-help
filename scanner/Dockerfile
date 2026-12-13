@@ -6,6 +6,11 @@ COPY package.json ./
 RUN npm install --omit=dev
 COPY worker.mjs ./worker.mjs
 COPY entrypoint.sh ./entrypoint.sh
-RUN chmod 0755 /app/entrypoint.sh && useradd --system --uid 10001 --create-home scanner && mkdir -p /var/lib/clamav /tmp && chown -R scanner:scanner /app /var/lib/clamav /tmp
+RUN chmod 0755 /app/entrypoint.sh \
+ && useradd --system --uid 10001 --create-home scanner \
+ && mkdir -p /var/lib/clamav /var/log/clamav /tmp \
+ && touch /var/log/clamav/freshclam.log \
+ && chmod 0600 /var/log/clamav/freshclam.log \
+ && chown -R scanner:scanner /app /var/lib/clamav /var/log/clamav /tmp
 USER scanner
 ENTRYPOINT ["/app/entrypoint.sh"]
