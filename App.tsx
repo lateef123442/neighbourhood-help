@@ -180,6 +180,7 @@ function LiveHelperWorkspaceScreen(props: {
         return <View key={job.assignment_id} style={styles.requestCard}>
           <View style={styles.requestCardTop}><ServiceIcon service={serviceFor(job.service_id)} size={21} /><Text style={styles.smallMuted}>{job.status.replaceAll("_", " ").toUpperCase()}</Text></View>
           <Text style={styles.cardTitle}>{job.task_title}</Text><Text style={styles.cardSub}>{job.service_name} · {job.area}</Text><Text style={styles.cardSub}>{job.address_snapshot.address ?? "Customer address unavailable"}</Text>
+          {job.address_snapshot.address ? <AppButton label="Directions to customer" icon="navigate-outline" variant="secondary" compact onPress={() => { const destination = job.address_snapshot.address?.trim(); if (!destination) return; void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`).catch(() => Alert.alert("Directions unavailable", "Your phone could not open a maps app. You can use the address shown above.")); }} /> : null}
           {job.customer_name ? <View style={{ marginTop: 10, padding: 12, borderRadius: 14, backgroundColor: C.surfaceMuted, gap: 5 }}>
             <Text style={styles.sectionTitle}>Customer contact</Text>
             <Text style={styles.cardTitle}>{job.customer_name}</Text>
