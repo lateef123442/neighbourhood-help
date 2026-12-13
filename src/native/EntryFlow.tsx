@@ -64,8 +64,8 @@ function nigeriaPhoneE164(value: string): string { return "+234" + value; }
 function NigeriaPhoneField({ value, onChangeText }: { value: string; onChangeText: (value: string) => void }) {
   return <View style={s.fieldWrap}>
     <Text style={s.fieldLabel}>Phone number</Text>
-    <View style={{ flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: C.border, borderRadius: 14, backgroundColor: "#FFFFFF", paddingLeft: 14, minHeight: 54 }}>
-      <Text accessibilityLabel="Country code Nigeria +234" style={{ color: C.ink, fontSize: 16, fontWeight: "700", paddingRight: 12, borderRightWidth: 1, borderRightColor: C.border }}>+234</Text>
+    <View style={{ flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: C.line, borderRadius: 14, backgroundColor: "#FFFFFF", paddingLeft: 14, minHeight: 54 }}>
+      <Text accessibilityLabel="Country code Nigeria +234" style={{ color: C.ink, fontSize: 16, fontWeight: "700", paddingRight: 12, borderRightWidth: 1, borderRightColor: C.line }}>+234</Text>
       <TextInput accessibilityLabel="Nigerian phone number without leading zero" value={value} onChangeText={(text) => onChangeText(normalizeNigeriaPhoneInput(text))} placeholder="8012345678" placeholderTextColor={C.subtle} keyboardType="phone-pad" autoCorrect={false} maxLength={10} style={{ flex: 1, color: C.ink, fontSize: 16, paddingHorizontal: 13, paddingVertical: 14 }} />
     </View>
     <Text style={{ color: C.secondary, fontSize: 12, marginTop: 6 }}>Enter the 10 digits after +234. Do not include the first 0.</Text>
