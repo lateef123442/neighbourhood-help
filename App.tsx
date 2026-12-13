@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AccessibilityInfo, ActivityIndicator, Alert, Animated, AppState as NativeAppState, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView,
+  AccessibilityInfo, ActivityIndicator, Alert, Animated, AppState as NativeAppState, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView,
   Share, StatusBar, StyleSheet, Switch, Text, TextInput, View
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -2353,6 +2353,31 @@ function RoutineComposeScreen(props: {
   );
 }
 
+function MatchingPulse({ area }: { area: string }) {
+  const pulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const animation = Animated.loop(Animated.sequence([
+      Animated.timing(pulse, { toValue: 1, duration: 1050, useNativeDriver: true }),
+      Animated.timing(pulse, { toValue: 0, duration: 0, useNativeDriver: true }),
+    ]));
+    animation.start();
+    return () => animation.stop();
+  }, [pulse]);
+  const scale = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1.55] });
+  const opacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.55, 0] });
+  return <View style={{ flexDirection: "row", alignItems: "center", gap: 13, marginTop: 12, padding: 13, borderRadius: 16, backgroundColor: C.primarySoft }}>
+    <View style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}>
+      <Animated.View style={{ position: "absolute", width: 34, height: 34, borderRadius: 17, backgroundColor: C.primary, opacity, transform: [{ scale }] }} />
+      <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" }}><Ionicons name="location" size={18} color="#FFFFFF" /></View>
+    </View>
+    <View style={{ flex: 1, gap: 3 }}>
+      <Text style={styles.cardTitle}>Finding a nearby helper</Text>
+      <Text style={styles.cardSub}>Checking approved helpers near {area || "your current location"}.</Text>
+    </View>
+    <ActivityIndicator color={C.primary} />
+  </View>;
+}
+
 function ProgressSteps({ status }: { status: RequestStatus }) {
   const steps = ["Received", "Helper assigned", "On the way", "In progress", "Ready to confirm", "Completed"];
   const current = status === "matching" ? 0 : status === "assigned" ? 1 : status === "on_the_way" ? 2 : status === "in_progress" ? 3 : status === "awaiting_confirmation" ? 4 : status === "completed" ? 5 : -1;
@@ -2369,13 +2394,25 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
       <BackHeader title="Request details" onBack={props.onBack} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
         <View style={styles.detailIntro}><ServiceIcon service={serviceFor(request.serviceId)} size={25} /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{request.taskTitle}</Text><Text style={styles.smallMuted}>{request.id} · {request.requestedOn}</Text></View><StatusPill status={request.status} /></View>
-        <View style={styles.detailCard}><Text style={styles.sectionTitle}>{request.status === "cancelled" ? "Request cancelled" : "Request progress"}</Text><Text style={styles.cardSub}>{request.status === "cancelled" ? "This request was cancelled before helper travel began. No further matching or job updates will happen for this request." : request.status === "matching" ? "We're checking for an approved helper who covers " + request.area + " and this service." : "Follow each update here. We'll keep the status current."}</Text>{request.status !== "cancelled" ? <ProgressSteps status={request.status} /> : null}</View>
+        <View style={styles.detailCard}><Text style={styles.sectionTitle}>{request.status === "cancelled" ? "Request cancelled" : "Request progress"}</Text><Text style={styles.cardSub}>{request.status === "cancelled" ? "This request was cancelled before helper travel began. No further matching or job updates will happen for this request." : request.status === "matching" ? "We're checking approved helpers by service and current distance from your location." : "Follow each update here. We'll keep the status current."}</Text>{request.status === "matching" ? <MatchingPulse area={request.area} /> : null}{request.status !== "cancelled" ? <ProgressSteps status={request.status} /> : null}</View>
         <View style={styles.detailCard}><Text style={styles.sectionTitle}>Service details</Text><DetailRow label="Service" value={serviceFor(request.serviceId).name} /><DetailRow label="Address" value={request.address} /><DetailRow label="Preferred time" value={request.preferredWindow} /><DetailRow label="Instructions" value={request.description} /></View>
-        {request.helperPhone && ["assigned", "on_the_way", "in_progress", "awaiting_confirmation"].includes(request.status) ? <View style={styles.detailCard}><Text style={styles.sectionTitle}>Speak with your helper</Text><Text style={styles.cardSub}>{request.helperName ? `${request.helperName} has accepted your request.` : "Your helper has accepted this request."} You can call them about access, timing or service details.</Text><AppButton label={`Call ${request.helperName || "helper"}`} icon="call-outline" onPress={props.onCallHelper} /></View> : null}
+        {request.helperId && request.helperName && ["assigned", "on_the_way", "in_progress", "awaiting_confirmation", "completed"].includes(request.status) ? <View style={styles.detailCard}>
+          <Text style={styles.sectionTitle}>Your assigned helper</Text>
+          <View style={styles.helperIdentity}>
+            {request.helperPhotoUrl ? <Image source={{ uri: request.helperPhotoUrl }} style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: C.surfaceMuted }} /> : <Avatar initials={request.helperName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} />}
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle}>{request.helperName}</Text>
+              <Text style={styles.rowSub}>Approved Neighbourhood Help helper</Text>
+              <Text style={styles.ratingLine}>Identity and profile photo reviewed</Text>
+            </View>
+            <View style={styles.verifiedMark}><Ionicons name="shield-checkmark" size={16} color={C.primary} /></View>
+          </View>
+          {request.helperPhone ? <AppButton label={"Call " + request.helperName.split(" ")[0]} icon="call-outline" onPress={props.onCallHelper} /> : <Text style={styles.smallMuted}>This helper has not shared a callable phone number.</Text>}
+        </View> : null}
         {request.paymentState === "unpaid" && request.status !== "cancelled" ? <View style={styles.detailCard}><View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Payment required</Text><View style={styles.pendingBadge}><Text style={styles.pendingBadgeText}>NOT PAID</Text></View></View><Text style={styles.cardSub}>This request will not be sent to helpers until its approved service charge is paid and confirmed by Paystack.</Text><AppButton label="Continue to secure payment" icon="card-outline" onPress={props.onPay} /></View> : null}
         {request.paymentState === "paid" ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={styles.noticeText}>Payment confirmed. Your request can now proceed through helper matching.</Text></View> : null}
         {request.paymentState === "refund_pending" ? <View style={styles.noticeBox}><Ionicons name="alert-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Payment received, but this request could not proceed. A refund has been queued for review.</Text></View> : null}
-        {props.helper ? <View style={styles.detailCard}><Text style={styles.sectionTitle}>Your helper</Text><View style={styles.helperIdentity}><Avatar initials={props.helper.initials} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{props.helper.name}</Text><Text style={styles.rowSub}>{props.helper.specialty}</Text><Text style={styles.ratingLine}>★ {props.helper.rating.toFixed(1)} · {props.helper.completedJobs} completed jobs</Text></View><View style={styles.verifiedMark}><Ionicons name="shield-checkmark" size={16} color={C.primary} /></View></View></View> : null}
+        {props.helper && !request.helperId ? <View style={styles.detailCard}><Text style={styles.sectionTitle}>Your helper</Text><View style={styles.helperIdentity}><Avatar initials={props.helper.initials} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{props.helper.name}</Text><Text style={styles.rowSub}>{props.helper.specialty}</Text><Text style={styles.ratingLine}>★ {props.helper.rating.toFixed(1)} · {props.helper.completedJobs} completed jobs</Text></View><View style={styles.verifiedMark}><Ionicons name="shield-checkmark" size={16} color={C.primary} /></View></View></View> : null}
         {request.helperId ? (
           <View style={styles.detailCard}>
             <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Helper location</Text><View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveBadgeText}>{request.trackingSource === "device" ? (request.locationSharingActive ? "GPS live" : "Last shared") : request.trackingSource === "simulation" ? "Preview" : "Waiting"}</Text></View></View>
