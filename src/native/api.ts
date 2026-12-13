@@ -419,6 +419,42 @@ export function subscribeToRequestChatMessages(chatId: string, onInsert: (messag
   return () => { void supabase.removeChannel(channel); };
 }
 
+export interface RemoteRequestLiveLocation {
+  latitude: number;
+  longitude: number;
+  accuracy_m: number | null;
+  recorded_at: string;
+  expires_at: string;
+}
+const LIVE_LOCATION_CONSENT_VERSION = "neighbourhood-help-location-v1";
+
+export async function startRequestLocationSharing(
+  requestId: string,
+  point: { latitude: number; longitude: number; accuracyM?: number | null },
+): Promise<void> {
+  await authenticatedFunctionFetch("neighbourhood-help-location", "POST", {
+    action: "start_tracking", requestId, ...point, consentVersion: LIVE_LOCATION_CONSENT_VERSION,
+  });
+}
+export async function publishRequestLocation(
+  requestId: string,
+  point: { latitude: number; longitude: number; accuracyM?: number | null },
+): Promise<void> {
+  await authenticatedFunctionFetch("neighbourhood-help-location", "POST", {
+    action: "update_location", requestId, ...point,
+  });
+}
+export async function stopRequestLocationSharing(requestId: string): Promise<void> {
+  await authenticatedFunctionFetch("neighbourhood-help-location", "POST", {
+    action: "stop_tracking", requestId,
+  });
+}
+export async function getRequestLiveLocation(requestId: string): Promise<RemoteRequestLiveLocation | null> {
+  return authenticatedFunctionFetch<RemoteRequestLiveLocation | null>(
+    "neighbourhood-help-location?requestId=" + encodeURIComponent(requestId), "GET",
+  );
+}
+
 export async function setHelperAvailability(available: boolean, location?: { latitude: number; longitude: number }): Promise<{ availability_state: "online" | "offline" | "busy" }> {
   if (available && (!location || !Number.isFinite(location.latitude) || !Number.isFinite(location.longitude))) {
     throw new Error("Allow location access before going online so nearby jobs can be matched to you.");

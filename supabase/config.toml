@@ -9,3 +9,6 @@ verify_jwt = true
 
 [functions.neighbourhood-help-payments]
 verify_jwt = false
+
+[functions.neighbourhood-help-location]
+verify_jwt = false

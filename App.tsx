@@ -23,7 +23,7 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, RemotePriceNegotiation, RemoteRequestChat, RemoteRequestChatMessage, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemotePrivacyRequest, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage } from "./src/native/api";
@@ -910,7 +910,7 @@ function NativeApp() {
     } catch (error) { Alert.alert("Offer response not saved", error instanceof Error ? error.message : "Refresh your offers and try again."); }
   };
   const handleHelperAdvance = async (requestId: string, status: HelperJobStage) => {
-    try { await updateHelperJobStatus(requestId, status); await refreshLiveHelperWork(); }
+    try { await updateHelperJobStatus(requestId, status); patchRequest(requestId, { status }); await refreshLiveHelperWork(); }
     catch (error) { Alert.alert("Job update not saved", error instanceof Error ? error.message : "The server rejected this job transition."); }
   };
   const handleHelperCompletion = async (requestId: string, code: string) => {
@@ -1190,17 +1190,18 @@ function NativeApp() {
       }
       const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const point: GeoPoint = { latitude: position.coords.latitude, longitude: position.coords.longitude, accuracy: position.coords.accuracy ?? undefined, updatedAt: new Date().toISOString() };
+      await startRequestLocationSharing(request.id, { latitude: point.latitude, longitude: point.longitude, accuracyM: point.accuracy });
       patchRequest(request.id, { helperLocation: point, trackingSource: "device", locationSharingActive: true });
       setTrackingRequestId(request.id);
       setTrackingEnabled(true);
-      Alert.alert("Location shared", "Your current location is visible in the customer's request screen on this device.");
+      Alert.alert("Location sharing started", "Your live GPS will be shared securely with the customer for this active request.");
     } catch {
       Alert.alert("Couldn't get location", "Check that location services are enabled and try again.");
     }
   };
 
   useEffect(() => {
-    if (!trackingEnabled || state.mode !== "helper" || view !== "request-detail"
+    if (!trackingEnabled || state.mode !== "helper"
       || !selectedRequest || trackingRequestId !== selectedRequest.id
       || !["assigned", "on_the_way", "in_progress"].includes(selectedRequest.status)) return;
 
@@ -1221,10 +1222,10 @@ function NativeApp() {
           { accuracy: Location.Accuracy.Balanced, timeInterval: 8000, distanceInterval: 15 },
           (position) => {
             if (cancelled) return;
-            patchRequest(selectedRequest.id, {
-              helperLocation: { latitude: position.coords.latitude, longitude: position.coords.longitude, accuracy: position.coords.accuracy ?? undefined, updatedAt: new Date().toISOString() },
-              trackingSource: "device", locationSharingActive: true,
-            });
+            const point = { latitude: position.coords.latitude, longitude: position.coords.longitude, accuracy: position.coords.accuracy ?? undefined, updatedAt: new Date().toISOString() };
+            patchRequest(selectedRequest.id, { helperLocation: point, trackingSource: "device", locationSharingActive: true });
+            void publishRequestLocation(selectedRequest.id, { latitude: point.latitude, longitude: point.longitude, accuracyM: point.accuracy })
+              .catch((error) => console.warn("Could not publish helper GPS update", error));
           }
         );
         if (cancelled) nextSubscription.remove();
@@ -1239,22 +1240,69 @@ function NativeApp() {
       }
     })();
     return () => { cancelled = true; subscription?.remove(); };
-  }, [trackingEnabled, trackingRequestId, state.mode, view, selectedRequestId, selectedRequest?.status]);
+  }, [trackingEnabled, trackingRequestId, state.mode, selectedRequestId, selectedRequest?.status]);
 
   useEffect(() => {
-    if (trackingEnabled && (state.mode !== "helper" || view !== "request-detail"
+    if (trackingEnabled && (state.mode !== "helper"
       || !selectedRequest || trackingRequestId !== selectedRequest.id
       || !["assigned", "on_the_way", "in_progress"].includes(selectedRequest.status))) {
       setTrackingEnabled(false);
       setTrackingRequestId(null);
       if (selectedRequest?.locationSharingActive) patchRequest(selectedRequest.id, { locationSharingActive: false });
     }
-  }, [trackingEnabled, trackingRequestId, state.mode, view, selectedRequestId, selectedRequest?.status]);
+  }, [trackingEnabled, trackingRequestId, state.mode, selectedRequestId, selectedRequest?.status]);
+
+  useEffect(() => {
+    const request = selectedRequest;
+    if (state.mode !== "customer" || view !== "request-detail" || !request
+      || !/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(request.id)) return;
+    let cancelled = false;
+    let loading = false;
+    const refreshRequestAndLocation = async () => {
+      if (loading) return;
+      loading = true;
+      try {
+        const rows = await getCustomerRequests();
+        if (cancelled) return;
+        const remote = rows.find((row) => row.id === request.id);
+        if (!remote) return;
+        patchRequest(request.id, mapRemoteCustomerRequest(remote));
+        if (!["assigned", "on_the_way", "in_progress"].includes(remote.status)) {
+          patchRequest(request.id, { locationSharingActive: false });
+          return;
+        }
+        const latest = await getRequestLiveLocation(request.id);
+        if (cancelled) return;
+        if (latest) {
+          patchRequest(request.id, {
+            helperLocation: {
+              latitude: Number(latest.latitude),
+              longitude: Number(latest.longitude),
+              accuracy: latest.accuracy_m ?? undefined,
+              updatedAt: latest.recorded_at,
+            },
+            trackingSource: "device",
+            locationSharingActive: Date.parse(latest.expires_at) > Date.now(),
+          });
+        } else {
+          patchRequest(request.id, { locationSharingActive: false });
+        }
+      } catch (error) {
+        console.warn("Could not refresh the request or helper's shared location", error);
+      } finally {
+        loading = false;
+      }
+    };
+    void refreshRequestAndLocation();
+    const timer = setInterval(() => { void refreshRequestAndLocation(); }, 10_000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [state.mode, view, selectedRequestId]);
 
   const stopLocationSharing = (request: ServiceRequest) => {
     setTrackingEnabled(false);
     setTrackingRequestId(null);
     patchRequest(request.id, { locationSharingActive: false });
+    void stopRequestLocationSharing(request.id).catch((error) => console.warn("Could not stop server location sharing", error));
     Alert.alert("Location sharing stopped", "Your live location is no longer being shared. The last position remains visible as a previous update.");
   };
 
