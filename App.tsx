@@ -127,6 +127,23 @@ function StatusPill({ status }: { status: RequestStatus }) {
 function ServiceIcon({ service, size = 23, box }: { service: Service; size?: number; box?: number }) {
   return <View style={[styles.serviceIconWrap, box ? { width: box, height: box, borderRadius: Math.round(box * 0.32) } : null, { backgroundColor: service.background }]}><Ionicons name={service.icon as keyof typeof Ionicons.glyphMap} size={size} color={service.color} /></View>;
 }
+function friendlyName(raw?: string): string {
+  const base = (raw ?? "").trim().split("@")[0].replace(/[._-]+/g, " ").trim();
+  if (!base) return "Neighbour";
+  return base.split(" ").filter(Boolean).map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
+}
+function initialsOf(raw?: string): string {
+  return friendlyName(raw).split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase();
+}
+function requestTitle(request: ServiceRequest): string {
+  const service = serviceFor(request.serviceId).name;
+  const title = (request.taskTitle ?? "").trim();
+  if (title.length < 4 || title.toLowerCase() === service.toLowerCase()) return service;
+  return title.toLowerCase().includes(service.toLowerCase()) ? title : `${service} · ${title}`;
+}
+function MenuGroup({ children }: { children: React.ReactNode }) {
+  return <View style={styles.menuGroup}>{children}</View>;
+}
 function formatNaira(amountMinor: number): string {
   return new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 2 }).format(amountMinor / 100);
 }
@@ -357,7 +374,7 @@ function NativeApp() {
   const [reviewingRequest, setReviewingRequest] = useState<ServiceRequest | null>(null);
   const [reportingRequest, setReportingRequest] = useState<ServiceRequest | null>(null);
   const [operationsSection, setOperationsSection] = useState<"overview" | "requests" | "helpers" | "issues">("overview");
-  const [requestFilter, setRequestFilter] = useState<"all" | "active" | "completed" | "cancelled">("all");
+  const [requestFilter, setRequestFilter] = useState<"all" | "active" | "completed" | "cancelled">("active");
   const [activitySection, setActivitySection] = useState<"requests" | "routines">("requests");
   const [serviceSearch, setServiceSearch] = useState("");
   const [catalogueQuery, setCatalogueQuery] = useState("");
@@ -1501,7 +1518,7 @@ function NativeApp() {
         <View style={styles.homeTopRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.homeSub}>{greeting}</Text>
-            <Text style={styles.homeTitle}>{state.customerName.split(" ")[0]}</Text>
+            <Text style={styles.homeTitle}>{friendlyName(state.customerName).split(" ")[0]}</Text>
             <Pressable accessibilityRole="button" style={styles.locationLine} onPress={() => { setReturnTab("home"); setView("addresses"); }}>
               <Ionicons name="location" size={15} color={C.primary} />
               <Text style={styles.locationText}>{state.area || "Set your location"}</Text>
@@ -1511,7 +1528,7 @@ function NativeApp() {
           <View style={styles.homeActions}>
             <IconButton icon="notifications-outline" label="Open notifications" onPress={() => { setReturnTab("home"); setView("notifications"); }} />
             <Pressable accessibilityRole="button" accessibilityLabel="Open your account" onPress={() => setView("you")} style={({ pressed }) => [pressed && styles.pressed]}>
-              <Avatar initials={state.customerName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} />
+              <Avatar initials={initialsOf(state.customerName)} />
             </Pressable>
           </View>
         </View>
@@ -1528,7 +1545,7 @@ function NativeApp() {
               <View style={styles.activeRequestLiveDot} />
             </View>
             <Text style={styles.activeRequestTitle}>{activeTitle}</Text>
-            <Text style={styles.activeRequestDescription}>{active.taskTitle} · {active.preferredWindow}</Text>
+            <Text style={styles.activeRequestDescription}>{requestTitle(active)} · {active.preferredWindow === "As soon as available" ? "ASAP" : active.preferredWindow}</Text>
             {active.helperId && active.helperName ? <View style={styles.activeRequestHelperRow}>
               {active.helperPhotoUrl ? <Image source={{ uri: active.helperPhotoUrl }} style={styles.activeRequestHelperPhoto} /> : <Avatar initials={active.helperName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} />}
               <View style={{ flex: 1 }}>
@@ -1567,7 +1584,7 @@ function NativeApp() {
           <View style={styles.rebookCard}>
             <ServiceIcon service={serviceFor(lastCompleted.serviceId)} size={21} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>{lastCompleted.taskTitle}</Text>
+              <Text style={styles.rowTitle}>{requestTitle(lastCompleted)}</Text>
               <Text style={styles.rowSub}>Last: {lastCompleted.requestedOn}{lastCompleted.agreedPriceMinor != null ? ` · ${formatNaira(lastCompleted.agreedPriceMinor)}` : ""}</Text>
             </View>
             <AppButton label="Rebook" compact variant="secondary" onPress={() => startCompose(lastCompleted.serviceId)} />
@@ -1642,7 +1659,7 @@ function NativeApp() {
             const helperName = request.helperName?.trim();
             return <View accessibilityLabel={request.taskTitle} key={request.id} style={styles.activityRequestCard}>
               <View style={styles.requestCardTop}><ServiceIcon service={serviceFor(request.serviceId)} size={23} /><StatusPill status={request.status} /></View>
-              <Text style={styles.cardTitle}>{request.taskTitle}</Text>
+              <Text style={styles.cardTitle}>{requestTitle(request)}</Text>
               <Text style={styles.activityRequestMeta}>{request.preferredWindow === "As soon as available" ? "ASAP" : request.preferredWindow} · {request.requestedOn}</Text>
               <View style={styles.activityAddressRow}><Ionicons name="location-outline" size={15} color={C.secondary} /><Text numberOfLines={2} style={styles.activityAddressText}>{request.address}</Text></View>
               {helperName && request.helperId ? <View style={styles.activityHelperRow}><Avatar initials={helperName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} /><View style={{ flex: 1 }}><Text style={styles.activityHelperName}>{helperName}</Text><Text style={styles.activityHelperMeta}>Assigned helper</Text></View><View style={styles.activityVerified}><Ionicons name="shield-checkmark" size={13} color={C.primary} /><Text style={styles.activityVerifiedText}>Verified</Text></View></View> : active ? <Text style={styles.activityMatchingText}>{request.status === "matching" ? "Matching with approved helpers nearby" : "Your service is underway"}</Text> : null}
@@ -1656,7 +1673,7 @@ function NativeApp() {
           }) : <EmptyState icon="file-tray-outline" title="No requests yet" detail="Your first request takes only a moment. Choose a service and we'll find nearby help." action="Request a service" onAction={() => startCompose(null)} />}
         </> : <>
           <View style={styles.infoStrip}><Ionicons name="repeat-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Each visit is still matched to an available helper. Pause a routine any time.</Text></View>
-          {state.routines.length ? <><SectionHeading title="Your routines" />{state.routines.map((routine) => <RoutineCard key={routine.id} routine={routine} onToggle={() => setState((previous) => ({ ...previous, routines: previous.routines.map((item) => item.id === routine.id ? { ...item, active: !item.active } : item) }))} onEdit={() => openRoutineEditor(routine)} onDelete={() => deleteRoutine(routine)} />)}</> : <View style={styles.routineEmptyCard}><View style={styles.routineEmptyIcon}><Ionicons name="repeat-outline" size={25} color={C.primary} /></View><Text style={styles.cardTitle}>No routines yet</Text><Text style={styles.cardSub}>Start with a regular service and adjust the schedule later.</Text></View>}
+          {state.routines.length ? <><SectionHeading title="Your routines" />{state.routines.map((routine) => <RoutineCard key={routine.id} routine={routine} onToggle={() => setState((previous) => ({ ...previous, routines: previous.routines.map((item) => item.id === routine.id ? { ...item, active: !item.active } : item) }))} onEdit={() => openRoutineEditor(routine)} onDelete={() => deleteRoutine(routine)} />)}</> : <Text style={styles.routineNoneNote}>No routines yet. Pick one below to get started.</Text>}
           <SectionHeading title="Quick start" action="Pick one, adjust later" />
           {templates.map((template) => <Pressable accessibilityRole="button" key={template.title} onPress={() => startRoutineTemplate(template.serviceId, template.title, template.frequency)} style={({ pressed }) => [styles.routineTemplateCard, pressed && styles.pressed]}>
             <ServiceIcon service={serviceFor(template.serviceId)} size={22} />
@@ -1765,13 +1782,13 @@ function NativeApp() {
   const customerYou = () => {
     const completedCount = state.requests.filter((item) => item.status === "completed").length;
     const activeCount = state.requests.filter((item) => !["completed", "cancelled"].includes(item.status)).length;
-    const initials = state.customerName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase();
+    const initials = initialsOf(state.customerName);
     return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
       <View style={styles.accountProfileHeader}>
         <View style={styles.accountProfileAvatar}><Text style={styles.accountProfileInitials}>{initials || "N"}</Text></View>
         <View style={{ flex: 1 }}>
           <Text style={styles.accountGreeting}>{currentAuthUserId ? "YOUR ACCOUNT" : "PREVIEW ACCOUNT"}</Text>
-          <Text style={styles.accountProfileName}>{state.customerName || "Neighbour"}</Text>
+          <Text style={styles.accountProfileName}>{friendlyName(state.customerName)}</Text>
           <Text style={styles.accountProfileContact}>{state.phone || state.email || "Contact details not added"}</Text>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Edit personal details" onPress={() => { setReturnTab("you"); setView("profile-edit"); }} style={styles.accountEditButton}><Ionicons name="create-outline" size={18} color={C.primary} /></Pressable>
@@ -1794,17 +1811,20 @@ function NativeApp() {
         <Ionicons name="people-outline" size={27} color="#D7E9E0" />
       </Pressable>
 
-      <SectionHeading title="Account" />
+      <Text style={styles.menuGroupLabel}>ACCOUNT</Text>
+      <MenuGroup>
       <MenuRow icon="person-outline" title="Personal details" detail={state.email || "Name, phone number and email"} onPress={() => { setReturnTab("you"); setView("profile-edit"); }} />
       <MenuRow icon="location-outline" title="Saved addresses" detail={`${state.savedAddresses.length} saved location${state.savedAddresses.length === 1 ? "" : "s"}`} onPress={() => { setReturnTab("you"); setView("addresses"); }} />
-      <MenuRow icon="repeat-outline" title="Service routines" detail={`${state.routines.filter((item) => item.active).length} active schedule${state.routines.filter((item) => item.active).length === 1 ? "" : "s"}`} onPress={() => { setActivitySection("routines"); setView("requests"); }} />
       <MenuRow icon="card-outline" title="Payments and receipts" detail="Payment status and completed service receipts" onPress={() => { setReturnTab("you"); setView("payments"); }} />
       <MenuRow icon="notifications-outline" title="Notifications" detail="Request updates and reminders" onPress={() => { setReturnTab("you"); setView("notification-settings"); }} />
+      </MenuGroup>
 
-      <SectionHeading title="Help and safety" />
+      <Text style={styles.menuGroupLabel}>HELP AND SAFETY</Text>
+      <MenuGroup>
       <MenuRow icon="help-circle-outline" title="Help Centre" detail="Get help with a request or your account" onPress={() => { setReturnTab("you"); setView("help-centre"); }} />
       <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Verification, privacy and safe service handoff" onPress={() => { setReturnTab("you"); setView("trust-safety"); }} />
       <MenuRow icon="lock-closed-outline" title="Data and privacy" detail="Your data and account controls" onPress={() => { setReturnTab("you"); setView("privacy-data"); }} />
+      </MenuGroup>
       <View style={styles.accountSwitchCard}>
         <View style={styles.accountSwitchIcon}><Ionicons name="briefcase-outline" size={20} color={C.primary} /></View>
         <View style={{ flex: 1 }}><Text style={styles.rowTitle}>Helper workspace</Text><Text style={styles.rowSub}>Switch to the helper side of the app.</Text></View>
@@ -2612,7 +2632,7 @@ function MenuRow(props: { icon: keyof typeof Ionicons.glyphMap; title: string; d
   return <Pressable accessibilityRole="button" onPress={props.onPress} style={({ pressed }) => [styles.menuRow, pressed && styles.pressed]}><View style={styles.menuIcon}><Ionicons name={props.icon} size={20} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{props.title}</Text><Text style={styles.rowSub}>{props.detail}</Text></View><Ionicons name="chevron-forward" size={17} color={C.subtle} /></Pressable>;
 }
 function HelperRequestCard({ request, onPress }: { request: ServiceRequest; onPress: () => void }) {
-  return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.requestCard, pressed && styles.pressed]}><View style={styles.requestCardTop}><ServiceIcon service={serviceFor(request.serviceId)} size={21} /><StatusPill status={request.status} /></View><Text style={styles.cardTitle}>{request.taskTitle}</Text><Text style={styles.cardSub}>{request.address}</Text><Text style={styles.smallMuted}>{request.preferredWindow}</Text><View style={styles.cardFooter}><Text style={styles.smallMuted}>{request.id}</Text><Text style={styles.linkText}>{request.status === "matching" ? "Review request" : "View job"} <Ionicons name="arrow-forward" size={12} /></Text></View></Pressable>;
+  return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.requestCard, pressed && styles.pressed]}><View style={styles.requestCardTop}><ServiceIcon service={serviceFor(request.serviceId)} size={21} /><StatusPill status={request.status} /></View><Text style={styles.cardTitle}>{requestTitle(request)}</Text><Text style={styles.cardSub}>{request.address}</Text><Text style={styles.smallMuted}>{request.preferredWindow}</Text><View style={styles.cardFooter}><Text style={styles.smallMuted}>{request.id}</Text><Text style={styles.linkText}>{request.status === "matching" ? "Review request" : "View job"} <Ionicons name="arrow-forward" size={12} /></Text></View></Pressable>;
 }
 function SupportComposer({ onSend, initialMessage = "", onMessageConsumed }: { onSend: (text: string) => void; initialMessage?: string; onMessageConsumed?: () => void }) {
   const [message, setMessage] = useState("");
@@ -3083,7 +3103,7 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
     <View style={styles.flex}>
       <BackHeader title="Request details" onBack={props.onBack} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
-        <View style={styles.detailIntro}><ServiceIcon service={serviceFor(request.serviceId)} size={25} /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{request.taskTitle}</Text><Text style={styles.smallMuted}>{request.requestedOn}</Text></View><StatusPill status={request.status} /></View>
+        <View style={styles.detailIntro}><ServiceIcon service={serviceFor(request.serviceId)} size={25} /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{requestTitle(request)}</Text><Text style={styles.smallMuted}>{request.requestedOn}</Text></View><StatusPill status={request.status} /></View>
         <View style={styles.detailCard}>{request.status === "matching" ? <Text style={styles.requestStepEyebrow}>STEP 3 OF 3 · MATCHING</Text> : null}<Text style={styles.sectionTitle}>{request.status === "cancelled" ? "Request cancelled" : request.status === "matching" ? "Finding your nearby helper" : "Request progress"}</Text><Text style={styles.cardSub}>{request.status === "cancelled" ? "This request was cancelled before helper travel began. No further matching or job updates will happen for this request." : request.status === "matching" ? "We're checking approved helpers by service and current distance from your location." : "Follow each update here. We'll keep the status current."}</Text>{request.status === "matching" ? <MatchingPulse area={request.area} /> : null}{request.status !== "cancelled" ? <ProgressSteps status={request.status} /> : null}</View>
         <View style={styles.detailCard}><Text style={styles.sectionTitle}>Service details</Text><DetailRow label="Service" value={serviceFor(request.serviceId).name} /><DetailRow label="Address" value={request.address} /><DetailRow label="Preferred time" value={request.preferredWindow} /><DetailRow label="Instructions" value={request.description} /></View>
         {request.agreedPriceMinor != null ? <View style={styles.detailCard}><Text style={styles.smallMuted}>AGREED SERVICE PRICE</Text><Text style={{ fontSize: 23, fontWeight: "800", color: C.primary }}>{formatNaira(request.agreedPriceMinor)}</Text><Text style={styles.formFootnote}>Agreed by you and the helper. No payment is due until the work is completed and you confirm it.</Text></View> : request.status === "matching" && props.remote ? <CustomerPriceNegotiationPanel negotiation={props.negotiation} loading={props.negotiationLoading} onRefresh={props.onRefreshNegotiation} onOpenChat={props.onOpenChat} /> : null}
@@ -3173,7 +3193,7 @@ function HelperJobDetail(props: { request: ServiceRequest; helper: typeof HELPER
     <View style={styles.flex}>
       <BackHeader title={offered ? "Request offer" : "Job details"} onBack={props.onBack} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
-        <View style={styles.detailIntro}><ServiceIcon service={serviceFor(request.serviceId)} size={25} /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{request.taskTitle}</Text><Text style={styles.smallMuted}>{request.id} · {request.requestedOn}</Text></View><StatusPill status={request.status} /></View>
+        <View style={styles.detailIntro}><ServiceIcon service={serviceFor(request.serviceId)} size={25} /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{requestTitle(request)}</Text><Text style={styles.smallMuted}>{request.id} · {request.requestedOn}</Text></View><StatusPill status={request.status} /></View>
         <View style={styles.detailCard}><Text style={styles.sectionTitle}>{offered ? "Request information" : "Customer request"}</Text><DetailRow label="Service" value={serviceFor(request.serviceId).name} /><DetailRow label="Area" value={request.area} /><DetailRow label="Address" value={request.address} /><DetailRow label="Preferred time" value={request.preferredWindow} /><DetailRow label="Instructions" value={request.description} /></View>
         {offered ? (
           <View style={styles.noticeBox}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>This request matches your approved service, coverage area and availability. The first valid acceptance gets the assignment.</Text></View>
@@ -3719,23 +3739,23 @@ const styles = StyleSheet.create({
   completedServiceTitle: { color: C.primaryDark, fontSize: 18, fontWeight: "800" },
   completedServiceText: { color: C.secondary, fontSize: 11, lineHeight: 16, textAlign: "center", marginTop: 4 },
   accountProfileHeader: { flexDirection: "row", alignItems: "center", gap: 12, paddingTop: 8, paddingBottom: 17 },
-  accountProfileAvatar: { width: 58, height: 58, borderRadius: 29, backgroundColor: C.primarySoft, borderWidth: 1, borderColor: "#C8E1D3", alignItems: "center", justifyContent: "center" },
-  accountProfileInitials: { color: C.primary, fontSize: 19, fontWeight: "800" },
+  accountProfileAvatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" },
+  accountProfileInitials: { color: "#FFFFFF", fontSize: 21, fontWeight: "700" },
   accountGreeting: { color: C.secondary, fontSize: 9, fontWeight: "800", letterSpacing: 1.1, marginBottom: 4 },
-  accountProfileName: { color: C.ink, fontSize: 18, fontWeight: "800" },
+  accountProfileName: { color: C.ink, fontSize: 20, fontWeight: "700" },
   accountProfileContact: { color: C.secondary, fontSize: 11, marginTop: 3 },
   accountEditButton: { width: 38, height: 38, borderRadius: 13, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center" },
-  accountStatsCard: { flexDirection: "row", alignItems: "center", paddingVertical: 14, paddingHorizontal: 8, borderRadius: 17, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 15 },
+  accountStatsCard: { flexDirection: "row", alignItems: "center", paddingVertical: 14, paddingHorizontal: 8, borderRadius: 22, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 15 },
   accountStat: { flex: 1, alignItems: "center", gap: 3 },
   accountStatValue: { color: C.ink, fontSize: 19, fontWeight: "800" },
   accountStatLabel: { color: C.secondary, fontSize: 10, fontWeight: "600" },
   accountStatDivider: { width: 1, height: 31, backgroundColor: C.line },
-  accountHelperBanner: { flexDirection: "row", alignItems: "center", gap: 11, padding: 15, borderRadius: 18, backgroundColor: C.primaryDark, marginBottom: 7 },
-  accountHelperIcon: { width: 43, height: 43, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.16)", alignItems: "center", justifyContent: "center" },
-  accountHelperTitle: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
-  accountHelperDescription: { color: "#D7E9E0", fontSize: 10, lineHeight: 15, marginTop: 4 },
-  accountHelperAction: { color: "#FFFFFF", fontSize: 10, fontWeight: "800", marginTop: 7 },
-  accountSwitchCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginTop: 15 },
+  accountHelperBanner: { flexDirection: "row", alignItems: "center", gap: 11, padding: 15, borderRadius: 22, backgroundColor: C.primaryDark, marginBottom: 7 },
+  accountHelperIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: C.sun, alignItems: "center", justifyContent: "center" },
+  accountHelperTitle: { color: C.ink, fontSize: 13, fontWeight: "800" },
+  accountHelperDescription: { color: C.amber, fontSize: 10, lineHeight: 15, marginTop: 4 },
+  accountHelperAction: { color: C.ink, fontSize: 10, fontWeight: "800", marginTop: 7 },
+  accountSwitchCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginTop: 15 },
   accountSwitchIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   accountSignOut: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 17 },
   accountSignOutText: { color: C.danger, fontSize: 12, fontWeight: "800" },
@@ -3804,8 +3824,11 @@ const styles = StyleSheet.create({
   profileCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 18, padding: 15, marginBottom: 15 },
   profileName: { color: C.ink, fontSize: 16, fontWeight: "700" },
   memberLabel: { color: C.primary, fontSize: 9, fontWeight: "800", letterSpacing: 1, marginTop: 6 },
-  menuRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: C.line },
-  menuIcon: { width: 39, height: 39, borderRadius: 13, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
+  menuGroupLabel: { color: C.secondary, fontSize: 10, fontWeight: "700", letterSpacing: 1.1, marginTop: 20, marginBottom: 8 },
+  menuGroup: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 22, paddingHorizontal: 14 },
+  routineNoneNote: { color: C.secondary, fontSize: 12, marginBottom: 6 },
+  menuRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line },
+  menuIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   modeCard: { flexDirection: "row", gap: 10, alignItems: "center", backgroundColor: C.surface, borderRadius: 17, padding: 14, borderWidth: 1, borderColor: C.line, marginTop: 22 },
   modeIcon: { width: 39, height: 39, borderRadius: 13, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   routineActions: { flexDirection: "row", alignItems: "center", gap: 7 },
