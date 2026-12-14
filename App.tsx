@@ -1810,8 +1810,8 @@ function NativeApp() {
   };
 
   const customerYou = () => {
-    const completedCount = state.requests.filter((item) => item.status === "completed").length;
-    const activeCount = state.requests.filter((item) => !["completed", "cancelled"].includes(item.status)).length;
+    const spentMinor = state.requests.filter((item) => item.paymentState === "paid")
+      .reduce((total, item) => total + (item.agreedPriceMinor ?? 0), 0);
     const initials = state.customerName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase();
     return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
       <View style={styles.accountProfileHeader}>
@@ -1826,9 +1826,9 @@ function NativeApp() {
       <View style={styles.accountStatsCard}>
         <View style={styles.accountStat}><Text style={styles.accountStatValue}>{state.requests.length}</Text><Text style={styles.accountStatLabel}>Requests</Text></View>
         <View style={styles.accountStatDivider} />
-        <View style={styles.accountStat}><Text style={styles.accountStatValue}>{completedCount}</Text><Text style={styles.accountStatLabel}>Completed</Text></View>
+        <View style={styles.accountStat}><Text style={styles.accountStatValue}>{state.savedAddresses.length}</Text><Text style={styles.accountStatLabel}>Saved places</Text></View>
         <View style={styles.accountStatDivider} />
-        <View style={styles.accountStat}><Text style={styles.accountStatValue}>{activeCount}</Text><Text style={styles.accountStatLabel}>Active</Text></View>
+        <View style={styles.accountStat}><Text style={[styles.accountStatValue, { fontSize: 14 }]}>{formatNaira(spentMinor)}</Text><Text style={styles.accountStatLabel}>Spent</Text></View>
       </View>
 
       <Pressable accessibilityRole="button" onPress={() => { setReturnTab("you"); setView(state.helperApplication ? (state.helperApplication.remoteStatus === "more_information_required" ? "helper-application-edit" : "application-status") : "helper-application-edit"); }} style={({ pressed }) => [styles.accountHelperBanner, pressed && styles.pressed]}>
@@ -1912,7 +1912,7 @@ function NativeApp() {
     ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={() => { void refreshCustomerRequestStatus(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} negotiation={priceNegotiations[selectedRequest.id] ?? null} negotiationLoading={priceNegotiationLoading} onRefreshNegotiation={() => { void refreshPriceNegotiation(selectedRequest.id); }} onOpenChat={(offerId) => { void openRequestChat(offerId); }} chatOfferId={requestChats.find((chat) => chat.request_id === selectedRequest.id)?.request_offer_id} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} onPay={() => { setReturnTab("requests"); setView("payments"); }} onCallHelper={() => { const phone = selectedRequest.helperPhone; if (!phone) return; void Linking.openURL(`tel:${phone}`).catch(() => Alert.alert("Call unavailable", "Your device could not open the phone dialler.")); }} onSafety={() => { setReturnTab("request-detail"); setView("trust-safety"); }} onMakeRoutine={() => { const title = "Weekly " + serviceFor(selectedRequest.serviceId).shortName.toLowerCase(); startRoutineTemplate(selectedRequest.serviceId, title, "Weekly", selectedRequest.address); }} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onStopLocation={() => stopLocationSharing(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} onSupport={openSupport} />;
   else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onPreferences={() => { setReturnTab("notifications"); setView("notification-settings"); }} onOpenRequest={(request) => openDetail(request, "notifications")} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} remoteNotifications={remoteNotifications} loadingRemote={notificationsLoading} onOpenRemote={(notification) => { void openRemoteNotification(notification); }} onMarkAllRead={() => { void markAllRemoteNotificationsRead(); }} />;
-  else if (view === "addresses") body = <AddressesScreen addresses={state.savedAddresses} onBack={goBack} onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))} onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))} />;
+  else if (view === "addresses") body = <AddressesScreen addresses={state.savedAddresses} onBack={goBack} onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))} onUpdate={(oldAddress, nextAddress) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.map((item) => item === oldAddress ? nextAddress : item) }))} onSetDefault={(address) => setState((previous) => ({ ...previous, savedAddresses: [address, ...previous.savedAddresses.filter((item) => item !== address)] }))} onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))} />;
   else if (view === "profile-edit") body = <ProfileEditScreen name={state.customerName} email={state.email} phone={state.phone} onBack={goBack} onSave={(name, email, phone) => { setState((previous) => ({ ...previous, customerName: name, email, phone })); setView("you"); }} />;
   else if (view === "helper-profile-edit") body = <HelperProfileEditScreen helper={currentHelper} onBack={goBack} onSave={(profile) => { setState((previous) => ({ ...previous, helperProfile: { ...currentHelper, ...profile } })); setView("you"); Alert.alert("Work profile updated", "Your local helper preview profile has been saved."); }} />;
   else if (view === "application-status" && state.helperApplication) body = <HelperApplicationStatusScreen application={state.helperApplication} onBack={goBack} onEdit={() => setView("helper-application-edit")} onPreviewHelper={previewApprovedHelperDemo} />;
@@ -3495,8 +3495,9 @@ function HelperNotificationsScreen({ onBack, onOpenRequest, offers, requests, he
   </View>;
 }
 
-function AddressesScreen(props: { addresses: string[]; onBack: () => void; onAdd: (address: string) => void; onRemove: (address: string) => void }) {
+function AddressesScreen(props: { addresses: string[]; onBack: () => void; onAdd: (address: string) => void; onUpdate: (oldAddress: string, nextAddress: string) => void; onSetDefault: (address: string) => void; onRemove: (address: string) => void }) {
   const [address, setAddress] = useState("");
+  const [editingAddress, setEditingAddress] = useState<string | null>(null);
   const [locationArea, setLocationArea] = useState("");
   const [point, setPoint] = useState<{ latitude: number; longitude: number } | null>(null);
   const [locating, setLocating] = useState(false);
@@ -3529,8 +3530,10 @@ function AddressesScreen(props: { addresses: string[]; onBack: () => void; onAdd
   const saveAddress = () => {
     const value = address.trim().replace(/\s+/g, " ");
     if (value.length < 6) { Alert.alert("Add a fuller address", "Include a house or building number, street and neighbourhood or a nearby landmark."); return; }
-    if (props.addresses.some((item) => item.toLowerCase() === value.toLowerCase())) { Alert.alert("Address already saved", "This address is already in your saved locations."); return; }
-    props.onAdd(value);
+    if (props.addresses.some((item) => item !== editingAddress && item.toLowerCase() === value.toLowerCase())) { Alert.alert("Address already saved", "This address is already in your saved locations."); return; }
+    if (editingAddress) props.onUpdate(editingAddress, value);
+    else props.onAdd(value);
+    setEditingAddress(null);
     setAddress(""); setLocationArea(""); setPoint(null);
   };
   return <View style={styles.flex}>
@@ -3541,18 +3544,30 @@ function AddressesScreen(props: { addresses: string[]; onBack: () => void; onAdd
       <View style={styles.addressPrivacyNote}><Ionicons name="shield-checkmark-outline" size={17} color={C.primary} /><Text style={styles.noticeText}>Your full address is shared with a helper only after they accept your request.</Text></View>
       <SectionHeading title="Saved locations" />
       {props.addresses.length ? props.addresses.map((item,index) => <View key={item} style={styles.savedAddressCard}>
-        <View style={styles.savedAddressIcon}><Ionicons name="location" size={19} color={C.primary} /></View>
-        <View style={{ flex: 1 }}><Text style={styles.savedAddressLabel}>{index === 0 ? "Saved location 1" : `Saved location ${index + 1}`}</Text><Text style={styles.savedAddressValue}>{item}</Text></View>
-        <Pressable accessibilityRole="button" accessibilityLabel={"Remove address " + item} onPress={() => Alert.alert("Remove saved address?", item, [{ text: "Keep", style: "cancel" }, { text: "Remove", style: "destructive", onPress: () => props.onRemove(item) }])} hitSlop={8} style={styles.savedAddressRemove}><Ionicons name="trash-outline" size={17} color={C.danger} /></Pressable>
+        <View style={styles.savedAddressIcon}><Ionicons name={index === 0 ? "home-outline" : index === 1 ? "briefcase-outline" : "location"} size={19} color={C.primary} /></View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.savedAddressLabel}>{index === 0 ? "Home · Default" : index === 1 ? "Work" : `Saved location ${index + 1}`}</Text>
+          <Text style={styles.savedAddressValue}>{item}</Text>
+          <View style={styles.savedAddressActions}>
+            <Pressable accessibilityRole="button" onPress={() => { setEditingAddress(item); setAddress(item); setLocationArea(""); setPoint(null); }} style={styles.savedAddressAction}>
+              <Ionicons name="create-outline" size={13} color={C.primary} /><Text style={styles.savedAddressActionText}>Edit</Text>
+            </Pressable>
+            {index > 0 ? <Pressable accessibilityRole="button" onPress={() => props.onSetDefault(item)} style={styles.savedAddressAction}>
+              <Ionicons name="star-outline" size={13} color={C.primary} /><Text style={styles.savedAddressActionText}>Set as default</Text>
+            </Pressable> : null}
+          </View>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel={"Remove address " + item} onPress={() => Alert.alert("Remove saved address?", item, [{ text: "Keep", style: "cancel" }, { text: "Remove", style: "destructive", onPress: () => { if (editingAddress === item) { setEditingAddress(null); setAddress(""); } props.onRemove(item); } }])} hitSlop={8} style={styles.savedAddressRemove}><Ionicons name="trash-outline" size={17} color={C.danger} /></Pressable>
       </View>) : <View style={styles.addressEmptyCard}><Ionicons name="map-outline" size={24} color={C.primary} /><Text style={styles.cardTitle}>No saved locations yet</Text><Text style={styles.cardSub}>Add your home, workplace or another address to use it faster next time.</Text></View>}
-      <SectionHeading title="Add a new location" />
+      <SectionHeading title={editingAddress ? "Edit saved location" : "Add a new location"} />
       <Pressable accessibilityRole="button" accessibilityState={{ disabled: locating }} disabled={locating} onPress={useCurrentLocation} style={styles.currentLocationAction}><View style={styles.currentLocationIcon}><Ionicons name="locate-outline" size={20} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.currentLocationTitle}>{locating ? "Finding your location…" : point ? "Current location detected" : "Use my current location"}</Text><Text style={styles.currentLocationSub}>{locationArea || "Use GPS to fill your street and neighbourhood"}</Text></View><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
       {locationDenied ? <AppButton label="Open phone location settings" icon="settings-outline" variant="secondary" onPress={() => { void Linking.openSettings().catch(() => Alert.alert("Settings", "Open Settings → Apps → Neighbourhood Help → Permissions → Location.")); }} /> : null}
       {point ? <View style={styles.addressMapWrap}><MapView style={styles.addressMap} region={{ ...point, latitudeDelta: 0.006, longitudeDelta: 0.006 }} scrollEnabled={false} zoomEnabled={false} rotateEnabled={false} pitchEnabled={false}><Marker coordinate={point} title="Your current location" description={locationArea} pinColor={C.primary} /></MapView><View style={styles.addressMapCaption}><Ionicons name="checkmark-circle" size={15} color={C.primary} /><Text style={styles.addressMapCaptionText}>{locationArea || "GPS location detected"}</Text></View></View> : null}
       <Text style={styles.inputLabel}>House, flat, street or landmark</Text>
       <TextInput accessibilityLabel="New saved address" value={address} onChangeText={setAddress} autoCapitalize="words" style={styles.textInput} placeholder="e.g. Flat 4, 14 Borno Way, Alagomeji" placeholderTextColor={C.subtle} />
       <Text style={styles.addressHelperNote}>Include your building number and a nearby landmark or gate instruction.</Text>
-      <AppButton label="Save address" icon="add" disabled={!address.trim() || locating} onPress={saveAddress} />
+      <AppButton label={editingAddress ? "Save changes" : "Save address"} icon={editingAddress ? "checkmark" : "add"} disabled={!address.trim() || locating} onPress={saveAddress} />
+      {editingAddress ? <AppButton label="Cancel editing" variant="quiet" onPress={() => { setEditingAddress(null); setAddress(""); setLocationArea(""); setPoint(null); }} /> : null}
     </ScrollView>
   </View>;
 }
@@ -3742,6 +3757,9 @@ const styles = StyleSheet.create({
   savedAddressCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginBottom: 8 },
   savedAddressIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   savedAddressLabel: { color: C.secondary, fontSize: 9, fontWeight: "800", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.6 },
+  savedAddressActions: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 7 },
+  savedAddressAction: { minHeight: 30, paddingHorizontal: 8, borderRadius: 10, backgroundColor: C.primarySoft, flexDirection: "row", alignItems: "center", gap: 4 },
+  savedAddressActionText: { color: C.primary, fontSize: 9, fontWeight: "800" },
   savedAddressValue: { color: C.ink, fontSize: 11, lineHeight: 16, fontWeight: "600" },
   savedAddressRemove: { width: 34, height: 34, borderRadius: 11, backgroundColor: C.dangerSoft, alignItems: "center", justifyContent: "center" },
   addressEmptyCard: { alignItems: "center", gap: 7, padding: 18, borderRadius: 16, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
