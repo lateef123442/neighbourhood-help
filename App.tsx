@@ -1845,7 +1845,7 @@ function NativeApp() {
         <View style={{ flex: 1 }}>
           <Text style={styles.accountHelperTitle}>Earn with Neighbourhood Help</Text>
           <Text style={styles.accountHelperDescription}>{state.helperApplication ? "View your helper application and verification status." : "Become a helper in your area and earn from local jobs."}</Text>
-          <Text style={styles.accountHelperAction}>{state.helperApplication ? "View application" : "Become a helper"} <Ionicons name="arrow-forward" size={13} color="#FFFFFF" /></Text>
+          <Text style={styles.accountHelperAction}>{state.helperApplication ? "View application" : "Become a helper"} <Ionicons name="arrow-forward" size={13} color={C.ink} /></Text>
         </View>
         <Ionicons name="people-outline" size={27} color={C.ink} />
       </Pressable>
@@ -3169,7 +3169,7 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
         {request.paymentState === "unpaid" && request.status !== "completed" && request.status !== "cancelled" ? <View style={styles.noticeBox}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>No payment is due now. You will be asked to pay only after the helper completes the work and you confirm it.</Text></View> : null}
         {request.paymentState === "paid" ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={styles.noticeText}>Payment confirmed for this completed service. Thank you.</Text></View> : null}
         {request.paymentState === "refund_pending" ? <View style={styles.noticeBox}><Ionicons name="alert-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Payment received, but this request could not proceed. A refund has been queued for review.</Text></View> : null}
-        {props.helper && !request.helperId ? <View style={styles.detailCard}><Text style={styles.sectionTitle}>Your helper</Text><View style={styles.helperIdentity}><Avatar initials={props.helper.initials} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{props.helper.name}</Text><Text style={styles.rowSub}>{props.helper.specialty}</Text><Text style={styles.ratingLine}>★ {props.helper.rating.toFixed(1)} · {props.helper.completedJobs} completed jobs</Text></View><View style={styles.verifiedMark}><Ionicons name="shield-checkmark" size={16} color={C.primary} /></View></View></View> : null}
+        {props.helper && !request.helperId ? <View style={styles.detailCard}><Text style={styles.sectionTitle}>Your helper</Text><View style={styles.helperIdentity}><Avatar initials={props.helper.initials} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{displayPersonName(props.helper.name, "Your helper")}</Text><Text style={styles.rowSub}>{props.helper.specialty}</Text><Text style={styles.ratingLine}>★ {props.helper.rating.toFixed(1)} · {props.helper.completedJobs} completed jobs</Text></View><View style={styles.verifiedMark}><Ionicons name="shield-checkmark" size={16} color={C.primary} /></View></View></View> : null}
         {request.helperId ? (
           <View style={styles.detailCard}>
             <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Helper location</Text><View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveBadgeText}>{request.trackingSource === "device" ? (request.locationSharingActive ? "GPS live" : "Last shared") : request.trackingSource === "simulation" ? "Preview" : "Waiting"}</Text></View></View>
@@ -3816,7 +3816,7 @@ const styles = StyleSheet.create({
   accountStatsCard: { flexDirection: "row", alignItems: "center", paddingVertical: 14, paddingHorizontal: 8, borderRadius: 20, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 15 },
   accountStat: { flex: 1, alignItems: "center", gap: 3 },
   accountStatValue: { color: C.ink, fontSize: 19, fontWeight: "800" },
-  accountStatLabel: { color: C.secondary, fontSize: 10, fontWeight: "600" },
+  accountStatLabel: { color: C.secondary, fontSize: 11, fontWeight: "600" },
   accountStatDivider: { width: 1, height: 31, backgroundColor: C.line },
   accountHelperBanner: { flexDirection: "row", alignItems: "center", gap: 11, padding: 15, borderRadius: 22, backgroundColor: C.sun, marginBottom: 7 },
   accountHelperIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(19,32,27,0.08)", alignItems: "center", justifyContent: "center" },
@@ -3873,7 +3873,7 @@ const styles = StyleSheet.create({
   rowTitle: { color: C.ink, fontSize: 13, fontWeight: "700" },
   rowSub: { color: C.secondary, fontSize: 11, lineHeight: 16, marginTop: 3 },
   screenHeading: { flexDirection: "row", alignItems: "center", paddingBottom: 16, marginBottom: 4, gap: 12 },
-  screenTitle: { color: C.ink, fontSize: 22, fontWeight: "700", letterSpacing: -0.4 },
+  screenTitle: { color: C.ink, fontSize: 26, lineHeight: 33, fontWeight: "700", letterSpacing: -0.4 },
   screenSubtitle: { color: C.secondary, fontSize: 12, lineHeight: 17, marginTop: 4 },
   filterRow: { flexDirection: "row", gap: 8, marginBottom: 13 },
   filterChip: { minHeight: 48, borderRadius: 999, paddingHorizontal: 15, paddingVertical: 9, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, justifyContent: "center" },
