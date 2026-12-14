@@ -119,9 +119,10 @@ function SectionHeading(props: { title: string; action?: string; onAction?: () =
 }
 function StatusPill({ status }: { status: RequestStatus }) {
   const good = status === "completed";
+  const cancelled = status === "cancelled";
   const waiting = status === "matching" || status === "awaiting_confirmation";
-  const background = good ? "#E8F3EC" : waiting ? C.amberSoft : C.blueSoft;
-  const color = good ? C.primary : waiting ? C.amber : C.blue;
+  const background = good ? C.primarySoft : cancelled ? C.dangerSoft : waiting ? C.amberSoft : C.blueSoft;
+  const color = good ? C.primary : cancelled ? C.danger : waiting ? C.amber : C.blue;
   return <View style={[styles.statusPill, { backgroundColor: background }]}><View style={[styles.statusDot, { backgroundColor: color }]} /><Text style={[styles.statusText, { color }]}>{statusLabel(status)}</Text></View>;
 }
 function ServiceIcon({ service, size = 23 }: { service: Service; size?: number }) {
@@ -131,6 +132,23 @@ function formatNaira(amountMinor: number): string {
   return new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 2 }).format(amountMinor / 100);
 }
 function servicePriceLabel(_service: Service): string { return "Set your own budget"; }
+function displayPersonName(raw?: string, fallback = "Neighbour"): string {
+  const value = (raw ?? "").trim();
+  if (!value || value.includes("@")) return fallback;
+  const parts = value.replace(/[._-]+/g, " ").split(/\s+/).filter(Boolean);
+  if (!parts.length) return fallback;
+  return parts.map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
+}
+function displayPersonInitials(raw?: string, fallback = "N"): string {
+  return displayPersonName(raw, fallback).split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
+}
+function displayRequestTitle(request: ServiceRequest): string {
+  const service = serviceFor(request.serviceId).shortName;
+  const title = (request.taskTitle ?? "").trim();
+  const internalId = /^[0-9a-f-]{20,}$/i.test(title) || /^NH[-_]/i.test(title);
+  if (!title || title.includes("@") || internalId || title.toLowerCase() === service.toLowerCase()) return service;
+  return title.toLowerCase().includes(service.toLowerCase()) ? title : service + " · " + title;
+}
 function ScreenHeading(props: { title: string; subtitle?: string; right?: React.ReactNode }) {
   return <View style={styles.screenHeading}><View style={{ flex: 1 }}><Text style={styles.screenTitle}>{props.title}</Text>{props.subtitle ? <Text style={styles.screenSubtitle}>{props.subtitle}</Text> : null}</View>{props.right}</View>;
 }
@@ -1527,14 +1545,14 @@ function NativeApp() {
     const visibleServices = (serviceSearch.trim()
       ? SERVICES.filter((service) => `${service.name} ${service.shortName} ${service.description}`.toLowerCase().includes(serviceSearch.trim().toLowerCase()))
       : quickServices).slice(0, serviceSearch.trim() ? SERVICES.length : 7);
-    const helperLabel = active?.helperName?.trim();
+    const helperLabel = displayPersonName(active?.helperName, "Your helper");
     const activeTitle = !active ? "" : active.status === "matching" ? "We’re finding a nearby helper" : active.status === "assigned" ? `${helperLabel || "Your helper"} accepted your request` : active.status === "on_the_way" ? `${helperLabel || "Your helper"} is on the way` : active.status === "awaiting_confirmation" ? "Check the work, then confirm it" : "Your service is underway";
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.homeTopRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.homeSub}>{greeting}</Text>
-            <Text style={styles.homeTitle}>{state.customerName.split(" ")[0]}</Text>
+            <Text style={styles.homeTitle}>{displayPersonName(state.customerName).split(" ")[0]}</Text>
             <Pressable accessibilityRole="button" style={styles.locationLine} onPress={() => { setReturnTab("home"); setView("addresses"); }}>
               <Ionicons name="location" size={15} color={C.primary} />
               <Text style={styles.locationText}>{state.area || "Set your location"}</Text>
@@ -1544,7 +1562,7 @@ function NativeApp() {
           <View style={styles.homeActions}>
             <IconButton icon="notifications-outline" label="Open notifications" onPress={() => { setReturnTab("home"); setView("notifications"); }} />
             <Pressable accessibilityRole="button" accessibilityLabel="Open your account" onPress={() => setView("you")} style={({ pressed }) => [pressed && styles.pressed]}>
-              <Avatar initials={state.customerName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} />
+              <Avatar initials={displayPersonInitials(state.customerName)} />
             </Pressable>
           </View>
         </View>
@@ -1561,11 +1579,11 @@ function NativeApp() {
               <View style={styles.activeRequestLiveDot} />
             </View>
             <Text style={styles.activeRequestTitle}>{activeTitle}</Text>
-            <Text style={styles.activeRequestDescription}>{active.taskTitle} · {active.preferredWindow}</Text>
+            <Text style={styles.activeRequestDescription}>{displayRequestTitle(active)} · {active.preferredWindow}</Text>
             {active.helperId && active.helperName ? <View style={styles.activeRequestHelperRow}>
-              {active.helperPhotoUrl ? <Image source={{ uri: active.helperPhotoUrl }} style={styles.activeRequestHelperPhoto} /> : <Avatar initials={active.helperName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} />}
+              {active.helperPhotoUrl ? <Image source={{ uri: active.helperPhotoUrl }} style={styles.activeRequestHelperPhoto} /> : <Avatar initials={displayPersonInitials(active.helperName, "H")} />}
               <View style={{ flex: 1 }}>
-                <Text style={styles.activeRequestHelperName}>{active.helperName}</Text>
+                <Text style={styles.activeRequestHelperName}>{displayPersonName(active.helperName, "Your helper")}</Text>
                 <View style={styles.activeRequestVerified}><Ionicons name="shield-checkmark" size={12} color={C.primary} /><Text style={styles.activeRequestVerifiedText}>Verified helper</Text></View>
               </View>
             </View> : null}
@@ -1607,7 +1625,7 @@ function NativeApp() {
           <View style={styles.rebookCard}>
             <ServiceIcon service={serviceFor(lastCompleted.serviceId)} size={21} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>{lastCompleted.taskTitle}</Text>
+              <Text style={styles.rowTitle}>{displayRequestTitle(lastCompleted)}</Text>
               <Text style={styles.rowSub}>Last: {lastCompleted.requestedOn}{lastCompleted.agreedPriceMinor != null ? ` · ${formatNaira(lastCompleted.agreedPriceMinor)}` : ""}</Text>
             </View>
             <AppButton label="Rebook" compact variant="secondary" onPress={() => startCompose(lastCompleted.serviceId)} />
@@ -1677,12 +1695,12 @@ function NativeApp() {
             const complete = request.status === "completed";
             const active = !complete && request.status !== "cancelled";
             const helperName = request.helperName?.trim();
-            return <View accessibilityLabel={request.taskTitle} key={request.id} style={styles.activityRequestCard}>
+            return <View accessibilityLabel={displayRequestTitle(request)} key={request.id} style={styles.activityRequestCard}>
               <View style={styles.requestCardTop}><ServiceIcon service={serviceFor(request.serviceId)} size={23} /><StatusPill status={request.status} /></View>
-              <Text style={styles.cardTitle}>{request.taskTitle}</Text>
+              <Text style={styles.cardTitle}>{displayRequestTitle(request)}</Text>
               <Text style={styles.activityRequestMeta}>{request.preferredWindow === "As soon as available" ? "ASAP" : request.preferredWindow} · {request.requestedOn}</Text>
               <View style={styles.activityAddressRow}><Ionicons name="location-outline" size={15} color={C.secondary} /><Text numberOfLines={2} style={styles.activityAddressText}>{request.address}</Text></View>
-              {helperName && request.helperId ? <View style={styles.activityHelperRow}><Avatar initials={helperName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} /><View style={{ flex: 1 }}><Text style={styles.activityHelperName}>{helperName}</Text><Text style={styles.activityHelperMeta}>Assigned helper</Text></View><View style={styles.activityVerified}><Ionicons name="shield-checkmark" size={13} color={C.primary} /><Text style={styles.activityVerifiedText}>Verified</Text></View></View> : active ? <Text style={styles.activityMatchingText}>{request.status === "matching" ? "Matching with approved helpers nearby" : "Your service is underway"}</Text> : null}
+              {helperName && request.helperId ? <View style={styles.activityHelperRow}><Avatar initials={displayPersonInitials(helperName, "H")} /><View style={{ flex: 1 }}><Text style={styles.activityHelperName}>{displayPersonName(helperName, "Assigned helper")}</Text><Text style={styles.activityHelperMeta}>Assigned helper</Text></View><View style={styles.activityVerified}><Ionicons name="shield-checkmark" size={13} color={C.primary} /><Text style={styles.activityVerifiedText}>Verified</Text></View></View> : active ? <Text style={styles.activityMatchingText}>{request.status === "matching" ? "Matching with approved helpers nearby" : "Your service is underway"}</Text> : null}
               <View style={styles.activityCardActions}>
                 {active ? <AppButton label="Track" icon="navigate-outline" compact onPress={() => openDetail(request, "requests")} /> : null}
                 {request.status === "matching" ? <AppButton label="Cancel" variant="secondary" compact onPress={() => cancelRequest(request)} /> : null}
@@ -1753,14 +1771,14 @@ function NativeApp() {
 
   const helperHome = () => {
     if (helperSessionStatus === "loading" || helperSessionStatus === "unknown") return <View style={styles.flex}><BackHeader title="Helper workspace" onBack={goBack} /><View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Checking your helper approval and live job access…</Text></View></View>;
-    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" helperName={state.helperApplication?.fullName || state.customerName} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
+    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" helperName={displayPersonName(state.helperApplication?.fullName || state.customerName)} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
     if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="Helper workspace" onBack={goBack} /><View style={styles.subPageContent}><View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Live helper access is protected by identity, profile and phone verification.</Text></View><Text style={styles.formTitle}>Not ready for live jobs yet</Text><Text style={styles.formSubtitle}>{helperSessionMessage || "Your helper account has not passed all required checks."}</Text><AppButton label="Check again" icon="refresh-outline" onPress={() => { void refreshLiveHelperWork(); }} /><AppButton label="View helper application" variant="secondary" onPress={() => setView(state.helperApplication ? "application-status" : "helper-application-edit")} /></View></View>;
     const jobs = state.requests.filter((item) => item.helperId === currentHelper.id && !["completed", "cancelled"].includes(item.status));
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>DEMO PREVIEW · This sample helper is not a real approved account and cannot receive live jobs.</Text></View>
         <View style={styles.homeTopRow}>
-          <View style={{ flex: 1 }}><Text style={styles.eyebrow}>HELPER WORKSPACE · PREVIEW</Text><Text style={styles.homeTitle}>Hello, {currentHelper.name.split(" ")[0]}</Text><Text style={styles.homeSub}>Ready to help your neighbourhood?</Text></View>
+          <View style={{ flex: 1 }}><Text style={styles.eyebrow}>HELPER WORKSPACE · PREVIEW</Text><Text style={styles.homeTitle}>Hello, {displayPersonName(currentHelper.name, "Helper").split(" ")[0]}</Text><Text style={styles.homeSub}>Ready to help your neighbourhood?</Text></View>
           <Pressable accessibilityRole="button" accessibilityLabel="Open helper profile" onPress={() => setView("you")} style={({ pressed }) => [pressed && styles.pressed]}><Avatar initials={currentHelper.initials} /></Pressable>
         </View>
         <View style={styles.helperStatusCard}>
@@ -1783,7 +1801,7 @@ function NativeApp() {
   };
 
   const helperRequests = () => {
-    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="offers" helperName={state.helperApplication?.fullName || state.customerName} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
+    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="offers" helperName={displayPersonName(state.helperApplication?.fullName || state.customerName)} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
     if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="Available requests" onBack={goBack} /><View style={styles.subPageContent}><Text style={styles.formTitle}>Live offers unavailable</Text><Text style={styles.formSubtitle}>{helperSessionMessage}</Text><AppButton label="Refresh eligibility" onPress={() => { void refreshLiveHelperWork(); }} /></View></View>;
     return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
       <View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>DEMO PREVIEW · These sample requests are stored on this device. They are not live customer assignments.</Text></View>
@@ -1793,7 +1811,7 @@ function NativeApp() {
   };
 
   const helperJobs = () => {
-    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" helperName={state.helperApplication?.fullName || state.customerName} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
+    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" helperName={displayPersonName(state.helperApplication?.fullName || state.customerName)} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
     if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="My jobs" onBack={goBack} /><View style={styles.subPageContent}><Text style={styles.formTitle}>Live jobs unavailable</Text><Text style={styles.formSubtitle}>{helperSessionMessage}</Text><AppButton label="Refresh eligibility" onPress={() => { void refreshLiveHelperWork(); }} /></View></View>;
     const jobs = state.requests.filter((item) => item.helperId === currentHelper.id && item.status !== "cancelled");
     return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}><View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>DEMO PREVIEW · Sample offers and jobs are stored only on this device.</Text></View><ScreenHeading title="Jobs" subtitle="Incoming requests and work you've accepted." /><SectionHeading title="New requests" />{!state.helperOnline ? <EmptyState icon="pause-circle-outline" title="You're offline" detail="Turn your status on from the Home tab." /> : eligibleRequests.length ? eligibleRequests.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="search-outline" title="No new requests" detail="Matching offers appear when your services and area fit." />}<SectionHeading title="Active jobs" />{jobs.length ? jobs.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="briefcase-outline" title="No active jobs" detail="Accepted requests will appear here." />}<SectionHeading title="Customer messages" action="View all" onAction={() => setView("inbox")} /><RequestChatsList chats={requestChats} loading={requestChatsLoading} onRefresh={() => { void refreshRequestChats(); }} onOpen={(offerId) => { void openRequestChat(offerId); }} /></ScrollView>;
@@ -1802,14 +1820,15 @@ function NativeApp() {
   const customerYou = () => {
     const spentMinor = state.requests.filter((item) => item.paymentState === "paid")
       .reduce((total, item) => total + (item.agreedPriceMinor ?? 0), 0);
-    const initials = state.customerName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase();
+    const accountName = displayPersonName(state.customerName);
+    const initials = displayPersonInitials(accountName);
     return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
       <View style={styles.accountProfileHeader}>
         <View style={styles.accountProfileAvatar}><Text style={styles.accountProfileInitials}>{initials || "N"}</Text></View>
         <View style={{ flex: 1 }}>
           <Text style={styles.accountGreeting}>{currentAuthUserId ? "YOUR ACCOUNT" : "PREVIEW ACCOUNT"}</Text>
-          <Text style={styles.accountProfileName}>{state.customerName || "Neighbour"}</Text>
-          <Text style={styles.accountProfileContact}>{state.phone || state.email || "Contact details not added"}</Text>
+          <Text style={styles.accountProfileName}>{accountName}</Text>
+          <Text style={styles.accountProfileContact}>{state.phone || "Phone number not added"}</Text>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Edit personal details" onPress={() => { setReturnTab("you"); setView("profile-edit"); }} style={styles.accountEditButton}><Ionicons name="create-outline" size={18} color={C.primary} /></Pressable>
       </View>
@@ -1822,25 +1841,29 @@ function NativeApp() {
       </View>
 
       <Pressable accessibilityRole="button" onPress={() => { setReturnTab("you"); setView(state.helperApplication ? (state.helperApplication.remoteStatus === "more_information_required" ? "helper-application-edit" : "application-status") : "helper-application-edit"); }} style={({ pressed }) => [styles.accountHelperBanner, pressed && styles.pressed]}>
-        <View style={styles.accountHelperIcon}><Ionicons name="briefcase-outline" size={23} color="#FFFFFF" /></View>
+        <View style={styles.accountHelperIcon}><Ionicons name="briefcase-outline" size={23} color={C.ink} /></View>
         <View style={{ flex: 1 }}>
           <Text style={styles.accountHelperTitle}>Earn with Neighbourhood Help</Text>
           <Text style={styles.accountHelperDescription}>{state.helperApplication ? "View your helper application and verification status." : "Become a helper in your area and earn from local jobs."}</Text>
           <Text style={styles.accountHelperAction}>{state.helperApplication ? "View application" : "Become a helper"} <Ionicons name="arrow-forward" size={13} color="#FFFFFF" /></Text>
         </View>
-        <Ionicons name="people-outline" size={27} color="#D7E9E0" />
+        <Ionicons name="people-outline" size={27} color={C.ink} />
       </Pressable>
 
-      <SectionHeading title="Account" />
-      <MenuRow icon="person-outline" title="Personal details" detail={state.email || "Name, phone number and email"} onPress={() => { setReturnTab("you"); setView("profile-edit"); }} />
-      <MenuRow icon="location-outline" title="Saved addresses" detail={`${state.savedAddresses.length} saved location${state.savedAddresses.length === 1 ? "" : "s"}`} onPress={() => { setReturnTab("you"); setView("addresses"); }} />
-            <MenuRow icon="card-outline" title="Payments & receipts" detail="Payment status and completed service receipts" onPress={() => { setReturnTab("you"); setView("payments"); }} />
-      <MenuRow icon="notifications-outline" title="Notifications" detail="Request updates and reminders" onPress={() => { setReturnTab("you"); setView("notification-settings"); }} />
+      <Text style={styles.accountGroupLabel}>ACCOUNT</Text>
+      <View style={styles.accountMenuGroup}>
+        <MenuRow icon="person-outline" title="Personal details" detail={state.email || "Name, phone number and email"} onPress={() => { setReturnTab("you"); setView("profile-edit"); }} />
+        <MenuRow icon="location-outline" title="Saved addresses" detail={`${state.savedAddresses.length} saved location${state.savedAddresses.length === 1 ? "" : "s"}`} onPress={() => { setReturnTab("you"); setView("addresses"); }} />
+        <MenuRow icon="card-outline" title="Payments & receipts" detail="Payment status and completed service receipts" onPress={() => { setReturnTab("you"); setView("payments"); }} />
+        <MenuRow icon="notifications-outline" title="Notifications" detail="Request updates and reminders" onPress={() => { setReturnTab("you"); setView("notification-settings"); }} />
+      </View>
 
-      <SectionHeading title="Support & safety" />
-      <MenuRow icon="help-circle-outline" title="Help Centre" detail="Get help with a request or your account" onPress={() => { setReturnTab("you"); setView("help-centre"); }} />
-      <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Verification, privacy and safe service handoff" onPress={() => { setReturnTab("you"); setView("trust-safety"); }} />
-      <MenuRow icon="lock-closed-outline" title="Data and privacy" detail="Your data and account controls" onPress={() => { setReturnTab("you"); setView("privacy-data"); }} />
+      <Text style={styles.accountGroupLabel}>HELP AND SAFETY</Text>
+      <View style={styles.accountMenuGroup}>
+        <MenuRow icon="help-circle-outline" title="Help Centre" detail="Get help with a request or your account" onPress={() => { setReturnTab("you"); setView("help-centre"); }} />
+        <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Verification, privacy and safe service handoff" onPress={() => { setReturnTab("you"); setView("trust-safety"); }} />
+        <MenuRow icon="lock-closed-outline" title="Data and privacy" detail="Your data and account controls" onPress={() => { setReturnTab("you"); setView("privacy-data"); }} />
+      </View>
       <View style={styles.accountSwitchCard}>
         <View style={styles.accountSwitchIcon}><Ionicons name="briefcase-outline" size={20} color={C.primary} /></View>
         <View style={{ flex: 1 }}><Text style={styles.rowTitle}>Helper workspace</Text><Text style={styles.rowSub}>Switch to the helper side of the app.</Text></View>
@@ -1853,7 +1876,7 @@ function NativeApp() {
   const helperYou = () => {
     const isLiveApproved = helperSessionStatus === "ready" && Boolean(remoteHelperWork);
     const isLiveBlocked = helperSessionStatus === "blocked";
-    const displayName = isLiveApproved ? (state.helperApplication?.fullName || state.customerName) : currentHelper.name;
+    const displayName = displayPersonName(isLiveApproved ? (state.helperApplication?.fullName || state.customerName) : currentHelper.name, "Helper");
     const liveAvailability = remoteHelperWork?.availability_state;
     const availabilityLabel = isLiveApproved ? (liveAvailability === "online" ? "Online and receiving eligible offers" : liveAvailability === "busy" ? "At active job capacity" : "Offline") : isLiveBlocked ? "Unavailable until verification is complete" : state.helperOnline ? "Demo preview · online" : "Demo preview · offline";
     return (
@@ -1903,10 +1926,10 @@ function NativeApp() {
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onStopLocation={() => stopLocationSharing(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} onSupport={openSupport} />;
   else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onPreferences={() => { setReturnTab("notifications"); setView("notification-settings"); }} onOpenRequest={(request) => openDetail(request, "notifications")} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} remoteNotifications={remoteNotifications} loadingRemote={notificationsLoading} onOpenRemote={(notification) => { void openRemoteNotification(notification); }} onMarkAllRead={() => { void markAllRemoteNotificationsRead(); }} />;
   else if (view === "addresses") body = <AddressesScreen addresses={state.savedAddresses} onBack={goBack} onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))} onUpdate={(oldAddress, nextAddress) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.map((item) => item === oldAddress ? nextAddress : item) }))} onSetDefault={(address) => setState((previous) => ({ ...previous, savedAddresses: [address, ...previous.savedAddresses.filter((item) => item !== address)] }))} onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))} />;
-  else if (view === "profile-edit") body = <ProfileEditScreen name={state.customerName} email={state.email} phone={state.phone} onBack={goBack} onSave={(name, email, phone) => { setState((previous) => ({ ...previous, customerName: name, email, phone })); setView("you"); }} />;
+  else if (view === "profile-edit") body = <ProfileEditScreen name={displayPersonName(state.customerName)} email={state.email} phone={state.phone} onBack={goBack} onSave={(name, email, phone) => { setState((previous) => ({ ...previous, customerName: name, email, phone })); setView("you"); }} />;
   else if (view === "helper-profile-edit") body = <HelperProfileEditScreen helper={currentHelper} onBack={goBack} onSave={(profile) => { setState((previous) => ({ ...previous, helperProfile: { ...currentHelper, ...profile } })); setView("you"); Alert.alert("Work profile updated", "Your local helper preview profile has been saved."); }} />;
   else if (view === "application-status" && state.helperApplication) body = <HelperApplicationStatusScreen application={state.helperApplication} onBack={goBack} onEdit={() => setView("helper-application-edit")} onPreviewHelper={previewApprovedHelperDemo} />;
-  else if (view === "helper-application-edit") body = <HelperApplicationEditScreen application={state.helperApplication ?? { fullName: state.customerName, email: state.email, phone: state.phone, services: [], areas: [], available: true, verificationConsent: false, status: "pending", submittedAt: new Date().toISOString() }} onBack={goBack} onSave={(application) => { void (async () => { try { await saveHelperApplication(application); setView("application-status"); Alert.alert("Application submitted", "Your application and the three verification images are saved in private Supabase storage. The documents remain quarantined until a malware scan is completed and a reviewer accepts them."); } catch (error) { const message = error instanceof Error ? error.message : "Please check your connection and try again."; Alert.alert(message.includes("Your application is saved") ? "Application saved · upload needs attention" : "Application not submitted", message); } })(); }} />;
+  else if (view === "helper-application-edit") body = <HelperApplicationEditScreen application={state.helperApplication ?? { fullName: displayPersonName(state.customerName), email: state.email, phone: state.phone, services: [], areas: [], available: true, verificationConsent: false, status: "pending", submittedAt: new Date().toISOString() }} onBack={goBack} onSave={(application) => { void (async () => { try { await saveHelperApplication(application); setView("application-status"); Alert.alert("Application submitted", "Your application and the three verification images are saved in private Supabase storage. The documents remain quarantined until a malware scan is completed and a reviewer accepts them."); } catch (error) { const message = error instanceof Error ? error.message : "Please check your connection and try again."; Alert.alert(message.includes("Your application is saved") ? "Application saved · upload needs attention" : "Application not submitted", message); } })(); }} />;
   else if (view === "review-compose" && reviewingRequest) body = <CustomerReviewScreen request={reviewingRequest} helper={HELPERS.find((item) => item.id === reviewingRequest.helperId)} existingReview={state.reviews.find((item) => item.requestId === reviewingRequest.id)} liveAccount={Boolean(currentAuthUserId)} onBack={() => setView("request-detail")} onSave={saveReview} />;
   else if (view === "issue-report" && reportingRequest) body = <IssueReportScreen request={reportingRequest} existingCase={state.supportCases.find((item) => item.requestId === reportingRequest.id)} onBack={() => setView("request-detail")} onSave={saveIssueReport} />;
   else if (view === "helper-schedule") body = <HelperScheduleScreen schedule={state.helperAvailabilitySchedule} onBack={goBack} onSave={(schedule) => {
@@ -1929,7 +1952,7 @@ function NativeApp() {
   const tabs: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap; activeIcon: keyof typeof Ionicons.glyphMap }[] = state.mode === "customer"
     ? [
       { id: "home", label: "Home", icon: "home-outline", activeIcon: "home" },
-      { id: "requests", label: "Requests", icon: "calendar-outline", activeIcon: "calendar" },
+      { id: "requests", label: "Activity", icon: "calendar-outline", activeIcon: "calendar" },
       { id: "inbox", label: "Messages", icon: "chatbubble-ellipses-outline", activeIcon: "chatbubble-ellipses" },
       { id: "you", label: "Account", icon: "person-outline", activeIcon: "person" }
     ]
@@ -1966,8 +1989,10 @@ function NativeApp() {
           const active = view === tab.id;
           return (
             <Pressable key={tab.id} accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={() => setView(tab.id)} style={({ pressed }) => [styles.tabItem, pressed && styles.pressed]}>
-              <View style={[styles.tabIconWrap, active && styles.tabIconActive]}><Ionicons name={active ? tab.activeIcon : tab.icon} size={20} color={active ? C.primary : C.subtle} /></View>
-              <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{tab.label}</Text>
+              <View style={[styles.tabActivePill, active && styles.tabActivePillSelected]}>
+                <View style={styles.tabIconWrap}><Ionicons name={active ? tab.activeIcon : tab.icon} size={20} color={active ? C.primary : C.subtle} /></View>
+                <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{tab.label}</Text>
+              </View>
 
             </Pressable>
           );
@@ -2262,7 +2287,7 @@ This is the amount Neighbourhood Help will send to Paystack. Check it before con
         <View style={styles.placeholderHero}>
           <View style={styles.placeholderIcon}><Ionicons name={isPaid ? "checkmark-circle-outline" : "card-outline"} size={25} color={C.primary} /></View>
           <Text style={styles.placeholderTitle}>{isPaid ? "Payment confirmed" : "Review your service total"}</Text>
-          <Text style={styles.placeholderSub}>{request.taskTitle} · {quote?.service_name ?? serviceFor(request.serviceId).name}. You will see the exact amount and currency here before opening Paystack.</Text>
+          <Text style={styles.placeholderSub}>{displayRequestTitle(request)} · {quote?.service_name ?? serviceFor(request.serviceId).name}. You will see the exact amount and currency here before opening Paystack.</Text>
         </View>
         {quoteLoading ? <View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading the approved service total…</Text></View> : null}
         {quote?.status === "quote_pending" && quote.quote ? <View style={styles.detailCard}>
@@ -2416,7 +2441,7 @@ function OperationsPreviewScreen({ section, onSectionChange, requests, applicati
         <View style={styles.opsSectionCard}><Text style={styles.opsCardTitle}>Helper verification queue</Text><Text style={styles.opsCardValue}>{application ? "1 application waiting" : "No local application submitted"}</Text><Text style={styles.opsCardDetail}>{application ? "A pending application exists in this device preview. No identity checks have been performed." : "Submitted applications will be visible here in a connected operations system."}</Text><View style={styles.opsPendingPill}><View style={styles.opsPendingDot} /><Text style={styles.opsPendingText}>Approval is not available in this preview</Text></View></View>
         <View style={styles.opsSectionCard}><Text style={styles.opsCardTitle}>Operational safeguards</Text>{["Only approved and photo-checked helpers can receive real requests.", "The server must enforce eligibility and first-valid-acceptance rules.", "Completion codes stay private to customers.", "Support cases and safety escalations require a monitored team workflow."].map((item) => <View key={item} style={styles.opsRuleRow}><Ionicons name="shield-checkmark-outline" size={16} color={C.primary} /><Text style={styles.opsRuleText}>{item}</Text></View>)}</View>
       </> : null}
-      {section === "requests" ? <><Text style={styles.opsSectionTitle}>Service requests</Text>{requests.length ? requests.map((request) => <View key={request.id} style={styles.opsListCard}><View style={{ flex: 1 }}><Text style={styles.opsCardTitle}>{request.taskTitle}</Text><Text style={styles.opsCardDetail}>{request.id} · {request.area}</Text><Text style={styles.opsCardDetail}>{request.address}</Text></View><StatusPill status={request.status} /></View>) : <EmptyState icon="file-tray-outline" title="No requests yet" detail="Requests will appear here when the service is connected." />}</> : null}
+      {section === "requests" ? <><Text style={styles.opsSectionTitle}>Service requests</Text>{requests.length ? requests.map((request) => <View key={request.id} style={styles.opsListCard}><View style={{ flex: 1 }}><Text style={styles.opsCardTitle}>{displayRequestTitle(request)}</Text><Text style={styles.opsCardDetail}>{request.id} · {request.area}</Text><Text style={styles.opsCardDetail}>{request.address}</Text></View><StatusPill status={request.status} /></View>) : <EmptyState icon="file-tray-outline" title="No requests yet" detail="Requests will appear here when the service is connected." />}</> : null}
       {section === "helpers" ? <><Text style={styles.opsSectionTitle}>Helper applications</Text>{application ? <View style={styles.opsListCard}><View style={{ flex: 1 }}><Text style={styles.opsCardTitle}>Pending helper application</Text><Text style={styles.opsCardDetail}>Local application · {application.services.length} services · {application.areas.length} areas</Text><Text style={styles.opsCardDetail}>Submitted {new Date(application.submittedAt).toLocaleDateString()}</Text></View><View style={styles.opsPendingPill}><Text style={styles.opsPendingText}>PENDING</Text></View></View> : <EmptyState icon="people-outline" title="No applications in preview" detail="A real operations queue needs authenticated reviewers and secure document access." />}</> : null}
       {section === "issues" ? <><Text style={styles.opsSectionTitle}>Reported issues</Text>{supportCases.length ? supportCases.map((item) => <View key={item.id} style={styles.opsListCard}><View style={{ flex: 1 }}><Text style={styles.opsCardTitle}>{item.category}</Text><Text style={styles.opsCardDetail}>{item.requestId} · {item.status.toUpperCase()}</Text><Text style={styles.opsCardDetail}>{item.description}</Text></View><Ionicons name="flag-outline" size={18} color={C.primary} /></View>) : <EmptyState icon="checkmark-circle-outline" title="No reports in this preview" detail="Request-linked reports will appear here when submitted on this device." />}</> : null}
       <View style={styles.opsDisclaimer}><Ionicons name="lock-closed-outline" size={17} color={C.amber} /><Text style={styles.opsDisclaimerText}>This is a read-only screen design. It has no admin authentication, no document access, no approve/reject controls and no live operations data. Production access must be role-protected on the server and audited.</Text></View>
@@ -2650,7 +2675,7 @@ function MenuRow(props: { icon: keyof typeof Ionicons.glyphMap; title: string; d
   return <Pressable accessibilityRole="button" onPress={props.onPress} style={({ pressed }) => [styles.menuRow, pressed && styles.pressed]}><View style={styles.menuIcon}><Ionicons name={props.icon} size={20} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{props.title}</Text><Text style={styles.rowSub}>{props.detail}</Text></View><Ionicons name="chevron-forward" size={17} color={C.subtle} /></Pressable>;
 }
 function HelperRequestCard({ request, onPress }: { request: ServiceRequest; onPress: () => void }) {
-  return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.requestCard, pressed && styles.pressed]}><View style={styles.requestCardTop}><ServiceIcon service={serviceFor(request.serviceId)} size={21} /><StatusPill status={request.status} /></View><Text style={styles.cardTitle}>{request.taskTitle}</Text><Text style={styles.cardSub}>{request.address}</Text><Text style={styles.smallMuted}>{request.preferredWindow}</Text><View style={styles.cardFooter}><Text style={styles.smallMuted}>{request.id}</Text><Text style={styles.linkText}>{request.status === "matching" ? "Review request" : "View job"} <Ionicons name="arrow-forward" size={12} /></Text></View></Pressable>;
+  return <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.requestCard, pressed && styles.pressed]}><View style={styles.requestCardTop}><ServiceIcon service={serviceFor(request.serviceId)} size={21} /><StatusPill status={request.status} /></View><Text style={styles.cardTitle}>{displayRequestTitle(request)}</Text><Text style={styles.cardSub}>{request.address}</Text><Text style={styles.smallMuted}>{request.preferredWindow}</Text><View style={styles.cardFooter}><Text style={styles.smallMuted}>{request.id}</Text><Text style={styles.linkText}>{request.status === "matching" ? "Review request" : "View job"} <Ionicons name="arrow-forward" size={12} /></Text></View></Pressable>;
 }
 function SupportComposer({ onSend, initialMessage = "", onMessageConsumed }: { onSend: (text: string) => void; initialMessage?: string; onMessageConsumed?: () => void }) {
   const [message, setMessage] = useState("");
@@ -3121,7 +3146,7 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
     <View style={styles.flex}>
       <BackHeader title="Request details" onBack={props.onBack} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
-        <View style={styles.detailIntro}><ServiceIcon service={serviceFor(request.serviceId)} size={25} /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{request.taskTitle}</Text><Text style={styles.smallMuted}>{request.requestedOn}</Text></View><StatusPill status={request.status} /></View>
+        <View style={styles.detailIntro}><ServiceIcon service={serviceFor(request.serviceId)} size={25} /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{displayRequestTitle(request)}</Text><Text style={styles.smallMuted}>{request.requestedOn}</Text></View><StatusPill status={request.status} /></View>
         <View style={styles.detailCard}>{request.status === "matching" ? <Text style={styles.requestStepEyebrow}>STEP 3 OF 3 · MATCHING</Text> : null}<Text style={styles.sectionTitle}>{request.status === "cancelled" ? "Request cancelled" : request.status === "matching" ? "Finding your nearby helper" : "Request progress"}</Text><Text style={styles.cardSub}>{request.status === "cancelled" ? "This request was cancelled before helper travel began. No further matching or job updates will happen for this request." : request.status === "matching" ? "We're checking approved helpers by service and current distance from your location." : "Follow each update here. We'll keep the status current."}</Text>{request.status === "matching" ? <MatchingPulse area={request.area} /> : null}{request.status !== "cancelled" ? <ProgressSteps status={request.status} /> : null}</View>
         <View style={styles.detailCard}><Text style={styles.sectionTitle}>Service details</Text><DetailRow label="Service" value={serviceFor(request.serviceId).name} /><DetailRow label="Address" value={request.address} /><DetailRow label="Preferred time" value={request.preferredWindow} /><DetailRow label="Instructions" value={request.description} /></View>
         {request.agreedPriceMinor != null ? <View style={styles.detailCard}><Text style={styles.smallMuted}>AGREED SERVICE PRICE</Text><Text style={{ fontSize: 23, fontWeight: "800", color: C.primary }}>{formatNaira(request.agreedPriceMinor)}</Text><Text style={styles.formFootnote}>Agreed by you and the helper. No payment is due until the work is completed and you confirm it.</Text></View> : request.status === "matching" && props.remote ? <CustomerPriceNegotiationPanel negotiation={props.negotiation} loading={props.negotiationLoading} onRefresh={props.onRefreshNegotiation} onOpenChat={props.onOpenChat} /> : null}
@@ -3129,9 +3154,9 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
           <Text style={styles.sectionTitle}>Your assigned helper</Text>
           {props.chatOfferId ? <AppButton label="Open private chat" icon="chatbubble-ellipses-outline" variant="secondary" onPress={() => props.onOpenChat(props.chatOfferId!)} /> : null}
           <View style={styles.helperIdentity}>
-            {request.helperPhotoUrl ? <Image source={{ uri: request.helperPhotoUrl }} style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: C.surfaceMuted }} /> : <Avatar initials={request.helperName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} />}
+            {request.helperPhotoUrl ? <Image source={{ uri: request.helperPhotoUrl }} style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: C.surfaceMuted }} /> : <Avatar initials={displayPersonInitials(request.helperName, "H")} />}
             <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>{request.helperName}</Text>
+              <Text style={styles.rowTitle}>{displayPersonName(request.helperName, "Your helper")}</Text>
               <Text style={styles.rowSub}>Approved Neighbourhood Help helper</Text>
               <Text style={styles.ratingLine}>Identity and profile photo reviewed</Text>
             </View>
@@ -3211,7 +3236,7 @@ function HelperJobDetail(props: { request: ServiceRequest; helper: typeof HELPER
     <View style={styles.flex}>
       <BackHeader title={offered ? "Request offer" : "Job details"} onBack={props.onBack} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
-        <View style={styles.detailIntro}><ServiceIcon service={serviceFor(request.serviceId)} size={25} /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{request.taskTitle}</Text><Text style={styles.smallMuted}>{request.id} · {request.requestedOn}</Text></View><StatusPill status={request.status} /></View>
+        <View style={styles.detailIntro}><ServiceIcon service={serviceFor(request.serviceId)} size={25} /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{displayRequestTitle(request)}</Text><Text style={styles.smallMuted}>{request.id} · {request.requestedOn}</Text></View><StatusPill status={request.status} /></View>
         <View style={styles.detailCard}><Text style={styles.sectionTitle}>{offered ? "Request information" : "Customer request"}</Text><DetailRow label="Service" value={serviceFor(request.serviceId).name} /><DetailRow label="Area" value={request.area} /><DetailRow label="Address" value={request.address} /><DetailRow label="Preferred time" value={request.preferredWindow} /><DetailRow label="Instructions" value={request.description} /></View>
         {offered ? (
           <View style={styles.noticeBox}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>This request matches your approved service, coverage area and availability. The first valid acceptance gets the assignment.</Text></View>
@@ -3266,7 +3291,7 @@ function IssueReportScreen({ request, existingCase, onBack, onSave }: {
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
     <BackHeader title="Report an issue" onBack={onBack} />
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.subPageContent}>
-      <View style={styles.issueRequestSummary}><Text style={styles.smallMuted}>ABOUT REQUEST</Text><Text style={styles.rowTitle}>{request.taskTitle}</Text><Text style={styles.rowSub}>{request.id} · {request.address}</Text></View>
+      <View style={styles.issueRequestSummary}><Text style={styles.smallMuted}>ABOUT REQUEST</Text><Text style={styles.rowTitle}>{displayRequestTitle(request)}</Text><Text style={styles.rowSub}>{request.id} · {request.address}</Text></View>
       <Text style={styles.formTitle}>{existingCase ? "Update your report." : "What happened?"}</Text>
       <Text style={styles.formSubtitle}>Choose the closest category, then explain the issue. Do not include passwords or private payment details.</Text>
       <Text style={styles.inputLabel}>Issue type</Text>
@@ -3419,7 +3444,7 @@ function NotificationsScreen(props: {
       {requestItems.map((request) => (
         <Pressable accessibilityRole="button" key={request.id} onPress={() => props.onOpenRequest(request)} style={({ pressed }) => [styles.notificationRow, pressed && styles.pressed]}>
           <View style={styles.notificationIcon}><Ionicons name={request.status === "matching" ? "search-outline" : request.status === "assigned" ? "person-add-outline" : request.status === "on_the_way" ? "bicycle-outline" : request.status === "in_progress" ? "construct-outline" : "checkmark-circle-outline"} size={21} color={C.primary} /></View>
-          <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{requestTitle(request.status)}</Text><Text style={styles.rowSub}>{request.taskTitle} · {request.area}</Text><Text style={styles.smallMuted}>{request.requestedOn} · Preview</Text></View>
+          <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{requestTitle(request.status)}</Text><Text style={styles.rowSub}>{displayRequestTitle(request)} · {request.area}</Text><Text style={styles.smallMuted}>{request.requestedOn} · Preview</Text></View>
           <Ionicons name="chevron-forward" size={16} color={C.subtle} />
         </Pressable>
       ))}
@@ -3473,13 +3498,13 @@ function HelperNotificationsScreen({ onBack, onOpenRequest, offers, requests, he
       <SectionHeading title="New matching offers" />
       {offers.length ? offers.map((request) => <Pressable accessibilityRole="button" key={request.id} onPress={() => onOpenRequest(request)} style={({ pressed }) => [styles.notificationRow, pressed && styles.pressed]}>
         <View style={styles.notificationIcon}><Ionicons name="briefcase-outline" size={20} color={C.primary} /></View>
-        <View style={{ flex: 1 }}><Text style={styles.rowTitle}>A request matches your profile</Text><Text style={styles.rowSub}>{request.taskTitle} · {request.area}</Text><Text style={styles.smallMuted}>{request.preferredWindow}</Text></View>
+        <View style={{ flex: 1 }}><Text style={styles.rowTitle}>A request matches your profile</Text><Text style={styles.rowSub}>{displayRequestTitle(request)} · {request.area}</Text><Text style={styles.smallMuted}>{request.preferredWindow}</Text></View>
         <Ionicons name="chevron-forward" size={16} color={C.subtle} />
       </Pressable>) : <Text style={styles.notificationEmpty}>No new matching offers at the moment.</Text>}
       <SectionHeading title="Your active jobs" />
       {activeJobs.length ? activeJobs.map((request) => <Pressable accessibilityRole="button" key={request.id} onPress={() => onOpenRequest(request)} style={({ pressed }) => [styles.notificationRow, pressed && styles.pressed]}>
         <View style={styles.notificationIcon}><Ionicons name="construct-outline" size={20} color={C.primary} /></View>
-        <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{request.taskTitle}</Text><Text style={styles.rowSub}>{request.id} · {statusLabel(request.status)}</Text><Text style={styles.smallMuted}>{request.address}</Text></View>
+        <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{displayRequestTitle(request)}</Text><Text style={styles.rowSub}>{request.id} · {statusLabel(request.status)}</Text><Text style={styles.smallMuted}>{request.address}</Text></View>
         <Ionicons name="chevron-forward" size={16} color={C.subtle} />
       </Pressable>) : <Text style={styles.notificationEmpty}>Accepted jobs and status updates will appear here.</Text>}
       <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>This is local in-app activity. Push notifications and remote offer delivery are not connected in this preview.</Text></View>
@@ -3599,7 +3624,7 @@ const styles = StyleSheet.create({
   locationLine: { flexDirection: "row", alignItems: "center", marginTop: 7, gap: 5 },
   locationText: { color: C.secondary, fontSize: 12, fontWeight: "600" },
   homeActions: { flexDirection: "row", alignItems: "center", gap: 9 },
-  iconButton: { width: 42, height: 42, borderRadius: 15, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: C.line },
+  iconButton: { width: 48, height: 48, borderRadius: 24, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: C.line },
   avatar: { width: 43, height: 43, borderRadius: 16, backgroundColor: "#DDEBE2", justifyContent: "center", alignItems: "center" },
   avatarText: { color: C.primaryDark, fontSize: 14, fontWeight: "800" },
   heroCard: { backgroundColor: C.primaryDark, borderRadius: 23, padding: 19, overflow: "hidden", marginBottom: 25, position: "relative" },
@@ -3608,13 +3633,13 @@ const styles = StyleSheet.create({
   heroTitle: { color: "#FFFFFF", fontSize: 21, lineHeight: 27, fontWeight: "700", maxWidth: "85%" },
   heroDescription: { color: "#D6E6DC", fontSize: 13, lineHeight: 19, maxWidth: "85%", marginTop: 7, marginBottom: 15 },
   heroDecoration: { position: "absolute", right: 12, bottom: 23, transform: [{ rotate: "-12deg" }] },
-  button: { minHeight: 49, borderRadius: 15, paddingHorizontal: 17, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 8 },
+  button: { minHeight: 52, borderRadius: 26, paddingHorizontal: 18, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 8 },
   buttonPrimary: { backgroundColor: C.primary },
-  buttonSecondary: { backgroundColor: C.primarySoft, borderWidth: 1, borderColor: "#D6E8DD" },
+  buttonSecondary: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
   buttonQuiet: { backgroundColor: C.surfaceMuted },
   buttonDanger: { backgroundColor: C.dangerSoft },
   buttonDisabled: { opacity: 0.45 },
-  buttonCompact: { minHeight: 37, borderRadius: 12, paddingHorizontal: 13, marginTop: 0 },
+  buttonCompact: { minHeight: 48, borderRadius: 24, paddingHorizontal: 14, marginTop: 0 },
   buttonText: { color: C.ink, fontSize: 14, fontWeight: "700" },
   buttonTextPrimary: { color: "#FFFFFF" },
   buttonTextDanger: { color: C.danger },
@@ -3647,10 +3672,10 @@ const styles = StyleSheet.create({
   guidedServiceName: { flex: 1, color: C.ink, fontSize: 12, fontWeight: "700" },
   selectedServiceSummary: { flexDirection: "row", alignItems: "center", gap: 11, padding: 12, borderRadius: 15, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 10 },
   quickOptionWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 2, marginBottom: 14 },
-  quickOptionChip: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
-  quickOptionChipSelected: { borderColor: C.primary, backgroundColor: C.primarySoft },
+  quickOptionChip: { minHeight: 48, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
+  quickOptionChipSelected: { borderColor: C.primary, backgroundColor: C.primary },
   quickOptionText: { color: C.secondary, fontSize: 11, fontWeight: "600" },
-  quickOptionTextSelected: { color: C.primary, fontWeight: "800" },
+  quickOptionTextSelected: { color: "#FFFFFF", fontWeight: "800" },
   formSectionDivider: { height: 1, backgroundColor: C.line, marginVertical: 16 },
   priceTrustNote: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 12, backgroundColor: C.primarySoft, borderRadius: 14, marginTop: 10, marginBottom: 10 },
   reviewPriceLabel: { color: C.secondary, fontSize: 11, fontWeight: "700" },
@@ -3662,11 +3687,11 @@ const styles = StyleSheet.create({
   catalogueCategoryText: { color: C.secondary, fontSize: 11, fontWeight: "700" },
   catalogueCategoryTextActive: { color: "#FFFFFF" },
   catalogueGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10 },
-  catalogueCard: { width: "48.5%", minHeight: 142, padding: 12, borderRadius: 17, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, justifyContent: "space-between" },
+  catalogueCard: { width: "48.5%", minHeight: 142, padding: 12, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, justifyContent: "space-between" },
   catalogueCardTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   catalogueCardName: { color: C.ink, fontSize: 13, fontWeight: "800", marginTop: 10 },
-  catalogueCardDescription: { color: C.secondary, fontSize: 10, lineHeight: 15, marginTop: 4, minHeight: 30 },
-  catalogueCardPrice: { color: C.primary, fontSize: 10, fontWeight: "800", marginTop: 7 },
+  catalogueCardDescription: { color: C.secondary, fontSize: 11, lineHeight: 15, marginTop: 4, minHeight: 30 },
+  catalogueCardPrice: { color: C.primary, fontSize: 11, fontWeight: "800", marginTop: 7 },
   catalogueFootnote: { color: C.secondary, fontSize: 10, lineHeight: 15, textAlign: "center", marginTop: 18 },
   homeSearch: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 15, borderRadius: 17, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 10 },
   homeSearchInput: { flex: 1, minHeight: 48, color: C.ink, fontSize: 14, paddingVertical: 8 },
@@ -3686,11 +3711,11 @@ const styles = StyleSheet.create({
   activeRequestVerifiedText: { color: C.primary, fontSize: 10, fontWeight: "700" },
   activeRequestFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 14 },
   activeRequestTrust: { color: C.secondary, fontSize: 10, fontWeight: "600", flex: 1, paddingRight: 8 },
-  activeTrackButton: { backgroundColor: C.primary, borderRadius: 999, minHeight: 36, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 6 },
+  activeTrackButton: { backgroundColor: C.primary, borderRadius: 999, minHeight: 48, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 6 },
   activeTrackText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
   homeServicesGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10, marginTop: 2 },
   homeServiceIntro: { color: C.secondary, fontSize: 11, lineHeight: 17, marginTop: -5, marginBottom: 10 },
-  homeServiceTile: { width: "48.2%", minHeight: 88, borderRadius: 15, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", paddingHorizontal: 5, paddingVertical: 9, gap: 6 },
+  homeServiceTile: { width: "48.2%", minHeight: 88, borderRadius: 20, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", paddingHorizontal: 5, paddingVertical: 9, gap: 6 },
   homeServiceLabel: { color: C.ink, fontSize: 11, fontWeight: "700" },
   howItWorksRow: { flexDirection: "row", alignItems: "center", gap: 11, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line },
   howItWorksIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
@@ -3787,23 +3812,25 @@ const styles = StyleSheet.create({
   accountGreeting: { color: C.secondary, fontSize: 9, fontWeight: "800", letterSpacing: 1.1, marginBottom: 4 },
   accountProfileName: { color: C.ink, fontSize: 18, fontWeight: "800" },
   accountProfileContact: { color: C.secondary, fontSize: 11, marginTop: 3 },
-  accountEditButton: { width: 38, height: 38, borderRadius: 13, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center" },
-  accountStatsCard: { flexDirection: "row", alignItems: "center", paddingVertical: 14, paddingHorizontal: 8, borderRadius: 17, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 15 },
+  accountEditButton: { width: 48, height: 48, borderRadius: 24, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center" },
+  accountStatsCard: { flexDirection: "row", alignItems: "center", paddingVertical: 14, paddingHorizontal: 8, borderRadius: 20, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 15 },
   accountStat: { flex: 1, alignItems: "center", gap: 3 },
   accountStatValue: { color: C.ink, fontSize: 19, fontWeight: "800" },
   accountStatLabel: { color: C.secondary, fontSize: 10, fontWeight: "600" },
   accountStatDivider: { width: 1, height: 31, backgroundColor: C.line },
-  accountHelperBanner: { flexDirection: "row", alignItems: "center", gap: 11, padding: 15, borderRadius: 18, backgroundColor: C.primaryDark, marginBottom: 7 },
-  accountHelperIcon: { width: 43, height: 43, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.16)", alignItems: "center", justifyContent: "center" },
-  accountHelperTitle: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
-  accountHelperDescription: { color: "#D7E9E0", fontSize: 10, lineHeight: 15, marginTop: 4 },
-  accountHelperAction: { color: "#FFFFFF", fontSize: 10, fontWeight: "800", marginTop: 7 },
-  accountSwitchCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginTop: 15 },
-  accountSwitchIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
+  accountHelperBanner: { flexDirection: "row", alignItems: "center", gap: 11, padding: 15, borderRadius: 22, backgroundColor: C.sun, marginBottom: 7 },
+  accountHelperIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(19,32,27,0.08)", alignItems: "center", justifyContent: "center" },
+  accountHelperTitle: { color: C.ink, fontSize: 15, fontWeight: "800" },
+  accountHelperDescription: { color: C.ink, fontSize: 11, lineHeight: 16, marginTop: 4 },
+  accountHelperAction: { color: C.ink, fontSize: 11, fontWeight: "800", marginTop: 7 },
+  accountGroupLabel: { color: C.secondary, fontSize: 11, fontWeight: "700", letterSpacing: 1, marginTop: 18, marginBottom: 8 },
+  accountMenuGroup: { borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, paddingHorizontal: 13 },
+  accountSwitchCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginTop: 18 },
+  accountSwitchIcon: { width: 42, height: 42, borderRadius: 21, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   accountSignOut: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 17 },
   accountSignOutText: { color: C.danger, fontSize: 12, fontWeight: "800" },
-  activityRequestCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 18, padding: 13, marginBottom: 10 },
-  activityRequestMeta: { color: C.secondary, fontSize: 10, fontWeight: "700", marginTop: 4 },
+  activityRequestCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 20, padding: 13, marginBottom: 10 },
+  activityRequestMeta: { color: C.secondary, fontSize: 11, fontWeight: "700", marginTop: 4 },
   activityAddressRow: { flexDirection: "row", alignItems: "flex-start", gap: 6, marginTop: 10 },
   activityAddressText: { flex: 1, color: C.secondary, fontSize: 11, lineHeight: 16 },
   activityHelperRow: { flexDirection: "row", alignItems: "center", gap: 9, borderTopWidth: 1, borderColor: C.line, marginTop: 11, paddingTop: 10 },
@@ -3813,9 +3840,9 @@ const styles = StyleSheet.create({
   activityVerifiedText: { color: C.primary, fontSize: 9, fontWeight: "800" },
   activityMatchingText: { color: C.primary, fontSize: 10, fontWeight: "700", marginTop: 10 },
   activityCardActions: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderColor: C.line },
-  activityRateAction: { minHeight: 35, paddingHorizontal: 10, borderRadius: 12, flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: C.primarySoft },
+  activityRateAction: { minHeight: 48, paddingHorizontal: 10, borderRadius: 12, flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: C.primarySoft },
   activityRateText: { color: C.primary, fontSize: 11, fontWeight: "800" },
-  activityDetailsAction: { marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 5, minHeight: 35, paddingHorizontal: 9 },
+  activityDetailsAction: { minHeight: 48, marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 5, minHeight: 35, paddingHorizontal: 9 },
   routineEmptyCard: { alignItems: "center", padding: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, borderRadius: 18, marginBottom: 16 },
   routineEmptyIcon: { width: 52, height: 52, borderRadius: 17, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 11 },
   routineTemplateCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 13, borderWidth: 1, borderColor: C.line, borderRadius: 16, backgroundColor: C.surface, marginBottom: 9 },
@@ -3839,7 +3866,7 @@ const styles = StyleSheet.create({
   priceTotal: { color: C.ink, fontSize: 22, fontWeight: "800", letterSpacing: -0.5 },
   cardTitle: { color: C.ink, fontSize: 14, fontWeight: "700", lineHeight: 20 },
   cardSub: { color: C.secondary, fontSize: 12, lineHeight: 18, marginTop: 4 },
-  smallMuted: { color: C.subtle, fontSize: 10, lineHeight: 15 },
+  smallMuted: { color: C.subtle, fontSize: 11, lineHeight: 16 },
   linkText: { color: C.primary, fontSize: 11, fontWeight: "700" },
   simpleCard: { padding: 15, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
   routinePreview: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: C.surface, padding: 12, borderRadius: 15, borderWidth: 1, borderColor: C.line, marginBottom: 8 },
@@ -3849,15 +3876,15 @@ const styles = StyleSheet.create({
   screenTitle: { color: C.ink, fontSize: 22, fontWeight: "700", letterSpacing: -0.4 },
   screenSubtitle: { color: C.secondary, fontSize: 12, lineHeight: 17, marginTop: 4 },
   filterRow: { flexDirection: "row", gap: 8, marginBottom: 13 },
-  filterChip: { borderRadius: 13, paddingHorizontal: 15, paddingVertical: 9, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
-  filterChipActive: { backgroundColor: C.primarySoft, borderColor: "#D0E4D7" },
+  filterChip: { minHeight: 48, borderRadius: 999, paddingHorizontal: 15, paddingVertical: 9, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, justifyContent: "center" },
+  filterChipActive: { backgroundColor: C.primary, borderColor: C.primary },
   filterText: { color: C.secondary, fontSize: 12, fontWeight: "600" },
-  filterTextActive: { color: C.primary, fontWeight: "800" },
+  filterTextActive: { color: "#FFFFFF", fontWeight: "800" },
   requestCard: { backgroundColor: C.surface, borderRadius: 18, borderWidth: 1, borderColor: C.line, padding: 15, marginBottom: 10 },
   requestCardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
   statusPill: { flexDirection: "row", gap: 5, alignItems: "center", borderRadius: 30, paddingHorizontal: 9, paddingVertical: 6 },
   statusDot: { width: 6, height: 6, borderRadius: 3 },
-  statusText: { fontSize: 10, fontWeight: "700" },
+  statusText: { fontSize: 11, fontWeight: "700" },
   emptyState: { alignItems: "center", paddingHorizontal: 22, paddingVertical: 32, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 18, marginTop: 5 },
   emptyIcon: { width: 55, height: 55, borderRadius: 19, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 12 },
   emptyTitle: { fontSize: 15, fontWeight: "700", color: C.ink, textAlign: "center" },
@@ -3867,14 +3894,14 @@ const styles = StyleSheet.create({
   profileCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 18, padding: 15, marginBottom: 15 },
   profileName: { color: C.ink, fontSize: 16, fontWeight: "700" },
   memberLabel: { color: C.primary, fontSize: 9, fontWeight: "800", letterSpacing: 1, marginTop: 6 },
-  menuRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: C.line },
-  menuIcon: { width: 39, height: 39, borderRadius: 13, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
+  menuRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line },
+  menuIcon: { width: 42, height: 42, borderRadius: 21, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   modeCard: { flexDirection: "row", gap: 10, alignItems: "center", backgroundColor: C.surface, borderRadius: 17, padding: 14, borderWidth: 1, borderColor: C.line, marginTop: 22 },
   modeIcon: { width: 39, height: 39, borderRadius: 13, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   routineActions: { flexDirection: "row", alignItems: "center", gap: 7 },
-  routineEdit: { minHeight: 36, paddingHorizontal: 9, borderRadius: 11, backgroundColor: C.primarySoft, flexDirection: "row", alignItems: "center", gap: 4 },
+  routineEdit: { minHeight: 48, paddingHorizontal: 9, borderRadius: 11, backgroundColor: C.primarySoft, flexDirection: "row", alignItems: "center", gap: 4 },
   routineEditText: { color: C.primary, fontSize: 10, fontWeight: "800" },
-  routineDelete: { width: 34, height: 36, borderRadius: 11, backgroundColor: C.dangerSoft, alignItems: "center", justifyContent: "center" },
+  routineDelete: { width: 48, height: 48, borderRadius: 11, backgroundColor: C.dangerSoft, alignItems: "center", justifyContent: "center" },
   resetButton: { flexDirection: "row", gap: 7, alignItems: "center", justifyContent: "center", paddingVertical: 17 },
   resetText: { color: C.danger, fontSize: 12, fontWeight: "700" },
   versionText: { color: C.subtle, textAlign: "center", fontSize: 10, marginTop: 12 },
@@ -3899,7 +3926,7 @@ const styles = StyleSheet.create({
   chooseServiceTextSelected: { color: C.primary, fontWeight: "800" },
   inputLabel: { color: C.ink, fontSize: 12, fontWeight: "700", marginTop: 13, marginBottom: 7 },
   inputHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  textInput: { minHeight: 49, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, paddingHorizontal: 13, paddingVertical: 12, color: C.ink, fontSize: 13, marginBottom: 5 },
+  textInput: { minHeight: 52, borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, paddingHorizontal: 13, paddingVertical: 12, color: C.ink, fontSize: 13, marginBottom: 5 },
   multilineInput: { minHeight: 90, textAlignVertical: "top" },
   locationAction: { flexDirection: "row", alignItems: "center", gap: 9, padding: 12, borderRadius: 13, backgroundColor: C.primarySoft, marginBottom: 9 },
   locationActionText: { color: C.primary, fontSize: 12, fontWeight: "700", flex: 1 },
@@ -4071,11 +4098,12 @@ const styles = StyleSheet.create({
   safetyTipDetail: { color: C.secondary, fontSize: 11, lineHeight: 17, marginTop: 4 },
   safetyWarning: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 13, borderRadius: 14, backgroundColor: "#FBF4E8", marginTop: 16 },
   safetyWarningText: { color: C.secondary, fontSize: 10, lineHeight: 16, flex: 1 },
-  tabBar: { minHeight: 66, backgroundColor: C.surface, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 7, paddingHorizontal: 9, flexDirection: "row", justifyContent: "space-around", alignItems: "center" },
-  tabItem: { flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 2 },
-  tabIconWrap: { width: 38, height: 29, borderRadius: 11, alignItems: "center", justifyContent: "center" },
-  tabIconActive: { backgroundColor: C.primarySoft },
-  tabLabel: { color: C.subtle, fontSize: 9, fontWeight: "600", marginTop: 3 },
+  tabBar: { minHeight: 76, backgroundColor: C.surface, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 6, paddingHorizontal: 9, flexDirection: "row", justifyContent: "space-around", alignItems: "center" },
+  tabItem: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: 58, paddingVertical: 2 },
+  tabActivePill: { minWidth: 62, minHeight: 54, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 27, alignItems: "center", justifyContent: "center" },
+  tabActivePillSelected: { backgroundColor: C.primarySoft },
+  tabIconWrap: { width: 34, height: 25, alignItems: "center", justifyContent: "center" },
+  tabLabel: { color: C.subtle, fontSize: 11, fontWeight: "600", marginTop: 2 },
   tabLabelActive: { color: C.primary, fontWeight: "800" },
 
 });
