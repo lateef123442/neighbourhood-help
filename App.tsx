@@ -3842,7 +3842,7 @@ const styles = StyleSheet.create({
   activityCardActions: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderColor: C.line },
   activityRateAction: { minHeight: 48, paddingHorizontal: 10, borderRadius: 12, flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: C.primarySoft },
   activityRateText: { color: C.primary, fontSize: 11, fontWeight: "800" },
-  activityDetailsAction: { minHeight: 48, marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 5, minHeight: 35, paddingHorizontal: 9 },
+  activityDetailsAction: { minHeight: 48, marginLeft: "auto", flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 9 },
   routineEmptyCard: { alignItems: "center", padding: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, borderRadius: 18, marginBottom: 16 },
   routineEmptyIcon: { width: 52, height: 52, borderRadius: 17, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 11 },
   routineTemplateCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 13, borderWidth: 1, borderColor: C.line, borderRadius: 16, backgroundColor: C.surface, marginBottom: 9 },
