@@ -124,8 +124,8 @@ function StatusPill({ status }: { status: RequestStatus }) {
   const color = good ? C.primary : waiting ? C.amber : C.blue;
   return <View style={[styles.statusPill, { backgroundColor: background }]}><View style={[styles.statusDot, { backgroundColor: color }]} /><Text style={[styles.statusText, { color }]}>{statusLabel(status)}</Text></View>;
 }
-function ServiceIcon({ service, size = 23 }: { service: Service; size?: number }) {
-  return <View style={[styles.serviceIconWrap, { backgroundColor: service.background }]}><Ionicons name={service.icon as keyof typeof Ionicons.glyphMap} size={size} color={service.color} /></View>;
+function ServiceIcon({ service, size = 23, box }: { service: Service; size?: number; box?: number }) {
+  return <View style={[styles.serviceIconWrap, box ? { width: box, height: box, borderRadius: Math.round(box * 0.32) } : null, { backgroundColor: service.background }]}><Ionicons name={service.icon as keyof typeof Ionicons.glyphMap} size={size} color={service.color} /></View>;
 }
 function formatNaira(amountMinor: number): string {
   return new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 2 }).format(amountMinor / 100);
@@ -1521,6 +1521,13 @@ function NativeApp() {
           <TextInput accessibilityLabel="Search services" value={serviceSearch} onChangeText={setServiceSearch} placeholder="What do you need help with?" placeholderTextColor={C.subtle} returnKeyType="search" style={styles.homeSearchInput} />
           {serviceSearch ? <Pressable accessibilityRole="button" accessibilityLabel="Clear service search" onPress={() => setServiceSearch("")}><Ionicons name="close-circle" size={18} color={C.subtle} /></Pressable> : null}
         </View>
+        <View style={styles.homeTrustLine}>
+          <Ionicons name="shield-checkmark" size={14} color={C.primary} />
+          <Text style={styles.homeTrustText}>Verified helpers</Text>
+          <View style={styles.homeTrustDot} />
+          <Text style={styles.homeTrustText}>No upfront payment</Text>
+        </View>
+
         {active ? (
           <View style={styles.activeRequestCard}>
             <View style={styles.activeRequestTop}>
@@ -1529,17 +1536,11 @@ function NativeApp() {
             </View>
             <Text style={styles.activeRequestTitle}>{activeTitle}</Text>
             <Text style={styles.activeRequestDescription}>{active.taskTitle} · {active.preferredWindow}</Text>
-            {active.helperId && active.helperName ? <View style={styles.activeRequestHelperRow}>
-              {active.helperPhotoUrl ? <Image source={{ uri: active.helperPhotoUrl }} style={styles.activeRequestHelperPhoto} /> : <Avatar initials={active.helperName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} />}
-              <View style={{ flex: 1 }}>
-                <Text style={styles.activeRequestHelperName}>{active.helperName}</Text>
-                <View style={styles.activeRequestVerified}><Ionicons name="shield-checkmark" size={12} color={C.primary} /><Text style={styles.activeRequestVerifiedText}>Verified helper</Text></View>
-              </View>
-            </View> : null}
+            <View style={styles.activeProgressRow}>{[0, 1, 2, 3].map((step) => { const reached = active.status === "matching" ? 1 : active.status === "assigned" ? 2 : active.status === "on_the_way" ? 3 : 4; return <View key={step} style={[styles.activeProgressSegment, step < reached && styles.activeProgressSegmentOn]} />; })}</View>
             <View style={styles.activeRequestFooter}>
-              <Text style={styles.activeRequestTrust}>{active.locationSharingActive ? "Live location is available" : active.helperId ? "Your helper has accepted" : "Matching with approved helpers nearby"}</Text>
+              <Text style={styles.activeRequestTrust}>{active.helperId ? "Verified helper assigned" : "Matching nearby helpers"}</Text>
               <Pressable accessibilityRole="button" onPress={() => openDetail(active, "home")} style={styles.activeTrackButton}>
-                <Text style={styles.activeTrackText}>Track</Text><Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
+                <Text style={styles.activeTrackText}>Track</Text><Ionicons name="arrow-forward" size={14} color={C.primary} />
               </Pressable>
             </View>
           </View>
@@ -1549,7 +1550,7 @@ function NativeApp() {
         <View style={styles.homeServicesGrid}>
           {visibleServices.map((service) => (
             <Pressable accessibilityRole="button" key={service.id} onPress={() => startCompose(service.id)} style={({ pressed }) => [styles.homeServiceTile, pressed && styles.pressed]}>
-              <ServiceIcon service={service} size={22} />
+              <ServiceIcon service={service} size={26} box={62} />
               <Text style={styles.homeServiceLabel} numberOfLines={1}>{service.shortName}</Text>
             </Pressable>
           ))}
@@ -1568,7 +1569,7 @@ function NativeApp() {
             <ServiceIcon service={serviceFor(lastCompleted.serviceId)} size={21} />
             <View style={{ flex: 1 }}>
               <Text style={styles.rowTitle}>{lastCompleted.taskTitle}</Text>
-              <Text style={styles.rowSub}>Last: {lastCompleted.requestedOn}{lastCompleted.agreedPriceMinor != null ? ` · ${formatNaira(lastCompleted.agreedPriceMinor)}` : ""}</Text>
+              <Text style={styles.rowSub}>Last completed · {lastCompleted.requestedOn}</Text>
             </View>
             <AppButton label="Rebook" compact variant="secondary" onPress={() => startCompose(lastCompleted.serviceId)} />
           </View>
@@ -1759,7 +1760,7 @@ function NativeApp() {
     if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" helperName={state.helperApplication?.fullName || state.customerName} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
     if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="My jobs" onBack={goBack} /><View style={styles.subPageContent}><Text style={styles.formTitle}>Live jobs unavailable</Text><Text style={styles.formSubtitle}>{helperSessionMessage}</Text><AppButton label="Refresh eligibility" onPress={() => { void refreshLiveHelperWork(); }} /></View></View>;
     const jobs = state.requests.filter((item) => item.helperId === currentHelper.id && item.status !== "cancelled");
-    return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}><View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>DEMO PREVIEW · Sample offers and jobs are stored only on this device.</Text></View><ScreenHeading title="Jobs" subtitle="Incoming requests and work you've accepted." /><SectionHeading title="New requests" />{!state.helperOnline ? <EmptyState icon="pause-circle-outline" title="You're offline" detail="Turn your status on from the Home tab." /> : eligibleRequests.length ? eligibleRequests.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="search-outline" title="No new requests" detail="Matching offers appear when your services and area fit." />}<SectionHeading title="Active jobs" />{jobs.length ? jobs.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="briefcase-outline" title="No active jobs" detail="Accepted requests will appear here." />}<SectionHeading title="Customer messages" action="View all" onAction={() => setView("inbox")} /><RequestChatsList chats={requestChats} loading={requestChatsLoading} onRefresh={() => { void refreshRequestChats(); }} onOpen={(offerId) => { void openRequestChat(offerId); }} /></ScrollView>;
+    return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}><View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>DEMO PREVIEW · Sample offers and jobs are stored only on this device.</Text></View><ScreenHeading title="Jobs" subtitle="Incoming requests and work you've accepted." /><SectionHeading title="New requests" />{!state.helperOnline ? <EmptyState icon="pause-circle-outline" title="You're offline" detail="Turn your status on from the Home tab." /> : eligibleRequests.length ? eligibleRequests.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="search-outline" title="No new requests" detail="Matching offers appear when your services and area fit." />}<SectionHeading title="Active jobs" />{jobs.length ? jobs.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="briefcase-outline" title="No active jobs" detail="Accepted requests will appear here." />}</ScrollView>;
   };
 
   const customerYou = () => {
@@ -1848,7 +1849,7 @@ function NativeApp() {
   if (view === "home") body = state.mode === "customer" ? customerHome() : helperHome();
   else if (view === "requests") body = state.mode === "customer" ? customerRequests() : helperRequests();
   else if (view === "routines") body = customerRequests();
-  else if (view === "inbox") body = state.mode === "customer" ? customerInbox() : <View style={styles.flex}><BackHeader title="Messages" onBack={() => setView("jobs")} /><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}><ScreenHeading title="Customer messages" subtitle="Keep service conversations and updates together." /><RequestChatsList chats={requestChats} loading={requestChatsLoading} onRefresh={() => { void refreshRequestChats(); }} onOpen={(offerId) => { void openRequestChat(offerId); }} /></ScrollView></View>;
+  else if (view === "inbox") body = state.mode === "customer" ? customerInbox() : <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}><ScreenHeading title="Messages" subtitle="Chat with customers about their service requests." /><RequestChatsList chats={requestChats} loading={requestChatsLoading} onRefresh={() => { void refreshRequestChats(); }} onOpen={(offerId) => { void openRequestChat(offerId); }} /></ScrollView>;
   else if (view === "request-chat") body = <RequestChatScreen chat={activeRequestChat} messages={activeRequestChatMessages} loading={requestChatLoading} sending={requestChatSending} currentUserId={currentAuthUserId} onBack={() => setView(requestChatReturnView)} onRefresh={() => { void refreshActiveRequestChat(); }} onSend={sendRequestChatText} onRealtimeMessage={(message) => setActiveRequestChatMessages((previous) => { const index = previous.findIndex((item) => item.id === message.id); if (index < 0) return [...previous,message]; const next = [...previous]; next[index] = message; return next; })} onAcceptPrice={acceptPriceInChat} onCounterPrice={counterPriceInChat} />;
   else if (view === "jobs") body = helperJobs();
   else if (view === "you") body = state.mode === "customer" ? customerYou() : helperYou();
@@ -1889,7 +1890,7 @@ function NativeApp() {
   else if (view === "earnings") body = <EarningsScreen showBack={false} onBack={goBack} onHelp={() => { setReturnTab("earnings"); setView("help-centre"); }} />;
   else if (view === "help-centre") body = <HelpCentreScreen mode={state.mode} onBack={goBack} onContact={openSupport} onCall={() => { void callOfficialSupport(); }} />;
 
-  const isTabView = ["home", "requests", "routines", "jobs", "earnings", "you"].includes(view) || (state.mode === "customer" && view === "inbox");
+  const isTabView = ["home", "requests", "routines", "jobs", "earnings", "you"].includes(view) || (view === "inbox");
   const tabs: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap; activeIcon: keyof typeof Ionicons.glyphMap }[] = state.mode === "customer"
     ? [
       { id: "home", label: "Home", icon: "home-outline", activeIcon: "home" },
@@ -1900,6 +1901,7 @@ function NativeApp() {
     : [
       { id: "home", label: "Home", icon: "home-outline", activeIcon: "home" },
       { id: "jobs", label: "Jobs", icon: "briefcase-outline", activeIcon: "briefcase" },
+      { id: "inbox", label: "Messages", icon: "chatbubble-ellipses-outline", activeIcon: "chatbubble-ellipses" },
       { id: "earnings", label: "Earnings", icon: "wallet-outline", activeIcon: "wallet" },
       { id: "you", label: "Account", icon: "person-outline", activeIcon: "person" }
     ];
@@ -3546,22 +3548,22 @@ const styles = StyleSheet.create({
   locationLine: { flexDirection: "row", alignItems: "center", marginTop: 7, gap: 5 },
   locationText: { color: C.secondary, fontSize: 12, fontWeight: "600" },
   homeActions: { flexDirection: "row", alignItems: "center", gap: 9 },
-  iconButton: { width: 42, height: 42, borderRadius: 15, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: C.line },
-  avatar: { width: 43, height: 43, borderRadius: 16, backgroundColor: "#DDEBE2", justifyContent: "center", alignItems: "center" },
-  avatarText: { color: C.primaryDark, fontSize: 14, fontWeight: "800" },
+  iconButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: C.line },
+  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.primary, justifyContent: "center", alignItems: "center" },
+  avatarText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
   heroCard: { backgroundColor: C.primaryDark, borderRadius: 23, padding: 19, overflow: "hidden", marginBottom: 25, position: "relative" },
   heroBadge: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 12 },
   heroBadgeText: { color: "#DDEFE5", fontSize: 9, letterSpacing: 1.2, fontWeight: "800" },
   heroTitle: { color: "#FFFFFF", fontSize: 21, lineHeight: 27, fontWeight: "700", maxWidth: "85%" },
   heroDescription: { color: "#D6E6DC", fontSize: 13, lineHeight: 19, maxWidth: "85%", marginTop: 7, marginBottom: 15 },
   heroDecoration: { position: "absolute", right: 12, bottom: 23, transform: [{ rotate: "-12deg" }] },
-  button: { minHeight: 49, borderRadius: 15, paddingHorizontal: 17, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 8 },
+  button: { minHeight: 52, borderRadius: 26, paddingHorizontal: 17, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 8 },
   buttonPrimary: { backgroundColor: C.primary },
-  buttonSecondary: { backgroundColor: C.primarySoft, borderWidth: 1, borderColor: "#D6E8DD" },
+  buttonSecondary: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
   buttonQuiet: { backgroundColor: C.surfaceMuted },
   buttonDanger: { backgroundColor: C.dangerSoft },
   buttonDisabled: { opacity: 0.45 },
-  buttonCompact: { minHeight: 37, borderRadius: 12, paddingHorizontal: 13, marginTop: 0 },
+  buttonCompact: { minHeight: 40, borderRadius: 20, paddingHorizontal: 13, marginTop: 0 },
   buttonText: { color: C.ink, fontSize: 14, fontWeight: "700" },
   buttonTextPrimary: { color: "#FFFFFF" },
   buttonTextDanger: { color: C.danger },
@@ -3589,19 +3591,19 @@ const styles = StyleSheet.create({
   requestStepDone: { backgroundColor: C.primary },
   requestStepEyebrow: { color: C.primary, fontSize: 10, fontWeight: "800", letterSpacing: 1, marginBottom: 8 },
   guidedServicesGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10, marginTop: 8, marginBottom: 12 },
-  guidedServiceOption: { width: "48.5%", minHeight: 66, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 10, paddingVertical: 10, borderRadius: 15, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
+  guidedServiceOption: { width: "48.5%", minHeight: 70, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
   guidedServiceOptionSelected: { borderColor: C.primary, backgroundColor: C.primarySoft, borderWidth: 1.5 },
   guidedServiceName: { flex: 1, color: C.ink, fontSize: 12, fontWeight: "700" },
   selectedServiceSummary: { flexDirection: "row", alignItems: "center", gap: 11, padding: 12, borderRadius: 15, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 10 },
   quickOptionWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 2, marginBottom: 14 },
-  quickOptionChip: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
-  quickOptionChipSelected: { borderColor: C.primary, backgroundColor: C.primarySoft },
+  quickOptionChip: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
+  quickOptionChipSelected: { borderColor: C.primary, backgroundColor: C.primary },
   quickOptionText: { color: C.secondary, fontSize: 11, fontWeight: "600" },
-  quickOptionTextSelected: { color: C.primary, fontWeight: "800" },
+  quickOptionTextSelected: { color: "#FFFFFF", fontWeight: "700" },
   formSectionDivider: { height: 1, backgroundColor: C.line, marginVertical: 16 },
   priceTrustNote: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 12, backgroundColor: C.primarySoft, borderRadius: 14, marginTop: 10, marginBottom: 10 },
   reviewPriceLabel: { color: C.secondary, fontSize: 11, fontWeight: "700" },
-  catalogueSearch: { minHeight: 50, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, borderRadius: 999, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 12 },
+  catalogueSearch: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 18, borderRadius: 999, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 12 },
   catalogueSearchInput: { flex: 1, minHeight: 48, color: C.ink, fontSize: 13, paddingVertical: 8 },
   catalogueCategories: { flexDirection: "row", gap: 8, marginBottom: 16 },
   catalogueCategory: { minHeight: 34, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: "center", justifyContent: "center" },
@@ -3609,58 +3611,56 @@ const styles = StyleSheet.create({
   catalogueCategoryText: { color: C.secondary, fontSize: 11, fontWeight: "700" },
   catalogueCategoryTextActive: { color: "#FFFFFF" },
   catalogueGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10 },
-  catalogueCard: { width: "48.5%", minHeight: 142, padding: 12, borderRadius: 17, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, justifyContent: "space-between" },
+  catalogueCard: { width: "48.5%", minHeight: 142, padding: 14, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, justifyContent: "space-between" },
   catalogueCardTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   catalogueCardName: { color: C.ink, fontSize: 13, fontWeight: "800", marginTop: 10 },
   catalogueCardDescription: { color: C.secondary, fontSize: 10, lineHeight: 15, marginTop: 4, minHeight: 30 },
   catalogueCardPrice: { color: C.primary, fontSize: 10, fontWeight: "800", marginTop: 7 },
   catalogueFootnote: { color: C.secondary, fontSize: 10, lineHeight: 15, textAlign: "center", marginTop: 18 },
-  homeSearch: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 15, borderRadius: 17, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 10 },
+  homeSearch: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 18, borderRadius: 26, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 10 },
   homeSearchInput: { flex: 1, minHeight: 48, color: C.ink, fontSize: 14, paddingVertical: 8 },
   homeTrustLine: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 7, paddingHorizontal: 3 },
   homeTrustText: { color: C.secondary, fontSize: 10, fontWeight: "600" },
   homeTrustDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: C.subtle, marginHorizontal: 2 },
-  activeRequestCard: { backgroundColor: C.primarySoft, borderRadius: 20, padding: 16, marginTop: 12, borderWidth: 1, borderColor: "#D5E7DC" },
+  activeRequestCard: { backgroundColor: C.primary, borderRadius: 22, padding: 18, marginTop: 12, overflow: "hidden" },
   activeRequestTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  activeRequestEyebrow: { color: C.primary, fontSize: 9, fontWeight: "800", letterSpacing: 1 },
-  activeRequestLiveDot: { width: 8, height: 8, borderRadius: 5, backgroundColor: C.primary },
-  activeRequestTitle: { color: C.ink, fontSize: 16, lineHeight: 22, fontWeight: "800", marginTop: 9 },
-  activeRequestDescription: { color: C.secondary, fontSize: 11, marginTop: 4 },
-  activeRequestHelperRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingTop: 12, marginTop: 11, borderTopWidth: 1, borderTopColor: "#D3E5D9" },
-  activeRequestHelperPhoto: { width: 42, height: 42, borderRadius: 15, backgroundColor: C.surfaceMuted },
-  activeRequestHelperName: { color: C.ink, fontSize: 12, fontWeight: "800" },
-  activeRequestVerified: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 3 },
-  activeRequestVerifiedText: { color: C.primary, fontSize: 10, fontWeight: "700" },
+  activeRequestEyebrow: { color: "#D9EEE4", fontSize: 9, fontWeight: "800", letterSpacing: 1 },
+  activeRequestLiveDot: { width: 8, height: 8, borderRadius: 5, backgroundColor: "#F4A52B" },
+  activeRequestTitle: { color: "#FFFFFF", fontSize: 17, lineHeight: 22, fontWeight: "800", marginTop: 9 },
+  activeRequestDescription: { color: "#D7E9E0", fontSize: 11, marginTop: 4 },
   activeRequestFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 14 },
-  activeRequestTrust: { color: C.secondary, fontSize: 10, fontWeight: "600", flex: 1, paddingRight: 8 },
-  activeTrackButton: { backgroundColor: C.primary, borderRadius: 999, minHeight: 36, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 6 },
-  activeTrackText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
+  activeRequestTrust: { color: "#D7E9E0", fontSize: 10, fontWeight: "600" },
+  activeProgressRow: { flexDirection: "row", gap: 6, marginTop: 12 },
+  activeProgressSegment: { flex: 1, height: 5, borderRadius: 3, backgroundColor: C.primaryMid },
+  activeProgressSegmentOn: { backgroundColor: C.sun },
+  activeTrackButton: { backgroundColor: "#FFFFFF", borderRadius: 999, minHeight: 34, paddingHorizontal: 13, flexDirection: "row", alignItems: "center", gap: 6 },
+  activeTrackText: { color: C.primary, fontSize: 11, fontWeight: "800" },
   homeServicesGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10, marginTop: 2 },
-  homeServiceTile: { width: "23.5%", minHeight: 91, borderRadius: 16, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", paddingHorizontal: 5, paddingVertical: 10, gap: 7 },
-  homeServiceLabel: { color: C.ink, fontSize: 10, fontWeight: "700" },
-  homeMoreTile: { backgroundColor: C.surfaceMuted, borderStyle: "dashed" },
-  homeMoreIcon: { width: 43, height: 43, borderRadius: 14, backgroundColor: C.line, alignItems: "center", justifyContent: "center" },
+  homeServiceTile: { width: "23.5%", minHeight: 94, alignItems: "center", justifyContent: "flex-start", paddingHorizontal: 2, paddingVertical: 4, gap: 8 },
+  homeServiceLabel: { color: C.ink, fontSize: 11, fontWeight: "600" },
+  homeMoreTile: {},
+  homeMoreIcon: { width: 62, height: 62, borderRadius: 20, backgroundColor: C.surfaceMuted, alignItems: "center", justifyContent: "center" },
   serviceSearchEmpty: { width: "100%", paddingVertical: 14, paddingHorizontal: 8 },
-  rebookCard: { flexDirection: "row", alignItems: "center", gap: 11, padding: 13, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 17 },
-  routineHintCard: { flexDirection: "row", alignItems: "flex-start", backgroundColor: C.amberSoft, borderRadius: 15, padding: 14, marginTop: 14, gap: 10 },
+  rebookCard: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 20 },
+  routineHintCard: { flexDirection: "row", alignItems: "flex-start", backgroundColor: C.amberSoft, borderRadius: 18, padding: 14, marginTop: 14, gap: 10 },
   routineHintTitle: { color: C.ink, fontSize: 12, fontWeight: "800" },
   routineHintText: { color: C.secondary, fontSize: 11, lineHeight: 16, marginTop: 3, marginBottom: 8 },
   routineHintDismiss: { width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.7)" },
-  messageSegments: { flexDirection: "row", backgroundColor: C.surfaceMuted, padding: 4, borderRadius: 14, marginBottom: 14 },
-  messageSegment: { flex: 1, minHeight: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  messageSegments: { flexDirection: "row", backgroundColor: "#EFEBE2", padding: 4, borderRadius: 22, marginBottom: 14 },
+  messageSegment: { flex: 1, minHeight: 38, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   messageSegmentActive: { backgroundColor: C.surface, elevation: 1 },
   messageSegmentText: { color: C.secondary, fontSize: 11, fontWeight: "700" },
   messageSegmentTextActive: { color: C.primary },
   helperContactActions: { flexDirection: "row", gap: 8, marginTop: 8 },
   safetyShortcut: { flexDirection: "row", alignItems: "center", gap: 7, minHeight: 42, paddingHorizontal: 4, marginTop: 8 },
   safetyShortcutText: { flex: 1, color: C.primary, fontSize: 11, fontWeight: "800" },
-  helperContactCard: { flexDirection: "row", alignItems: "center", gap: 9, padding: 12, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 16, marginBottom: 9 },
+  helperContactCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 22, marginBottom: 9 },
   helperContactAvatar: { width: 43, height: 43, borderRadius: 22, backgroundColor: C.surfaceMuted },
   helperContactName: { color: C.ink, fontSize: 12, fontWeight: "800" },
   helperContactDetail: { color: C.secondary, fontSize: 10, marginTop: 2 },
   helperContactStatus: { color: C.primary, fontSize: 9, fontWeight: "700", marginTop: 3 },
-  helperContactAction: { width: 34, height: 34, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
-  helperWhatsAppAction: { width: 34, height: 34, borderRadius: 12, backgroundColor: "#25A45A", alignItems: "center", justifyContent: "center" },
+  helperContactAction: { width: 38, height: 38, borderRadius: 19, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
+  helperWhatsAppAction: { width: 38, height: 38, borderRadius: 19, backgroundColor: "#25A45A", alignItems: "center", justifyContent: "center" },
   messageEmptyCard: { alignItems: "center", padding: 20, borderWidth: 1, borderColor: C.line, borderRadius: 17, backgroundColor: C.surface, marginBottom: 15 },
   messageEmptyIcon: { width: 50, height: 50, borderRadius: 16, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 10 },
   messageSectionSub: { color: C.secondary, fontSize: 10, lineHeight: 15, marginTop: 4, marginBottom: 9 },
@@ -3686,13 +3686,13 @@ const styles = StyleSheet.create({
   helpTopicText: { color: C.ink, fontSize: 10, fontWeight: "700" },
   helpTopicTextActive: { color: "#FFFFFF" },
   faqCategory: { color: C.primary, fontSize: 9, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.7, marginBottom: 3 },
-  helpContactCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 13, backgroundColor: C.primarySoft, borderRadius: 16, marginTop: 17, marginBottom: 6 },
+  helpContactCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 15, backgroundColor: C.primary, borderRadius: 22, marginTop: 17, marginBottom: 6 },
   helpContactIcon: { width: 40, height: 40, borderRadius: 13, backgroundColor: C.surface, alignItems: "center", justifyContent: "center" },
   helpContactTitle: { color: C.ink, fontSize: 12, fontWeight: "800" },
   helpContactText: { color: C.secondary, fontSize: 10, lineHeight: 15, marginTop: 3 },
   addressPrivacyNote: { flexDirection: "row", alignItems: "flex-start", gap: 8, padding: 12, backgroundColor: C.primarySoft, borderRadius: 14, marginTop: 10, marginBottom: 9 },
-  savedAddressCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginBottom: 8 },
-  savedAddressIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
+  savedAddressCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginBottom: 8 },
+  savedAddressIcon: { width: 42, height: 42, borderRadius: 21, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   savedAddressLabel: { color: C.secondary, fontSize: 9, fontWeight: "800", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.6 },
   savedAddressValue: { color: C.ink, fontSize: 11, lineHeight: 16, fontWeight: "600" },
   savedAddressRemove: { width: 34, height: 34, borderRadius: 11, backgroundColor: C.dangerSoft, alignItems: "center", justifyContent: "center" },
@@ -3739,7 +3739,7 @@ const styles = StyleSheet.create({
   accountSwitchIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   accountSignOut: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 17 },
   accountSignOutText: { color: C.danger, fontSize: 12, fontWeight: "800" },
-  activityRequestCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 18, padding: 13, marginBottom: 10 },
+  activityRequestCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 22, padding: 16, marginBottom: 10 },
   activityRequestMeta: { color: C.secondary, fontSize: 10, fontWeight: "700", marginTop: 4 },
   activityAddressRow: { flexDirection: "row", alignItems: "flex-start", gap: 6, marginTop: 10 },
   activityAddressText: { flex: 1, color: C.secondary, fontSize: 11, lineHeight: 16 },
@@ -3758,8 +3758,8 @@ const styles = StyleSheet.create({
   routineTemplateCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 13, borderWidth: 1, borderColor: C.line, borderRadius: 16, backgroundColor: C.surface, marginBottom: 9 },
   routineStartPill: { paddingHorizontal: 13, paddingVertical: 8, backgroundColor: C.primarySoft, borderRadius: 999 },
   routineStartText: { color: C.primary, fontSize: 11, fontWeight: "800" },
-  activitySegments: { flexDirection: "row", backgroundColor: C.surfaceMuted, padding: 4, borderRadius: 14, marginBottom: 14 },
-  activitySegment: { flex: 1, minHeight: 38, borderRadius: 11, alignItems: "center", justifyContent: "center" },
+  activitySegments: { flexDirection: "row", backgroundColor: "#EFEBE2", padding: 4, borderRadius: 22, marginBottom: 14 },
+  activitySegment: { flex: 1, minHeight: 40, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   activitySegmentActive: { backgroundColor: C.surface, shadowColor: "#000000", shadowOpacity: 0.06, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
   activitySegmentText: { color: C.secondary, fontSize: 12, fontWeight: "700" },
   activitySegmentTextActive: { color: C.primary },
@@ -3783,23 +3783,23 @@ const styles = StyleSheet.create({
   rowTitle: { color: C.ink, fontSize: 13, fontWeight: "700" },
   rowSub: { color: C.secondary, fontSize: 11, lineHeight: 16, marginTop: 3 },
   screenHeading: { flexDirection: "row", alignItems: "center", paddingBottom: 16, marginBottom: 4, gap: 12 },
-  screenTitle: { color: C.ink, fontSize: 22, fontWeight: "700", letterSpacing: -0.4 },
+  screenTitle: { color: C.ink, fontSize: 26, fontWeight: "700", letterSpacing: -0.4 },
   screenSubtitle: { color: C.secondary, fontSize: 12, lineHeight: 17, marginTop: 4 },
   filterRow: { flexDirection: "row", gap: 8, marginBottom: 13 },
-  filterChip: { borderRadius: 13, paddingHorizontal: 15, paddingVertical: 9, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
-  filterChipActive: { backgroundColor: C.primarySoft, borderColor: "#D0E4D7" },
+  filterChip: { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
+  filterChipActive: { backgroundColor: C.primary, borderColor: C.primary },
   filterText: { color: C.secondary, fontSize: 12, fontWeight: "600" },
-  filterTextActive: { color: C.primary, fontWeight: "800" },
+  filterTextActive: { color: "#FFFFFF", fontWeight: "700" },
   requestCard: { backgroundColor: C.surface, borderRadius: 18, borderWidth: 1, borderColor: C.line, padding: 15, marginBottom: 10 },
   requestCardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
-  statusPill: { flexDirection: "row", gap: 5, alignItems: "center", borderRadius: 30, paddingHorizontal: 9, paddingVertical: 6 },
+  statusPill: { flexDirection: "row", gap: 6, alignItems: "center", borderRadius: 30, paddingHorizontal: 11, paddingVertical: 6 },
   statusDot: { width: 6, height: 6, borderRadius: 3 },
   statusText: { fontSize: 10, fontWeight: "700" },
-  emptyState: { alignItems: "center", paddingHorizontal: 22, paddingVertical: 32, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 18, marginTop: 5 },
-  emptyIcon: { width: 55, height: 55, borderRadius: 19, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 12 },
+  emptyState: { alignItems: "center", paddingHorizontal: 22, paddingVertical: 34, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 24, marginTop: 5 },
+  emptyIcon: { width: 68, height: 68, borderRadius: 34, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 12 },
   emptyTitle: { fontSize: 15, fontWeight: "700", color: C.ink, textAlign: "center" },
   emptyDetail: { color: C.secondary, fontSize: 12, lineHeight: 18, textAlign: "center", marginTop: 6, marginBottom: 14 },
-  infoStrip: { flexDirection: "row", alignItems: "center", gap: 10, padding: 13, borderRadius: 15, backgroundColor: C.primarySoft, marginBottom: 14 },
+  infoStrip: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14, borderRadius: 18, backgroundColor: C.primarySoft, marginBottom: 14 },
   infoStripText: { color: C.primaryDark, fontSize: 11, lineHeight: 16, flex: 1 },
   profileCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 18, padding: 15, marginBottom: 15 },
   profileName: { color: C.ink, fontSize: 16, fontWeight: "700" },
@@ -3824,7 +3824,7 @@ const styles = StyleSheet.create({
   helperStatLabel: { color: C.subtle, fontSize: 9, marginTop: 4, textAlign: "center" },
   statDivider: { width: 1, height: 28, backgroundColor: C.line },
   backHeader: { minHeight: 56, paddingHorizontal: 17, flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderBottomColor: C.line, backgroundColor: C.background },
-  backButton: { width: 39, height: 39, borderRadius: 13, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center" },
+  backButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center" },
   backTitle: { flex: 1, color: C.ink, fontSize: 16, fontWeight: "700", textAlign: "center" },
   backRight: { width: 39 },
   formTitle: { color: C.ink, fontSize: 21, lineHeight: 27, fontWeight: "700", marginBottom: 5 },
@@ -3852,7 +3852,7 @@ const styles = StyleSheet.create({
   noticeText: { color: C.primaryDark, fontSize: 11, lineHeight: 17, flex: 1 },
   formFootnote: { color: C.subtle, fontSize: 10, lineHeight: 15, textAlign: "center", marginTop: 11 },
   detailIntro: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, marginBottom: 8 },
-  detailCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 17, padding: 15, marginBottom: 11 },
+  detailCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 22, padding: 16, marginBottom: 11 },
   progressSteps: { marginTop: 17, paddingLeft: 2 },
   progressStep: { minHeight: 36, flexDirection: "row", alignItems: "flex-start", gap: 10 },
   progressStepDot: { width: 17, height: 17, borderRadius: 9, borderWidth: 1.5, borderColor: "#C9D2CB", backgroundColor: C.surface, alignItems: "center", justifyContent: "center", zIndex: 1 },
@@ -4010,9 +4010,9 @@ const styles = StyleSheet.create({
   safetyWarningText: { color: C.secondary, fontSize: 10, lineHeight: 16, flex: 1 },
   tabBar: { minHeight: 66, backgroundColor: C.surface, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 7, paddingHorizontal: 9, flexDirection: "row", justifyContent: "space-around", alignItems: "center" },
   tabItem: { flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 2 },
-  tabIconWrap: { width: 38, height: 29, borderRadius: 11, alignItems: "center", justifyContent: "center" },
+  tabIconWrap: { width: 54, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
   tabIconActive: { backgroundColor: C.primarySoft },
-  tabLabel: { color: C.subtle, fontSize: 9, fontWeight: "600", marginTop: 3 },
+  tabLabel: { color: C.subtle, fontSize: 10, fontWeight: "600", marginTop: 3 },
   tabLabelActive: { color: C.primary, fontWeight: "800" },
 
 });
