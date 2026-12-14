@@ -1521,13 +1521,6 @@ function NativeApp() {
           <TextInput accessibilityLabel="Search services" value={serviceSearch} onChangeText={setServiceSearch} placeholder="What do you need help with?" placeholderTextColor={C.subtle} returnKeyType="search" style={styles.homeSearchInput} />
           {serviceSearch ? <Pressable accessibilityRole="button" accessibilityLabel="Clear service search" onPress={() => setServiceSearch("")}><Ionicons name="close-circle" size={18} color={C.subtle} /></Pressable> : null}
         </View>
-        <View style={styles.homeTrustLine}>
-          <Ionicons name="shield-checkmark" size={14} color={C.primary} />
-          <Text style={styles.homeTrustText}>Verified helpers</Text>
-          <View style={styles.homeTrustDot} />
-          <Text style={styles.homeTrustText}>No upfront payment</Text>
-        </View>
-
         {active ? (
           <View style={styles.activeRequestCard}>
             <View style={styles.activeRequestTop}>
@@ -1536,11 +1529,17 @@ function NativeApp() {
             </View>
             <Text style={styles.activeRequestTitle}>{activeTitle}</Text>
             <Text style={styles.activeRequestDescription}>{active.taskTitle} · {active.preferredWindow}</Text>
-            <View style={styles.activeProgressRow}>{[0, 1, 2, 3].map((step) => { const reached = active.status === "matching" ? 1 : active.status === "assigned" ? 2 : active.status === "on_the_way" ? 3 : 4; return <View key={step} style={[styles.activeProgressSegment, step < reached && styles.activeProgressSegmentOn]} />; })}</View>
+            {active.helperId && active.helperName ? <View style={styles.activeRequestHelperRow}>
+              {active.helperPhotoUrl ? <Image source={{ uri: active.helperPhotoUrl }} style={styles.activeRequestHelperPhoto} /> : <Avatar initials={active.helperName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} />}
+              <View style={{ flex: 1 }}>
+                <Text style={styles.activeRequestHelperName}>{active.helperName}</Text>
+                <View style={styles.activeRequestVerified}><Ionicons name="shield-checkmark" size={12} color={C.primary} /><Text style={styles.activeRequestVerifiedText}>Verified helper</Text></View>
+              </View>
+            </View> : null}
             <View style={styles.activeRequestFooter}>
-              <Text style={styles.activeRequestTrust}>{active.helperId ? "Verified helper assigned" : "Matching nearby helpers"}</Text>
+              <Text style={styles.activeRequestTrust}>{active.locationSharingActive ? "Live location is available" : active.helperId ? "Your helper has accepted" : "Matching with approved helpers nearby"}</Text>
               <Pressable accessibilityRole="button" onPress={() => openDetail(active, "home")} style={styles.activeTrackButton}>
-                <Text style={styles.activeTrackText}>Track</Text><Ionicons name="arrow-forward" size={14} color={C.primary} />
+                <Text style={styles.activeTrackText}>Track</Text><Ionicons name="arrow-forward" size={14} color="#FFFFFF" />
               </Pressable>
             </View>
           </View>
@@ -1569,7 +1568,7 @@ function NativeApp() {
             <ServiceIcon service={serviceFor(lastCompleted.serviceId)} size={21} />
             <View style={{ flex: 1 }}>
               <Text style={styles.rowTitle}>{lastCompleted.taskTitle}</Text>
-              <Text style={styles.rowSub}>Last completed · {lastCompleted.requestedOn}</Text>
+              <Text style={styles.rowSub}>Last: {lastCompleted.requestedOn}{lastCompleted.agreedPriceMinor != null ? ` · ${formatNaira(lastCompleted.agreedPriceMinor)}` : ""}</Text>
             </View>
             <AppButton label="Rebook" compact variant="secondary" onPress={() => startCompose(lastCompleted.serviceId)} />
           </View>
@@ -1760,7 +1759,7 @@ function NativeApp() {
     if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" helperName={state.helperApplication?.fullName || state.customerName} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
     if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="My jobs" onBack={goBack} /><View style={styles.subPageContent}><Text style={styles.formTitle}>Live jobs unavailable</Text><Text style={styles.formSubtitle}>{helperSessionMessage}</Text><AppButton label="Refresh eligibility" onPress={() => { void refreshLiveHelperWork(); }} /></View></View>;
     const jobs = state.requests.filter((item) => item.helperId === currentHelper.id && item.status !== "cancelled");
-    return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}><View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>DEMO PREVIEW · Sample offers and jobs are stored only on this device.</Text></View><ScreenHeading title="Jobs" subtitle="Incoming requests and work you've accepted." /><SectionHeading title="New requests" />{!state.helperOnline ? <EmptyState icon="pause-circle-outline" title="You're offline" detail="Turn your status on from the Home tab." /> : eligibleRequests.length ? eligibleRequests.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="search-outline" title="No new requests" detail="Matching offers appear when your services and area fit." />}<SectionHeading title="Active jobs" />{jobs.length ? jobs.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="briefcase-outline" title="No active jobs" detail="Accepted requests will appear here." />}</ScrollView>;
+    return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}><View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>DEMO PREVIEW · Sample offers and jobs are stored only on this device.</Text></View><ScreenHeading title="Jobs" subtitle="Incoming requests and work you've accepted." /><SectionHeading title="New requests" />{!state.helperOnline ? <EmptyState icon="pause-circle-outline" title="You're offline" detail="Turn your status on from the Home tab." /> : eligibleRequests.length ? eligibleRequests.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="search-outline" title="No new requests" detail="Matching offers appear when your services and area fit." />}<SectionHeading title="Active jobs" />{jobs.length ? jobs.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="briefcase-outline" title="No active jobs" detail="Accepted requests will appear here." />}<SectionHeading title="Customer messages" action="View all" onAction={() => setView("inbox")} /><RequestChatsList chats={requestChats} loading={requestChatsLoading} onRefresh={() => { void refreshRequestChats(); }} onOpen={(offerId) => { void openRequestChat(offerId); }} /></ScrollView>;
   };
 
   const customerYou = () => {
@@ -1849,7 +1848,7 @@ function NativeApp() {
   if (view === "home") body = state.mode === "customer" ? customerHome() : helperHome();
   else if (view === "requests") body = state.mode === "customer" ? customerRequests() : helperRequests();
   else if (view === "routines") body = customerRequests();
-  else if (view === "inbox") body = state.mode === "customer" ? customerInbox() : <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}><ScreenHeading title="Messages" subtitle="Chat with customers about their service requests." /><RequestChatsList chats={requestChats} loading={requestChatsLoading} onRefresh={() => { void refreshRequestChats(); }} onOpen={(offerId) => { void openRequestChat(offerId); }} /></ScrollView>;
+  else if (view === "inbox") body = state.mode === "customer" ? customerInbox() : <View style={styles.flex}><BackHeader title="Messages" onBack={() => setView("jobs")} /><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}><ScreenHeading title="Customer messages" subtitle="Keep service conversations and updates together." /><RequestChatsList chats={requestChats} loading={requestChatsLoading} onRefresh={() => { void refreshRequestChats(); }} onOpen={(offerId) => { void openRequestChat(offerId); }} /></ScrollView></View>;
   else if (view === "request-chat") body = <RequestChatScreen chat={activeRequestChat} messages={activeRequestChatMessages} loading={requestChatLoading} sending={requestChatSending} currentUserId={currentAuthUserId} onBack={() => setView(requestChatReturnView)} onRefresh={() => { void refreshActiveRequestChat(); }} onSend={sendRequestChatText} onRealtimeMessage={(message) => setActiveRequestChatMessages((previous) => { const index = previous.findIndex((item) => item.id === message.id); if (index < 0) return [...previous,message]; const next = [...previous]; next[index] = message; return next; })} onAcceptPrice={acceptPriceInChat} onCounterPrice={counterPriceInChat} />;
   else if (view === "jobs") body = helperJobs();
   else if (view === "you") body = state.mode === "customer" ? customerYou() : helperYou();
@@ -1890,7 +1889,7 @@ function NativeApp() {
   else if (view === "earnings") body = <EarningsScreen showBack={false} onBack={goBack} onHelp={() => { setReturnTab("earnings"); setView("help-centre"); }} />;
   else if (view === "help-centre") body = <HelpCentreScreen mode={state.mode} onBack={goBack} onContact={openSupport} onCall={() => { void callOfficialSupport(); }} />;
 
-  const isTabView = ["home", "requests", "routines", "jobs", "earnings", "you"].includes(view) || (view === "inbox");
+  const isTabView = ["home", "requests", "routines", "jobs", "earnings", "you"].includes(view) || (state.mode === "customer" && view === "inbox");
   const tabs: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap; activeIcon: keyof typeof Ionicons.glyphMap }[] = state.mode === "customer"
     ? [
       { id: "home", label: "Home", icon: "home-outline", activeIcon: "home" },
@@ -1901,7 +1900,6 @@ function NativeApp() {
     : [
       { id: "home", label: "Home", icon: "home-outline", activeIcon: "home" },
       { id: "jobs", label: "Jobs", icon: "briefcase-outline", activeIcon: "briefcase" },
-      { id: "inbox", label: "Messages", icon: "chatbubble-ellipses-outline", activeIcon: "chatbubble-ellipses" },
       { id: "earnings", label: "Earnings", icon: "wallet-outline", activeIcon: "wallet" },
       { id: "you", label: "Account", icon: "person-outline", activeIcon: "person" }
     ];
@@ -3622,19 +3620,21 @@ const styles = StyleSheet.create({
   homeTrustLine: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 7, paddingHorizontal: 3 },
   homeTrustText: { color: C.secondary, fontSize: 10, fontWeight: "600" },
   homeTrustDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: C.subtle, marginHorizontal: 2 },
-  activeRequestCard: { backgroundColor: C.primary, borderRadius: 22, padding: 18, marginTop: 12, overflow: "hidden" },
+  activeRequestCard: { backgroundColor: C.primarySoft, borderRadius: 20, padding: 16, marginTop: 12, borderWidth: 1, borderColor: "#D5E7DC" },
   activeRequestTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  activeRequestEyebrow: { color: "#D9EEE4", fontSize: 9, fontWeight: "800", letterSpacing: 1 },
-  activeRequestLiveDot: { width: 8, height: 8, borderRadius: 5, backgroundColor: "#F4A52B" },
-  activeRequestTitle: { color: "#FFFFFF", fontSize: 17, lineHeight: 22, fontWeight: "800", marginTop: 9 },
-  activeRequestDescription: { color: "#D7E9E0", fontSize: 11, marginTop: 4 },
+  activeRequestEyebrow: { color: C.primary, fontSize: 9, fontWeight: "800", letterSpacing: 1 },
+  activeRequestLiveDot: { width: 8, height: 8, borderRadius: 5, backgroundColor: C.primary },
+  activeRequestTitle: { color: C.ink, fontSize: 16, lineHeight: 22, fontWeight: "800", marginTop: 9 },
+  activeRequestDescription: { color: C.secondary, fontSize: 11, marginTop: 4 },
+  activeRequestHelperRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingTop: 12, marginTop: 11, borderTopWidth: 1, borderTopColor: "#D3E5D9" },
+  activeRequestHelperPhoto: { width: 42, height: 42, borderRadius: 15, backgroundColor: C.surfaceMuted },
+  activeRequestHelperName: { color: C.ink, fontSize: 12, fontWeight: "800" },
+  activeRequestVerified: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 3 },
+  activeRequestVerifiedText: { color: C.primary, fontSize: 10, fontWeight: "700" },
   activeRequestFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 14 },
-  activeRequestTrust: { color: "#D7E9E0", fontSize: 10, fontWeight: "600" },
-  activeProgressRow: { flexDirection: "row", gap: 6, marginTop: 12 },
-  activeProgressSegment: { flex: 1, height: 5, borderRadius: 3, backgroundColor: C.primaryMid },
-  activeProgressSegmentOn: { backgroundColor: C.sun },
-  activeTrackButton: { backgroundColor: "#FFFFFF", borderRadius: 999, minHeight: 34, paddingHorizontal: 13, flexDirection: "row", alignItems: "center", gap: 6 },
-  activeTrackText: { color: C.primary, fontSize: 11, fontWeight: "800" },
+  activeRequestTrust: { color: C.secondary, fontSize: 10, fontWeight: "600", flex: 1, paddingRight: 8 },
+  activeTrackButton: { backgroundColor: C.primary, borderRadius: 999, minHeight: 36, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 6 },
+  activeTrackText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
   homeServicesGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10, marginTop: 2 },
   homeServiceTile: { width: "23.5%", minHeight: 94, alignItems: "center", justifyContent: "flex-start", paddingHorizontal: 2, paddingVertical: 4, gap: 8 },
   homeServiceLabel: { color: C.ink, fontSize: 11, fontWeight: "600" },
