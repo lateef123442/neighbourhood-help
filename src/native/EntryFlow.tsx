@@ -31,7 +31,7 @@ interface Props {
   onHelperDemo: () => void;
   onHelperApplication: (application: HelperApplicationDraft) => Promise<void>;
 }
-type Route = "welcome" | "login" | "email-login" | "signup" | "forgot" | "forgot-sent" | "verification-pending" | "onboarding" | "helper-application" | "helper-review";
+type Route = "welcome" | "login" | "signup" | "forgot" | "forgot-sent" | "verification-pending" | "onboarding" | "helper-application" | "helper-review";
 
 
 function PrimaryButton({ label, onPress, secondary = false, icon, disabled = false }: { label: string; onPress: () => void; secondary?: boolean; icon?: keyof typeof Ionicons.glyphMap; disabled?: boolean }) {
@@ -357,54 +357,29 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     </View>
     <PrimaryButton label="Continue with phone number" icon="call-outline" onPress={startSignup} />
     <PrimaryButton label="Continue with Google" secondary icon="logo-google" onPress={() => Alert.alert("Google sign-in isn't connected yet", "Use your phone number to begin account setup. Google sign-in will be available after its provider is configured.")} />
-    <View style={s.authSwitch}><Text style={s.authSwitchText}>Already have an account?</Text><Pressable accessibilityRole="button" onPress={() => setRoute("email-login")}><Text style={s.authSwitchAction}>Log in</Text></Pressable></View>
+    <View style={s.authSwitch}><Text style={s.authSwitchText}>Already have an account?</Text><Pressable accessibilityRole="button" onPress={() => setRoute("login")}><Text style={s.authSwitchAction}>Log in</Text></Pressable></View>
     <Pressable accessibilityRole="button" onPress={() => { setName(""); setEmail(""); setPhone(""); setHelperStep(0); setRoute("helper-application"); }} style={s.helperLink}><Ionicons name="briefcase-outline" size={17} color={C.primary} /><Text style={s.helperLinkText}>Want to earn? Join as a helper</Text><Ionicons name="chevron-forward" size={16} color={C.primary} /></Pressable>
     {hasApplication ? <Pressable accessibilityRole="button" onPress={() => setRoute("helper-review")} style={s.reviewLink}><Text style={s.reviewLinkText}>Check my helper application status</Text><Ionicons name="chevron-forward" size={15} color={C.primary} /></Pressable> : null}
     <Pressable accessibilityRole="button" onPress={onExploreDemo} style={s.demoLink}><Text style={s.demoLinkText}>Explore app preview</Text></Pressable>
     <Text style={s.bottomNote}>Phone-first account setup is shown here. SMS OTP and Google authentication still need provider configuration; account creation currently uses email confirmation.</Text>
   </Animated.ScrollView>;
-  if (route === "login") return <AnimatedKeyboardAvoidingView style={[s.phoneLoginScreen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.phoneLoginPage} showsVerticalScrollIndicator={false}>
-      <View style={s.phoneLoginMain}>
-        <Text style={s.phoneLoginTitle}>Enter your number</Text>
-        <View style={s.phoneNumberField}>
-          <View style={s.phoneCountry}>
-            <Text accessibilityLabel="Nigeria" style={s.phoneFlag}>🇳🇬</Text>
-            <Ionicons name="chevron-down" size={17} color="#7C8580" />
-          </View>
-          <Text style={s.phoneCountryCode}>+234</Text>
-          <TextInput accessibilityLabel="Nigerian phone number" value={phone} onChangeText={(value) => setPhone(normalizeNigeriaPhoneInput(value))} placeholder="8012345678" placeholderTextColor="#858D88" keyboardType="phone-pad" maxLength={10} returnKeyType="done" onSubmitEditing={continueWithPhone} style={s.phoneNumberInput} />
-        </View>
-        <PrimaryButton label="Continue" disabled={authSubmitting} onPress={continueWithPhone} />
-        <View style={s.phoneOrDivider}><View style={s.phoneDividerLine} /><Text style={s.phoneOrText}>Or</Text><View style={s.phoneDividerLine} /></View>
-        <Pressable accessibilityRole="button" onPress={() => Alert.alert("Google sign-in isn't connected yet", "Google authentication will be available after its provider is configured.")} style={({ pressed }) => [s.phoneSocialButton, pressed && s.pressed]}>
-          <Ionicons name="logo-google" size={25} color="#4285F4" /><Text style={s.phoneSocialText}>Sign in with Google</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => Alert.alert("Facebook sign-in isn't connected yet", "Facebook authentication will be available after its provider is configured.")} style={({ pressed }) => [s.phoneSocialButton, pressed && s.pressed]}>
-          <Ionicons name="logo-facebook" size={25} color="#1877F2" /><Text style={s.phoneSocialText}>Sign in with Facebook</Text>
-        </Pressable>
-      </View>
-      <View style={s.phoneLoginFooter}>
-        <Text style={s.phoneLegalText}>By continuing, you agree to our <Text style={s.phoneLegalEmphasis}>Terms & Conditions</Text>, acknowledge our <Text style={s.phoneLegalEmphasis}>Privacy Policy</Text>, and confirm that you are at least 18 years old.</Text>
-        <View style={s.authSwitch}><Text style={s.authSwitchText}>Already have an account?</Text><Pressable accessibilityRole="button" onPress={() => setRoute("email-login")}><Text style={s.authSwitchAction}>Sign in with email</Text></Pressable></View>
-        <Pressable accessibilityRole="button" onPress={() => { setName(""); setEmail(""); setPhone(""); setHelperStep(0); setRoute("helper-application"); }} style={s.phoneHelperLink}><Text style={s.phoneHelperLinkText}>Join as a helper</Text></Pressable>
-      </View>
-    </ScrollView>
-  </AnimatedKeyboardAvoidingView>;
-
-  if (route === "email-login") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
-    <BackBar onBack={() => setRoute("login")} label="Back to phone sign-in" /><Logo />
-    <Text style={s.formTitle}>Sign in with email</Text><Text style={s.formDescription}>Use the email and password linked to your existing account.</Text>
+  if (route === "login") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
+    <Logo />
+    <Text style={s.formTitle}>Welcome back</Text><Text style={s.formDescription}>Sign in to continue to Neighbourhood Help.</Text>
     <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" />
     <View><Field label="Password" value={password} onChangeText={setPassword} placeholder="Enter your password" secureTextEntry={!showPassword} autoCapitalize="none" /><Pressable accessibilityRole="button" accessibilityLabel={showPassword ? "Hide password" : "Show password"} onPress={() => setShowPassword(!showPassword)} style={s.passwordEye}><Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={18} color={C.secondary} /></Pressable></View>
     <Pressable accessibilityRole="button" onPress={() => { setRoute("forgot"); setPassword(""); }} style={s.forgotLink}><Text style={s.forgotText}>Forgot password?</Text></Pressable>
     <PrimaryButton label={authSubmitting ? "Signing in…" : "Sign in"} icon="arrow-forward" disabled={authSubmitting} onPress={submitEmailLogin} />
+    <View style={s.phoneOrDivider}><View style={s.phoneDividerLine} /><Text style={s.phoneOrText}>Or</Text><View style={s.phoneDividerLine} /></View>
+    <Pressable accessibilityRole="button" onPress={() => Alert.alert("Google sign-in isn't connected yet", "Google authentication will be available after its provider is configured.")} style={({ pressed }) => [s.phoneSocialButton, pressed && s.pressed]}><Ionicons name="logo-google" size={23} color="#4285F4" /><Text style={s.phoneSocialText}>Sign in with Google</Text></Pressable>
+    <Pressable accessibilityRole="button" onPress={() => Alert.alert("Facebook sign-in isn't connected yet", "Facebook authentication will be available after its provider is configured.")} style={({ pressed }) => [s.phoneSocialButton, pressed && s.pressed]}><Ionicons name="logo-facebook" size={23} color="#1877F2" /><Text style={s.phoneSocialText}>Sign in with Facebook</Text></Pressable>
     <View style={s.authSwitch}><Text style={s.authSwitchText}>New to Neighbourhood Help?</Text><Pressable accessibilityRole="button" onPress={() => startSignup()}><Text style={s.authSwitchAction}>Create account</Text></Pressable></View>
-    <View style={s.demoNote}><Ionicons name="shield-checkmark-outline" size={17} color={C.primary} /><Text style={s.demoNoteText}>Email and password sign-in is active. Phone verification is not connected yet.</Text></View>
+    <Pressable accessibilityRole="button" onPress={() => { setName(""); setEmail(""); setPhone(""); setHelperStep(0); setRoute("helper-application"); }} style={s.helperLink}><Ionicons name="briefcase-outline" size={16} color={C.primary} /><Text style={s.helperLinkText}>Join as a helper</Text></Pressable>
+    <View style={s.demoNote}><Ionicons name="shield-checkmark-outline" size={17} color={C.primary} /><Text style={s.demoNoteText}>Sign in securely with your email and password.</Text></View>
   </ScrollView></AnimatedKeyboardAvoidingView>;
 
   if (route === "signup") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
-    <BackBar onBack={() => setRoute("login")} label="Back to phone sign-in" /><Logo />
+    <Logo />
     <Text style={s.formTitle}>Let's get you started.</Text><Text style={s.formDescription}>Create your customer account in a few steps.</Text>
     <NigeriaPhoneField value={phone} onChangeText={setPhone} />
     <Text style={s.demoNoteText}>Your phone number is collected first. SMS one-time-code sign-in is not active yet, so account setup still uses email confirmation.</Text>
@@ -421,20 +396,20 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     <Field label="Confirm password" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Enter your password again" secureTextEntry={!showPassword} autoCapitalize="none" />
     <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? "Hide passwords" : "Show passwords"} onPress={() => setShowPassword(!showPassword)} style={s.passwordToggle}><Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={16} color={C.secondary} /><Text style={s.passwordToggleText}>{showPassword ? "Hide passwords" : "Show passwords"}</Text></Pressable>
     <PrimaryButton label="Continue" icon="arrow-forward" disabled={authSubmitting} onPress={submitSignup} />
-    <View style={s.authSwitch}><Text style={s.authSwitchText}>Already have an account?</Text><Pressable accessibilityRole="button" onPress={() => setRoute("email-login")}><Text style={s.authSwitchAction}>Sign in</Text></Pressable></View>
+    <View style={s.authSwitch}><Text style={s.authSwitchText}>Already have an account?</Text><Pressable accessibilityRole="button" onPress={() => setRoute("login")}><Text style={s.authSwitchAction}>Sign in</Text></Pressable></View>
     <Text style={s.legalNote}>By continuing, you agree to use this preview responsibly. No payment or real service booking is made.</Text>
   </ScrollView></AnimatedKeyboardAvoidingView>;
 
   if (route === "forgot") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
-    <BackBar onBack={() => setRoute("email-login")} /><View style={s.largeIcon}><Ionicons name="lock-closed-outline" size={27} color={C.primary} /></View>
+    <BackBar onBack={() => setRoute("login")} /><View style={s.largeIcon}><Ionicons name="lock-closed-outline" size={27} color={C.primary} /></View>
     <Text style={s.formTitle}>Reset your password.</Text><Text style={s.formDescription}>Enter the email address associated with your account.</Text>
     <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" />
     <PrimaryButton label="Continue" icon="arrow-forward" onPress={() => { if (!/^\S+@\S+\.\S+$/.test(email.trim())) { Alert.alert("Enter a valid email", "Check the email address and try again."); return; } setRoute("forgot-sent"); }} />
     <Text style={s.demoNoteText}>Password recovery is a screen preview only. No email is sent until a backend email service is connected.</Text>
   </ScrollView></AnimatedKeyboardAvoidingView>;
 
-  if (route === "forgot-sent") return <Animated.View style={[s.centerPage, routeMotionStyle]}><View style={s.successIcon}><Ionicons name="mail-open-outline" size={30} color={C.primary} /></View><Text style={s.formTitle}>Check your inbox.</Text><Text style={s.formDescription}>The password reset flow is ready for backend integration. In this preview, no message has actually been sent.</Text><PrimaryButton label="Back to sign in" onPress={() => setRoute("email-login")} /></Animated.View>;
-  if (route === "verification-pending") return <Animated.View style={[s.centerPage, routeMotionStyle]}><View style={s.successIcon}><Ionicons name="mail-open-outline" size={30} color={C.primary} /></View><Text style={s.formTitle}>Confirm your email.</Text><Text style={s.formDescription}>We requested a confirmation link for {pendingEmail}. Open that link on this phone to return to Neighbourhood Help and finish signing in. You can also return here and sign in after confirming.</Text><PrimaryButton label="Back to sign in" onPress={() => { setRoute("email-login"); setPassword(""); }} /></Animated.View>;
+  if (route === "forgot-sent") return <Animated.View style={[s.centerPage, routeMotionStyle]}><View style={s.successIcon}><Ionicons name="mail-open-outline" size={30} color={C.primary} /></View><Text style={s.formTitle}>Check your inbox.</Text><Text style={s.formDescription}>The password reset flow is ready for backend integration. In this preview, no message has actually been sent.</Text><PrimaryButton label="Back to sign in" onPress={() => setRoute("login")} /></Animated.View>;
+  if (route === "verification-pending") return <Animated.View style={[s.centerPage, routeMotionStyle]}><View style={s.successIcon}><Ionicons name="mail-open-outline" size={30} color={C.primary} /></View><Text style={s.formTitle}>Confirm your email.</Text><Text style={s.formDescription}>We requested a confirmation link for {pendingEmail}. Open that link on this phone to return to Neighbourhood Help and finish signing in. You can also return here and sign in after confirming.</Text><PrimaryButton label="Back to sign in" onPress={() => { setRoute("login"); setPassword(""); }} /></Animated.View>;
 
   if (route === "onboarding") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
     <BackBar onBack={() => onboardingStep === 0 ? setRoute("signup") : setOnboardingStep(0)} label="Previous" />
@@ -559,25 +534,11 @@ export function HelperApplicationStatusScreen({ application, onBack, onEdit, onP
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.background },
-  phoneLoginScreen: { flex: 1, backgroundColor: "#FFFFFF" },
-  phoneLoginPage: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 28, paddingBottom: 18, justifyContent: "space-between" },
-  phoneLoginMain: { flexGrow: 1, justifyContent: "center", paddingTop: 30, paddingBottom: 26 },
-  phoneLoginTitle: { color: "#111111", fontSize: 27, lineHeight: 34, fontWeight: "800", letterSpacing: -0.7, textAlign: "center", marginBottom: 28 },
-  phoneNumberField: { minHeight: 62, borderRadius: 14, backgroundColor: "#F0F2F1", flexDirection: "row", alignItems: "center", paddingHorizontal: 15, marginBottom: 12 },
-  phoneCountry: { flexDirection: "row", alignItems: "center", gap: 8, paddingRight: 13 },
-  phoneFlag: { fontSize: 25 },
-  phoneCountryCode: { color: "#111111", fontSize: 16, fontWeight: "500", marginRight: 12 },
-  phoneNumberInput: { flex: 1, minHeight: 58, color: "#111111", fontSize: 16, paddingVertical: 10 },
   phoneOrDivider: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 18, marginBottom: 18 },
   phoneDividerLine: { height: 1, backgroundColor: "#E7E9E8", flex: 1 },
   phoneOrText: { color: "#111111", fontSize: 14 },
   phoneSocialButton: { minHeight: 58, borderRadius: 999, borderWidth: 1, borderColor: "#E6E8E7", backgroundColor: "#FFFFFF", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 18, marginBottom: 14, paddingHorizontal: 20 },
   phoneSocialText: { color: "#111111", fontSize: 15, fontWeight: "500" },
-  phoneLoginFooter: { alignItems: "center", paddingTop: 18 },
-  phoneLegalText: { color: "#303533", fontSize: 11, lineHeight: 18, textAlign: "center", marginBottom: 10 },
-  phoneLegalEmphasis: { color: "#202522", textDecorationLine: "underline" },
-  phoneHelperLink: { paddingVertical: 8, alignItems: "center" },
-  phoneHelperLinkText: { color: C.primary, fontSize: 11, fontWeight: "700" },
   onboardingMapWrap: { borderRadius: 17, overflow: "hidden", borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginBottom: 13 },
   onboardingMap: { width: "100%", height: 150 },
   onboardingMapCaption: { flexDirection: "row", alignItems: "center", gap: 6, padding: 10 },
