@@ -1545,7 +1545,7 @@ function NativeApp() {
     const visibleServices = (serviceSearch.trim()
       ? SERVICES.filter((service) => `${service.name} ${service.shortName} ${service.description}`.toLowerCase().includes(serviceSearch.trim().toLowerCase()))
       : quickServices).slice(0, serviceSearch.trim() ? SERVICES.length : 7);
-    const helperLabel = displayPersonName(active?.helperName, "Your helper");
+    const helperLabel = displayPersonName(active?.helperName ?? undefined, "Your helper");
     const activeTitle = !active ? "" : active.status === "matching" ? "We’re finding a nearby helper" : active.status === "assigned" ? `${helperLabel || "Your helper"} accepted your request` : active.status === "on_the_way" ? `${helperLabel || "Your helper"} is on the way` : active.status === "awaiting_confirmation" ? "Check the work, then confirm it" : "Your service is underway";
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
