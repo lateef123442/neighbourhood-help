@@ -94,8 +94,8 @@ function NigeriaPhoneField({ value, onChangeText }: { value: string; onChangeTex
 function Progress({ step, total }: { step: number; total: number }) {
   return <View style={s.progressTrack}><View style={[s.progressFill, { width: ((step + 1) / total * 100) + "%" }]} /></View>;
 }
-function Logo({ light = false }: { light?: boolean }) {
-  return <View style={s.logoRow}><View style={[s.logoMark, light && { backgroundColor: "#FFFFFF" }]}><Ionicons name="home" size={25} color={light ? C.primary : "#FFFFFF"} /></View><View><Text style={[s.brand, light && { color: "#FFFFFF" }]}>neighbourhood</Text><Text style={[s.brandSub, light && { color: "#BFE0D1" }]}>HELP</Text></View></View>;
+function Logo() {
+  return <View style={s.logoRow}><View style={s.logoMark}><Ionicons name="home" size={25} color="#FFFFFF" /></View><View><Text style={s.brand}>neighbourhood</Text><Text style={s.brandSub}>HELP</Text></View></View>;
 }
 
 function ImageCaptureCard({ title, detail, uri, onCamera, onLibrary, onRemove }: {
@@ -141,7 +141,7 @@ function EvidenceStatusRow({ title, uri, evidence }: { title: string; uri?: stri
 
 const AnimatedKeyboardAvoidingView = Animated.createAnimatedComponent(KeyboardAvoidingView);
 
-export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess, onExploreDemo, onOperationsPreview, onHelperDemo, onHelperApplication }: Props) {
+export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess, onExploreDemo, onHelperDemo, onHelperApplication }: Props) {
   const [route, setRoute] = useState<Route>("welcome");
   const [reduceMotion, setReduceMotion] = useState(false);
   const routeOpacity = useRef(new Animated.Value(1)).current;
@@ -337,38 +337,25 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   };
 
   if (route === "welcome") return <Animated.ScrollView style={[s.screen, routeMotionStyle]} contentContainerStyle={s.welcomeContent} showsVerticalScrollIndicator={false}>
-    <View style={s.welcomeBand}><View style={s.bandCircleOne} /><View style={s.bandCircleTwo} />
-    <View style={s.welcomeHead}><Logo light /><View style={s.secureTag}><Ionicons name="shield-checkmark-outline" size={13} color="#FFFFFF" /><Text style={s.secureTagText}>COMMUNITY FIRST</Text></View></View>
-    <View style={s.welcomeBandHero}>
-      <View style={s.welcomeServiceCluster}>
-        <View style={[s.welcomeServiceIcon, { backgroundColor: "#E5F2EC" }]}><Ionicons name="flame-outline" size={24} color="#B36D32" /></View>
-        <View style={[s.welcomeServiceIcon, { backgroundColor: "#F0ECF8" }]}><Ionicons name="shirt-outline" size={24} color="#7862A8" /></View>
-        <View style={[s.welcomeServiceIcon, { backgroundColor: "#F7EAF0" }]}><Ionicons name="sparkles-outline" size={24} color="#A35F7C" /></View>
-        <View style={[s.welcomeServiceIcon, { backgroundColor: "#EAF2F7" }]}><Ionicons name="flash-outline" size={24} color="#3D7597" /></View>
-      </View>
-    </View>
-    </View>
-    <View style={s.welcomeSheet}>
+    <View style={s.welcomeHead}><Logo /></View>
     <View style={s.welcomeHero}>
       <Text style={s.welcomeEyebrow}>TRUSTED HELP, CLOSE TO HOME</Text>
       <Text style={s.welcomeTitle}>Trusted help for everyday life, close to home.</Text>
-      <Text style={s.welcomeDescription}>Gas, laundry, cleaning and repairs. We match you with approved helpers nearby. No upfront payment — pay only after the work is complete and you confirm it.</Text>
+      <Text style={s.welcomeDescription}>Gas, laundry, cleaning and repairs. Get matched with approved helpers nearby. You only pay after the work is complete and you confirm it.</Text>
     </View>
     <View style={s.welcomeTrustChips}>
       <View style={s.welcomeTrustChip}><Ionicons name="shield-checkmark" size={14} color={C.primary} /><Text style={s.welcomeTrustText}>Verified helpers</Text></View>
       <View style={s.welcomeTrustChip}><Ionicons name="wallet-outline" size={14} color={C.primary} /><Text style={s.welcomeTrustText}>No upfront payment</Text></View>
-      <View style={s.welcomeTrustChip}><Ionicons name="navigate-outline" size={14} color={C.primary} /><Text style={s.welcomeTrustText}>Live updates</Text></View>
+      <View style={s.welcomeTrustChip}><Ionicons name="navigate-outline" size={14} color={C.primary} /><Text style={s.welcomeTrustText}>Live tracking</Text></View>
     </View>
-    <PrimaryButton label="Create account" icon="arrow-forward" onPress={startSignup} />
+    <PrimaryButton label="Continue with phone number" icon="call-outline" onPress={startSignup} />
+    <PrimaryButton label="Continue with Google" secondary icon="logo-google" onPress={() => Alert.alert("Google sign-in isn't connected yet", "Use your phone number to begin account setup. Google sign-in will be available after its provider is configured.")} />
     <View style={s.authSwitch}><Text style={s.authSwitchText}>Already have an account?</Text><Pressable accessibilityRole="button" onPress={() => setRoute("login")}><Text style={s.authSwitchAction}>Log in</Text></Pressable></View>
     <Pressable accessibilityRole="button" onPress={() => { setName(""); setEmail(""); setPhone(""); setHelperStep(0); setRoute("helper-application"); }} style={s.helperLink}><Ionicons name="briefcase-outline" size={17} color={C.primary} /><Text style={s.helperLinkText}>Want to earn? Join as a helper</Text><Ionicons name="chevron-forward" size={16} color={C.primary} /></Pressable>
     {hasApplication ? <Pressable accessibilityRole="button" onPress={() => setRoute("helper-review")} style={s.reviewLink}><Text style={s.reviewLinkText}>Check my helper application status</Text><Ionicons name="chevron-forward" size={15} color={C.primary} /></Pressable> : null}
-    <Pressable accessibilityRole="button" onPress={onExploreDemo} style={s.demoLink}><Text style={s.demoLinkText}>Explore the app preview</Text></Pressable>
-    <Pressable accessibilityRole="button" onPress={onOperationsPreview} style={s.operationsPreviewLink}><Ionicons name="business-outline" size={14} color={C.secondary} /><Text style={s.operationsPreviewText}>Operations console preview · read-only</Text></Pressable>
-    <Text style={s.bottomNote}>Phone number is collected during account setup. Phone OTP and Google sign-in will appear when those providers are connected.</Text>
-    </View>
+    <Pressable accessibilityRole="button" onPress={onExploreDemo} style={s.demoLink}><Text style={s.demoLinkText}>Explore app preview</Text></Pressable>
+    <Text style={s.bottomNote}>Phone-first account setup is shown here. SMS OTP and Google authentication still need provider configuration; account creation currently uses email confirmation.</Text>
   </Animated.ScrollView>;
-
   if (route === "login") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
     <BackBar onBack={() => setRoute("welcome")} /><Logo />
     <Text style={s.formTitle}>Welcome back.</Text><Text style={s.formDescription}>Sign in to pick up where you left off.</Text>
@@ -384,6 +371,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     <BackBar onBack={() => setRoute("welcome")} /><Logo />
     <Text style={s.formTitle}>Let's get you started.</Text><Text style={s.formDescription}>Create your customer account in a few steps.</Text>
     <NigeriaPhoneField value={phone} onChangeText={setPhone} />
+    <Text style={s.demoNoteText}>Your phone number is collected first. SMS one-time-code sign-in is not active yet, so account setup still uses email confirmation.</Text>
     <Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" />
     <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" />
     <Text style={s.fieldLabel}>How did you hear about us?</Text>
@@ -540,32 +528,27 @@ const s = StyleSheet.create({
   onboardingMap: { width: "100%", height: 150 },
   onboardingMapCaption: { flexDirection: "row", alignItems: "center", gap: 6, padding: 10 },
   onboardingMapCaptionText: { color: C.primary, fontSize: 10, fontWeight: "800" },
-  welcomeContent: { paddingBottom: 34 },
-  welcomeBand: { backgroundColor: C.primary, paddingHorizontal: 22, paddingTop: 18, paddingBottom: 58, overflow: "hidden", borderBottomLeftRadius: 0 },
-  bandCircleOne: { position: "absolute", right: -60, top: -50, width: 220, height: 220, borderRadius: 110, backgroundColor: C.primaryMid, opacity: 0.55 },
-  bandCircleTwo: { position: "absolute", left: -50, bottom: -60, width: 150, height: 150, borderRadius: 75, backgroundColor: C.primaryDark, opacity: 0.5 },
-  welcomeBandHero: { alignItems: "center", paddingTop: 26 },
-  welcomeSheet: { backgroundColor: C.background, borderTopLeftRadius: 30, borderTopRightRadius: 30, marginTop: -30, paddingHorizontal: 22, paddingTop: 26 },
+  welcomeContent: { paddingHorizontal: 22, paddingTop: 18, paddingBottom: 34 },
   welcomeHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 },
   logoRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 0 },
   logoMark: { width: 46, height: 46, borderRadius: 15, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" },
   brand: { color: C.ink, fontSize: 16, fontWeight: "800", letterSpacing: -0.5 },
   brandSub: { color: C.primary, fontSize: 9, letterSpacing: 2.5, fontWeight: "900", marginTop: 2 },
-  secureTag: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "rgba(255,255,255,0.18)", paddingHorizontal: 9, paddingVertical: 7, borderRadius: 20 },
-  secureTagText: { color: "#FFFFFF", fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
-  welcomeHero: { alignItems: "flex-start", paddingBottom: 18 },
+  secureTag: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: C.primarySoft, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 20 },
+  secureTagText: { color: C.primary, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
+  welcomeHero: { alignItems: "center", paddingTop: 34, paddingBottom: 18 },
   welcomeServiceCluster: { flexDirection: "row", justifyContent: "center", gap: 12, marginBottom: 22 },
-  welcomeServiceIcon: { width: 60, height: 60, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  welcomeTrustChips: { flexDirection: "row", justifyContent: "flex-start", flexWrap: "wrap", gap: 7, marginBottom: 16 },
-  welcomeTrustChip: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 999, backgroundColor: C.primarySoft },
+  welcomeServiceIcon: { width: 52, height: 52, borderRadius: 17, alignItems: "center", justifyContent: "center" },
+  welcomeTrustChips: { flexDirection: "row", justifyContent: "center", flexWrap: "wrap", gap: 7, marginBottom: 16 },
+  welcomeTrustChip: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 999, backgroundColor: C.primarySoft },
   welcomeTrustText: { color: C.primary, fontSize: 9, fontWeight: "700" },
   heroIllustration: { width: 180, height: 156, alignItems: "center", justifyContent: "center", marginBottom: 20 },
   houseCircle: { width: 126, height: 126, borderRadius: 42, backgroundColor: "#E3EFE7", alignItems: "center", justifyContent: "center", transform: [{ rotate: "-5deg" }] },
   heroSparkOne: { position: "absolute", right: 21, top: 20, width: 39, height: 39, borderRadius: 14, backgroundColor: "#F8F0E3", alignItems: "center", justifyContent: "center" },
   heroSparkTwo: { position: "absolute", left: 13, bottom: 18, width: 36, height: 36, borderRadius: 13, backgroundColor: "#F7EAEC", alignItems: "center", justifyContent: "center" },
   welcomeEyebrow: { color: C.primary, fontSize: 9, letterSpacing: 1.8, fontWeight: "900", marginBottom: 9 },
-  welcomeTitle: { color: C.ink, fontSize: 26, lineHeight: 33, letterSpacing: -0.6, fontWeight: "700", textAlign: "left" },
-  welcomeDescription: { color: C.secondary, fontSize: 13, lineHeight: 20, textAlign: "left", marginTop: 9 },
+  welcomeTitle: { color: C.ink, fontSize: 26, lineHeight: 33, letterSpacing: -0.6, fontWeight: "800", textAlign: "center", maxWidth: 340 },
+  welcomeDescription: { color: C.secondary, fontSize: 13, lineHeight: 20, textAlign: "center", marginTop: 9, maxWidth: 310 },
   valueStack: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 22, paddingHorizontal: 14, paddingVertical: 4, marginBottom: 15 },
   valueRow: { flexDirection: "row", alignItems: "center", gap: 11, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#F0F2EF" },
   valueIcon: { width: 37, height: 37, borderRadius: 13, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
