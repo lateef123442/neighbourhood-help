@@ -357,7 +357,7 @@ function NativeApp() {
   const [reviewingRequest, setReviewingRequest] = useState<ServiceRequest | null>(null);
   const [reportingRequest, setReportingRequest] = useState<ServiceRequest | null>(null);
   const [operationsSection, setOperationsSection] = useState<"overview" | "requests" | "helpers" | "issues">("overview");
-  const [requestFilter, setRequestFilter] = useState<"all" | "active" | "past">("all");
+  const [requestFilter, setRequestFilter] = useState<"active" | "completed" | "cancelled">("active");
   const [activitySection, setActivitySection] = useState<"requests" | "routines">("requests");
   const [serviceSearch, setServiceSearch] = useState("");
   const [catalogueQuery, setCatalogueQuery] = useState("");
@@ -1522,11 +1522,11 @@ function NativeApp() {
     const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
     const active = state.requests.find((item) => !["completed", "cancelled"].includes(item.status));
     const lastCompleted = state.requests.find((item) => item.status === "completed");
-    const quickServiceIds = ["waste", "water", "gas", "laundry", "cleaning", "plumbing"];
+    const quickServiceIds = ["gas", "laundry", "cleaning", "electrical", "plumbing", "water", "market"];
     const quickServices = quickServiceIds.map((id) => SERVICES.find((service) => service.id === id)).filter((service): service is Service => Boolean(service));
     const visibleServices = (serviceSearch.trim()
       ? SERVICES.filter((service) => `${service.name} ${service.shortName} ${service.description}`.toLowerCase().includes(serviceSearch.trim().toLowerCase()))
-      : quickServices).slice(0, serviceSearch.trim() ? SERVICES.length : 6);
+      : quickServices).slice(0, serviceSearch.trim() ? SERVICES.length : 7);
     const helperLabel = active?.helperName?.trim();
     const activeTitle = !active ? "" : active.status === "matching" ? "We’re finding a nearby helper" : active.status === "assigned" ? `${helperLabel || "Your helper"} accepted your request` : active.status === "on_the_way" ? `${helperLabel || "Your helper"} is on the way` : active.status === "awaiting_confirmation" ? "Check the work, then confirm it" : "Your service is underway";
     return (
@@ -1551,7 +1551,7 @@ function NativeApp() {
 
         <View style={styles.homeSearch}>
           <Ionicons name="search-outline" size={19} color={C.secondary} />
-          <TextInput accessibilityLabel="Search services" value={serviceSearch} onChangeText={setServiceSearch} placeholder="Search for a service" placeholderTextColor={C.subtle} returnKeyType="search" style={styles.homeSearchInput} />
+          <TextInput accessibilityLabel="Search services" value={serviceSearch} onChangeText={setServiceSearch} placeholder="What do you need help with?" placeholderTextColor={C.subtle} returnKeyType="search" style={styles.homeSearchInput} />
           {serviceSearch ? <Pressable accessibilityRole="button" accessibilityLabel="Clear service search" onPress={() => setServiceSearch("")}><Ionicons name="close-circle" size={18} color={C.subtle} /></Pressable> : null}
         </View>
         {active ? (
@@ -1578,14 +1578,20 @@ function NativeApp() {
           </View>
         ) : null}
 
-        <SectionHeading title="What do you need help with?" action="All services" onAction={() => setView("all-services")} />
+        <SectionHeading title="Services" action="See all" onAction={() => setView("all-services")} />
         <View style={styles.homeServicesGrid}>
           {visibleServices.map((service) => (
             <Pressable accessibilityRole="button" key={service.id} onPress={() => startCompose(service.id)} style={({ pressed }) => [styles.homeServiceTile, pressed && styles.pressed]}>
-              <ServiceIcon service={service} size={25} />
-              <Text style={styles.homeServiceLabel} numberOfLines={1}>{service.name}</Text>
+              <ServiceIcon service={service} size={24} />
+              <Text style={styles.homeServiceLabel} numberOfLines={1}>{service.shortName}</Text>
             </Pressable>
           ))}
+          {!serviceSearch.trim() ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="See all services" onPress={() => setView("all-services")} style={({ pressed }) => [styles.homeServiceTile, styles.homeMoreTile, pressed && styles.pressed]}>
+              <View style={styles.homeMoreIcon}><Ionicons name="grid-outline" size={21} color={C.primary} /></View>
+              <Text style={styles.homeServiceLabel}>More</Text>
+            </Pressable>
+          ) : null}
           {serviceSearch.trim() && !visibleServices.length ? <View style={styles.serviceSearchEmpty}><Text style={styles.cardSub}>No matching service. Try another search.</Text></View> : null}
         </View>
 
@@ -1636,7 +1642,7 @@ function NativeApp() {
     <View style={styles.activitySegments}>
       {(["requests", "routines"] as const).map((section) => (
         <Pressable accessibilityRole="button" accessibilityState={{ selected: activitySection === section }} key={section} onPress={() => setActivitySection(section)} style={[styles.activitySegment, activitySection === section && styles.activitySegmentActive]}>
-          <Text style={[styles.activitySegmentText, activitySection === section && styles.activitySegmentTextActive]}>{section === "requests" ? "Requests" : "Regular help"}</Text>
+          <Text style={[styles.activitySegmentText, activitySection === section && styles.activitySegmentTextActive]}>{section === "requests" ? "Requests" : "Routines"}</Text>
         </Pressable>
       ))}
     </View>
@@ -1657,7 +1663,9 @@ function NativeApp() {
   };
 
   const customerRequests = () => {
-    const items = state.requests.filter((item) => requestFilter === "all" || (requestFilter === "active" ? !["completed", "cancelled"].includes(item.status) : ["completed", "cancelled"].includes(item.status)));
+    const items = state.requests.filter((item) => requestFilter === "active"
+      ? !["completed", "cancelled"].includes(item.status)
+      : item.status === requestFilter);
     const templates = [
       { serviceId: "cleaning", title: "Weekly cleaning", frequency: "Weekly", subtitle: "A regular home clean" },
       { serviceId: "gas", title: "Monthly gas refill", frequency: "Monthly", subtitle: "Keep your cylinder topped up" },
@@ -1665,13 +1673,13 @@ function NativeApp() {
     ];
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <ScreenHeading title="My activity" subtitle="Follow your requests and manage regular help." right={<IconButton icon="add" label="Create a new request" onPress={() => startCompose(null)} />} />
+        <ScreenHeading title="Activity" subtitle="Your requests and regular routines in one place." right={<IconButton icon="add" label="Create a new request" onPress={() => startCompose(null)} />} />
         {activitySegmentControl()}
         {activitySection === "requests" ? <>
           <View style={styles.filterRow}>
-            {(["active", "past", "all"] as const).map((filter) => (
+            {(["active", "completed", "cancelled"] as const).map((filter) => (
               <Pressable accessibilityRole="button" accessibilityState={{ selected: requestFilter === filter }} key={filter} onPress={() => setRequestFilter(filter)} style={[styles.filterChip, requestFilter === filter && styles.filterChipActive]}>
-                <Text style={[styles.filterText, requestFilter === filter && styles.filterTextActive]}>{filter === "all" ? "All" : filter === "active" ? "Active" : "Past"}</Text>
+                <Text style={[styles.filterText, requestFilter === filter && styles.filterTextActive]}>{filter === "active" ? "Active" : filter === "completed" ? "Completed" : "Cancelled"}</Text>
               </Pressable>
             ))}
           </View>
@@ -1725,7 +1733,7 @@ function NativeApp() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <ScreenHeading title="Messages" subtitle="Stay in touch about your services and get support." />
         <View style={styles.messageSegments}>
-          {(["all", "chats", "support"] as const).map((filter) => <Pressable accessibilityRole="button" accessibilityState={{ selected: messageFilter === filter }} key={filter} onPress={() => setMessageFilter(filter)} style={[styles.messageSegment, messageFilter === filter && styles.messageSegmentActive]}><Text style={[styles.messageSegmentText, messageFilter === filter && styles.messageSegmentTextActive]}>{filter === "all" ? "All" : filter === "chats" ? "Chats" : "Support"}</Text></Pressable>)}
+          {(["all", "chats", "support"] as const).map((filter) => <Pressable accessibilityRole="button" accessibilityState={{ selected: messageFilter === filter }} key={filter} onPress={() => setMessageFilter(filter)} style={[styles.messageSegment, messageFilter === filter && styles.messageSegmentActive]}><Text style={[styles.messageSegmentText, messageFilter === filter && styles.messageSegmentTextActive]}>{filter === "all" ? "All" : filter === "chats" ? "Helpers" : "Support"}</Text></Pressable>)}
         </View>
         {messageFilter !== "support" ? <RequestChatsList chats={requestChats} loading={requestChatsLoading} onRefresh={() => { void refreshRequestChats(); }} onOpen={(offerId) => { void openRequestChat(offerId); }} /> : null}
         {messageFilter !== "chats" ? <>
@@ -1836,11 +1844,10 @@ function NativeApp() {
       <SectionHeading title="Account" />
       <MenuRow icon="person-outline" title="Personal details" detail={state.email || "Name, phone number and email"} onPress={() => { setReturnTab("you"); setView("profile-edit"); }} />
       <MenuRow icon="location-outline" title="Saved addresses" detail={`${state.savedAddresses.length} saved location${state.savedAddresses.length === 1 ? "" : "s"}`} onPress={() => { setReturnTab("you"); setView("addresses"); }} />
-      <MenuRow icon="repeat-outline" title="Regular schedules" detail={`${state.routines.filter((item) => item.active).length} active schedule${state.routines.filter((item) => item.active).length === 1 ? "" : "s"}`} onPress={() => { setActivitySection("routines"); setView("requests"); }} />
-      <MenuRow icon="card-outline" title="Payments and receipts" detail="Payment status and completed service receipts" onPress={() => { setReturnTab("you"); setView("payments"); }} />
+            <MenuRow icon="card-outline" title="Payments & receipts" detail="Payment status and completed service receipts" onPress={() => { setReturnTab("you"); setView("payments"); }} />
       <MenuRow icon="notifications-outline" title="Notifications" detail="Request updates and reminders" onPress={() => { setReturnTab("you"); setView("notification-settings"); }} />
 
-      <SectionHeading title="Help and safety" />
+      <SectionHeading title="Support & safety" />
       <MenuRow icon="help-circle-outline" title="Help Centre" detail="Get help with a request or your account" onPress={() => { setReturnTab("you"); setView("help-centre"); }} />
       <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Verification, privacy and safe service handoff" onPress={() => { setReturnTab("you"); setView("trust-safety"); }} />
       <MenuRow icon="lock-closed-outline" title="Data and privacy" detail="Your data and account controls" onPress={() => { setReturnTab("you"); setView("privacy-data"); }} />
@@ -2989,7 +2996,7 @@ function RequestChatsList(props: {
   chats: RemoteRequestChat[]; loading: boolean; onRefresh: () => void; onOpen: (requestOfferId: string) => void;
 }) {
   return <View style={{ gap: 10 }}>
-    <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Your chats</Text><Pressable accessibilityRole="button" accessibilityLabel="Refresh chats" onPress={props.onRefresh}><Ionicons name="refresh-outline" size={19} color={C.primary} /></Pressable></View>
+    <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Helpers</Text><Pressable accessibilityRole="button" accessibilityLabel="Refresh chats" onPress={props.onRefresh}><Ionicons name="refresh-outline" size={19} color={C.primary} /></Pressable></View>
     {props.loading && !props.chats.length ? <View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading your conversations…</Text></View>
       : props.chats.length ? props.chats.map((chat) => <Pressable key={chat.chat_id} accessibilityRole="button" onPress={() => props.onOpen(chat.request_offer_id)} style={({ pressed }) => [styles.supportCaseCard, pressed && styles.pressed]}>
         <Avatar initials={(chat.counterpart_name || "NH").split(" ").map((part) => part[0]).slice(0,2).join("").toUpperCase()} />
@@ -3675,8 +3682,8 @@ const styles = StyleSheet.create({
   activeTrackButton: { backgroundColor: C.primary, borderRadius: 999, minHeight: 36, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 6 },
   activeTrackText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
   homeServicesGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10, marginTop: 2 },
-  homeServiceTile: { width: "48.2%", minHeight: 96, borderRadius: 16, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", paddingHorizontal: 5, paddingVertical: 10, gap: 7 },
-  homeServiceLabel: { color: C.ink, fontSize: 12, fontWeight: "700" },
+  homeServiceTile: { width: "48.2%", minHeight: 88, borderRadius: 15, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", paddingHorizontal: 5, paddingVertical: 9, gap: 6 },
+  homeServiceLabel: { color: C.ink, fontSize: 11, fontWeight: "700" },
   howItWorksRow: { flexDirection: "row", alignItems: "center", gap: 11, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line },
   howItWorksIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   homeMoreTile: { backgroundColor: C.surfaceMuted, borderStyle: "dashed" },

@@ -332,13 +332,13 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     <View style={s.welcomeHead}><Logo /></View>
     <View style={s.welcomeHero}>
       <Text style={s.welcomeEyebrow}>EVERYDAY HELP, RIGHT NEAR YOU</Text>
-      <Text style={s.welcomeTitle}>Everyday help, made simple.</Text>
-      <Text style={s.welcomeDescription}>Choose what you need. We find a verified helper nearby. You agree on the price first and only pay after the work is done.</Text>
+      <Text style={s.welcomeTitle}>Trusted help for everyday life, close to home.</Text>
+      <Text style={s.welcomeDescription}>Gas, laundry, cleaning and repairs. We match you with a nearby helper. Agree on the price first, then pay only after the work is done.</Text>
     </View>
     <View style={s.welcomeTrustChips}>
       <View style={s.welcomeTrustChip}><Ionicons name="shield-checkmark" size={14} color={C.primary} /><Text style={s.welcomeTrustText}>Verified helpers</Text></View>
-      <View style={s.welcomeTrustChip}><Ionicons name="wallet-outline" size={14} color={C.primary} /><Text style={s.welcomeTrustText}>Pay after the job</Text></View>
-      <View style={s.welcomeTrustChip}><Ionicons name="navigate-outline" size={14} color={C.primary} /><Text style={s.welcomeTrustText}>Follow your request</Text></View>
+      <View style={s.welcomeTrustChip}><Ionicons name="wallet-outline" size={14} color={C.primary} /><Text style={s.welcomeTrustText}>Agree price first</Text></View>
+      <View style={s.welcomeTrustChip}><Ionicons name="navigate-outline" size={14} color={C.primary} /><Text style={s.welcomeTrustText}>Live tracking</Text></View>
     </View>
     <PrimaryButton label="Create your account" icon="arrow-forward" onPress={startSignup} />
     <View style={s.authSwitch}><Text style={s.authSwitchText}>Already have an account?</Text><Pressable accessibilityRole="button" onPress={() => setRoute("login")}><Text style={s.authSwitchAction}>Log in</Text></Pressable></View>
@@ -400,16 +400,25 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
           </View>
         </View>
       </View>
+      <Field label="Search street, estate or landmark" value={address} onChangeText={setAddress} placeholder="Enter your street, estate or landmark" autoCapitalize="words" />
+      <Text style={s.areaPickerLabel}>POPULAR AREAS</Text>
+      <View style={s.popularAreas}>
+        {SERVICE_AREAS.slice(0, 6).map((item) => {
+          const selected = area.toLowerCase().startsWith(item.toLowerCase());
+          return <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => setArea(item + ", Lagos")} style={[s.areaChip, selected && s.areaChipActive]}>
+            <Text style={[s.areaChipText, selected && s.areaChipTextActive]}>{item}</Text>
+          </Pressable>;
+        })}
+      </View>
       {locationPoint ? <View style={s.onboardingMapWrap}>
         <MapView accessibilityLabel="Map showing your detected current location" style={s.onboardingMap} region={{ latitude: locationPoint.latitude, longitude: locationPoint.longitude, latitudeDelta: 0.006, longitudeDelta: 0.006 }} scrollEnabled={false} zoomEnabled={false} rotateEnabled={false} pitchEnabled={false}>
           <Marker coordinate={locationPoint} title="Your current location" description={area} pinColor={C.primary} />
         </MapView>
         <View style={s.onboardingMapCaption}><Ionicons name="checkmark-circle" size={15} color={C.primary} /><Text style={s.onboardingMapCaptionText}>{area || "Current GPS location"}</Text></View>
       </View> : null}
-      {locationStatus === "granted" ? <Field label="Street, estate or landmark (optional)" value={address} onChangeText={setAddress} placeholder="Add your street, estate or nearby landmark" autoCapitalize="words" /> : null}
       {locationStatus !== "granted" ? <PrimaryButton label={locationStatus === "loading" ? "Finding location…" : locationStatus === "idle" ? "Use my current location" : "Try again"} icon="locate-outline" disabled={locationStatus === "loading"} onPress={() => { void captureCustomerLocation(); }} /> : null}
       {locationStatus === "denied" || locationStatus === "error" ? <PrimaryButton label="Open phone location settings" secondary icon="settings-outline" onPress={() => { void Linking.openSettings().catch(() => Alert.alert("Settings unavailable", "Open your phone Settings, choose Apps → Neighbourhood Help → Permissions → Location, and allow access while using the app.")); }} /> : null}
-      <Text style={s.demoNoteText}>Once your location is found, you can add your street, estate or a nearby landmark to help your helper find you.</Text>
+      <View style={s.locationPrivacyNote}><Ionicons name="lock-closed-outline" size={14} color={C.primary} /><Text style={s.locationPrivacyText}>Your location is only shared with a helper after they accept your request.</Text></View>
     </> : null}
     {onboardingStep === 1 ? <>
       <View style={s.largeIcon}><Ionicons name="checkmark-circle" size={28} color={C.primary} /></View>
@@ -506,6 +515,14 @@ export function HelperApplicationStatusScreen({ application, onBack, onEdit, onP
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.background },
   onboardingMapWrap: { borderRadius: 17, overflow: "hidden", borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginBottom: 13 },
+  areaPickerLabel: { color: C.secondary, fontSize: 9, fontWeight: "800", letterSpacing: 1, marginTop: 4, marginBottom: 8 },
+  popularAreas: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginBottom: 10 },
+  areaChip: { minHeight: 34, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: "center", justifyContent: "center" },
+  areaChipActive: { borderColor: C.primary, backgroundColor: C.primarySoft },
+  areaChipText: { color: C.secondary, fontSize: 10, fontWeight: "700" },
+  areaChipTextActive: { color: C.primary },
+  locationPrivacyNote: { flexDirection: "row", alignItems: "center", gap: 7, paddingVertical: 8 },
+  locationPrivacyText: { flex: 1, color: C.secondary, fontSize: 10, lineHeight: 15 },
   onboardingMap: { width: "100%", height: 150 },
   onboardingMapCaption: { flexDirection: "row", alignItems: "center", gap: 6, padding: 10 },
   onboardingMapCaptionText: { color: C.primary, fontSize: 10, fontWeight: "800" },
