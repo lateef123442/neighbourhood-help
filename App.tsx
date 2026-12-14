@@ -1578,7 +1578,8 @@ function NativeApp() {
           </View>
         ) : null}
 
-        <SectionHeading title="Services" action="See all" onAction={() => setView("all-services")} />
+        <SectionHeading title="What do you need help with?" action="See all" onAction={() => setView("all-services")} />
+        <Text style={styles.homeServiceIntro}>Choose a service below. You’ll describe the job and agree the price with a helper before payment.</Text>
         <View style={styles.homeServicesGrid}>
           {visibleServices.map((service) => (
             <Pressable accessibilityRole="button" key={service.id} onPress={() => startCompose(service.id)} style={({ pressed }) => [styles.homeServiceTile, pressed && styles.pressed]}>
@@ -1596,10 +1597,9 @@ function NativeApp() {
         </View>
 
         {!state.requests.length ? <View style={styles.homeFirstRequestCard}>
-          <View style={styles.homeFirstRequestIcon}><Ionicons name="hand-left-outline" size={22} color={C.primary} /></View>
-          <Text style={styles.homeFirstRequestTitle}>No requests yet</Text>
-          <Text style={styles.homeFirstRequestText}>Your first request takes about a minute. Pick a service and we’ll do the rest.</Text>
-          <AppButton label="Request a service" icon="arrow-forward" compact onPress={() => setView("all-services")} />
+          <View style={styles.homeFirstRequestIcon}><Ionicons name="checkmark-circle-outline" size={22} color={C.primary} /></View>
+          <Text style={styles.homeFirstRequestTitle}>New here? It’s simple.</Text>
+          <Text style={styles.homeFirstRequestText}>1. Choose a service  ·  2. Describe the job  ·  3. Agree the price with your helper before payment.</Text>
         </View> : null}
 
         {lastCompleted ? <SectionHeading title="Book again" /> : null}
@@ -1663,7 +1663,7 @@ function NativeApp() {
     ];
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <ScreenHeading title="Activity" subtitle="Your requests and regular routines in one place." right={<IconButton icon="add" label="Create a new request" onPress={() => startCompose(null)} />} />
+        <ScreenHeading title="Your requests" subtitle="Track jobs you’ve requested and manage regular routines." right={<IconButton icon="add" label="Create a new request" onPress={() => startCompose(null)} />} />
         {activitySegmentControl()}
         {activitySection === "requests" ? <>
           <View style={styles.filterRow}>
@@ -1929,7 +1929,7 @@ function NativeApp() {
   const tabs: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap; activeIcon: keyof typeof Ionicons.glyphMap }[] = state.mode === "customer"
     ? [
       { id: "home", label: "Home", icon: "home-outline", activeIcon: "home" },
-      { id: "requests", label: "Activity", icon: "calendar-outline", activeIcon: "calendar" },
+      { id: "requests", label: "Requests", icon: "calendar-outline", activeIcon: "calendar" },
       { id: "inbox", label: "Messages", icon: "chatbubble-ellipses-outline", activeIcon: "chatbubble-ellipses" },
       { id: "you", label: "Account", icon: "person-outline", activeIcon: "person" }
     ]
@@ -3689,6 +3689,7 @@ const styles = StyleSheet.create({
   activeTrackButton: { backgroundColor: C.primary, borderRadius: 999, minHeight: 36, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 6 },
   activeTrackText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
   homeServicesGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10, marginTop: 2 },
+  homeServiceIntro: { color: C.secondary, fontSize: 11, lineHeight: 17, marginTop: -5, marginBottom: 10 },
   homeServiceTile: { width: "48.2%", minHeight: 88, borderRadius: 15, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", paddingHorizontal: 5, paddingVertical: 9, gap: 6 },
   homeServiceLabel: { color: C.ink, fontSize: 11, fontWeight: "700" },
   howItWorksRow: { flexDirection: "row", alignItems: "center", gap: 11, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line },
