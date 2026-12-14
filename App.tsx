@@ -357,7 +357,7 @@ function NativeApp() {
   const [reviewingRequest, setReviewingRequest] = useState<ServiceRequest | null>(null);
   const [reportingRequest, setReportingRequest] = useState<ServiceRequest | null>(null);
   const [operationsSection, setOperationsSection] = useState<"overview" | "requests" | "helpers" | "issues">("overview");
-  const [requestFilter, setRequestFilter] = useState<"all" | "active" | "completed" | "cancelled">("all");
+  const [requestFilter, setRequestFilter] = useState<"all" | "active" | "past">("all");
   const [activitySection, setActivitySection] = useState<"requests" | "routines">("requests");
   const [serviceSearch, setServiceSearch] = useState("");
   const [catalogueQuery, setCatalogueQuery] = useState("");
@@ -732,17 +732,7 @@ function NativeApp() {
       try {
         const profile = await handleAuthRedirect(url);
         if (!mounted || !profile) return;
-        setState((previous) => ({
-          ...previous, entryCompleted: true, hasLocalCustomerProfile: true, mode: "customer",
-          customerName: profile.name || previous.customerName,
-          email: profile.email || previous.email,
-          phone: profile.phone || previous.phone,
-          area: profile.area || previous.area,
-          savedAddresses: profile.address && !previous.savedAddresses.includes(profile.address)
-            ? [profile.address, ...previous.savedAddresses] : previous.savedAddresses,
-        }));
-        setReturnTab("home");
-        setView("home");
+        activateCustomerAccount(profile);
       } catch (error) {
         if (mounted) Alert.alert("Email confirmation failed", error instanceof Error ? error.message : "Please try signing in again.");
       }
@@ -816,19 +806,62 @@ function NativeApp() {
     setReturnTab(tab ?? (state.mode === "helper" ? "jobs" : "requests"));
     setView("request-detail");
   };
-  const activateCustomerAccount = (profile: { name: string; email: string; phone: string; area: string; address: string }) => {
+  function activateCustomerAccount(profile: { name: string; email: string; phone: string; area: string; address: string }) {
+    // A real account must never inherit the sample jobs shown in Explore preview.
+    setCurrentAuthUserId(null);
     setState((previous) => ({
       ...previous, entryCompleted: true, hasLocalCustomerProfile: true, mode: "customer",
-      customerName: profile.name || previous.customerName,
-      email: profile.email || previous.email,
-      phone: profile.phone || previous.phone,
-      area: profile.area || previous.area,
-      savedAddresses: profile.address && !previous.savedAddresses.includes(profile.address)
-        ? [profile.address, ...previous.savedAddresses] : previous.savedAddresses,
+      customerName: profile.name || "Neighbour",
+      email: profile.email || "",
+      phone: profile.phone || "",
+      area: profile.area || "",
+      savedAddresses: profile.address ? [profile.address] : [],
+      requests: [], routines: [], reviews: [], supportCases: [], messages: [],
     }));
     setReturnTab("home");
     setView("home");
-  };
+    void (async () => {
+      let signedInUserId: string | null = null;
+      try {
+        const authProfile = await getCurrentAuthProfile();
+        signedInUserId = authProfile?.id ?? null;
+        if (signedInUserId) setCurrentAuthUserId(signedInUserId);
+        const remoteRequests = await getCustomerRequests();
+        setState((previous) => ({ ...previous, requests: remoteRequests.map(mapRemoteCustomerRequest) }));
+      } catch (error) {
+        console.warn("Customer requests could not be refreshed after sign-in", error);
+      }
+      try {
+        const workflows = await getMyCustomerWorkflows();
+        const routines: Routine[] = workflows.routines.map((item) => ({
+          id: item.id, serviceId: item.service_id, title: item.title, address: item.address ?? "",
+          frequency: item.frequency as Routine["frequency"], nextDate: new Date(item.next_run_at).toLocaleDateString("en-NG"),
+          scheduledAt: item.next_run_at, active: item.status === "active",
+        }));
+        const reviews: ServiceReview[] = workflows.reviews.map((item) => ({
+          id: item.id, requestId: item.request_id, helperId: item.helper_id, rating: item.rating,
+          comment: item.comment ?? "", submittedAt: item.created_at,
+        }));
+        const supportCases: SupportCase[] = workflows.support_cases.map((item) => ({
+          id: item.id, requestId: item.request_id ?? "", category: item.category,
+          description: workflows.support_messages.filter((message) => message.case_id === item.id && message.author_id === signedInUserId).map((message) => message.body).join("\n"),
+          status: item.status, createdAt: item.created_at,
+        }));
+        setState((previous) => ({ ...previous, routines, reviews, supportCases,
+          notificationPreferences: {
+            requestUpdates: workflows.notification_preferences.request_updates,
+            routineReminders: workflows.notification_preferences.routine_reminders,
+            communityNews: workflows.notification_preferences.community_news,
+            smsRequestUpdates: workflows.notification_preferences.sms_request_updates ?? false,
+            smsRoutineReminders: workflows.notification_preferences.sms_routine_reminders ?? false,
+          },
+        }));
+        setRemoteSupportMessages(workflows.support_messages);
+      } catch (error) {
+        console.warn("Customer preferences could not be refreshed after sign-in", error);
+      }
+    })();
+  }
   const completeCustomerAccess = async (profile: CustomerEntryProfile, password: string, intent: "login" | "signup") => {
     if (intent === "signup") {
       const result = await signUpCustomer(profile, password);
@@ -1489,13 +1522,13 @@ function NativeApp() {
     const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
     const active = state.requests.find((item) => !["completed", "cancelled"].includes(item.status));
     const lastCompleted = state.requests.find((item) => item.status === "completed");
-    const quickServiceIds = ["gas", "laundry", "cleaning", "electrical", "plumbing", "water", "market"];
+    const quickServiceIds = ["waste", "water", "gas", "laundry", "cleaning", "plumbing"];
     const quickServices = quickServiceIds.map((id) => SERVICES.find((service) => service.id === id)).filter((service): service is Service => Boolean(service));
     const visibleServices = (serviceSearch.trim()
       ? SERVICES.filter((service) => `${service.name} ${service.shortName} ${service.description}`.toLowerCase().includes(serviceSearch.trim().toLowerCase()))
-      : quickServices).slice(0, serviceSearch.trim() ? SERVICES.length : 7);
+      : quickServices).slice(0, serviceSearch.trim() ? SERVICES.length : 6);
     const helperLabel = active?.helperName?.trim();
-    const activeTitle = !active ? "" : active.status === "matching" ? "Finding a verified helper nearby" : active.status === "assigned" ? `${helperLabel || "Your helper"} accepted your request` : active.status === "on_the_way" ? `${helperLabel || "Your helper"} is on the way` : active.status === "awaiting_confirmation" ? "Confirm when the service is complete" : "Your service is in progress";
+    const activeTitle = !active ? "" : active.status === "matching" ? "We’re finding a nearby helper" : active.status === "assigned" ? `${helperLabel || "Your helper"} accepted your request` : active.status === "on_the_way" ? `${helperLabel || "Your helper"} is on the way` : active.status === "awaiting_confirmation" ? "Check the work, then confirm it" : "Your service is underway";
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.homeTopRow}>
@@ -1518,7 +1551,7 @@ function NativeApp() {
 
         <View style={styles.homeSearch}>
           <Ionicons name="search-outline" size={19} color={C.secondary} />
-          <TextInput accessibilityLabel="Search services" value={serviceSearch} onChangeText={setServiceSearch} placeholder="What do you need help with?" placeholderTextColor={C.subtle} returnKeyType="search" style={styles.homeSearchInput} />
+          <TextInput accessibilityLabel="Search services" value={serviceSearch} onChangeText={setServiceSearch} placeholder="Search for a service" placeholderTextColor={C.subtle} returnKeyType="search" style={styles.homeSearchInput} />
           {serviceSearch ? <Pressable accessibilityRole="button" accessibilityLabel="Clear service search" onPress={() => setServiceSearch("")}><Ionicons name="close-circle" size={18} color={C.subtle} /></Pressable> : null}
         </View>
         {active ? (
@@ -1545,24 +1578,35 @@ function NativeApp() {
           </View>
         ) : null}
 
-        <SectionHeading title="Services" action="See all" onAction={() => startCompose(null)} />
+        <SectionHeading title="What do you need help with?" action="All services" onAction={() => setView("all-services")} />
         <View style={styles.homeServicesGrid}>
           {visibleServices.map((service) => (
             <Pressable accessibilityRole="button" key={service.id} onPress={() => startCompose(service.id)} style={({ pressed }) => [styles.homeServiceTile, pressed && styles.pressed]}>
-              <ServiceIcon service={service} size={22} />
-              <Text style={styles.homeServiceLabel} numberOfLines={1}>{service.shortName}</Text>
+              <ServiceIcon service={service} size={25} />
+              <Text style={styles.homeServiceLabel} numberOfLines={1}>{service.name}</Text>
             </Pressable>
           ))}
-          {!serviceSearch.trim() ? (
-            <Pressable accessibilityRole="button" onPress={() => startCompose(null)} style={({ pressed }) => [styles.homeServiceTile, styles.homeMoreTile, pressed && styles.pressed]}>
-              <View style={styles.homeMoreIcon}><Ionicons name="ellipsis-horizontal" size={22} color={C.secondary} /></View>
-              <Text style={styles.homeServiceLabel}>More</Text>
-            </Pressable>
-          ) : null}
           {serviceSearch.trim() && !visibleServices.length ? <View style={styles.serviceSearchEmpty}><Text style={styles.cardSub}>No matching service. Try another search.</Text></View> : null}
         </View>
 
-        <SectionHeading title="Book again" />
+        {!state.requests.length ? <View style={styles.simpleCard}>
+          <Text style={styles.activeRequestEyebrow}>HOW IT WORKS</Text>
+          <Text style={[styles.activeRequestTitle, { marginBottom: 7 }]}>Getting help is easy</Text>
+          <View style={styles.howItWorksRow}>
+            <View style={styles.howItWorksIcon}><Ionicons name="hand-left-outline" size={19} color={C.primary} /></View>
+            <View style={{ flex: 1 }}><Text style={styles.rowTitle}>1. Choose a service</Text><Text style={styles.rowSub}>Tell us what you need help with.</Text></View>
+          </View>
+          <View style={styles.howItWorksRow}>
+            <View style={styles.howItWorksIcon}><Ionicons name="chatbubbles-outline" size={19} color={C.primary} /></View>
+            <View style={{ flex: 1 }}><Text style={styles.rowTitle}>2. Agree on the price</Text><Text style={styles.rowSub}>You and your helper agree before work begins.</Text></View>
+          </View>
+          <View style={[styles.howItWorksRow, { borderBottomWidth: 0, paddingBottom: 0 }]}>
+            <View style={styles.howItWorksIcon}><Ionicons name="shield-checkmark-outline" size={19} color={C.primary} /></View>
+            <View style={{ flex: 1 }}><Text style={styles.rowTitle}>3. Pay when the job is done</Text><Text style={styles.rowSub}>Check the work first, then confirm and pay.</Text></View>
+          </View>
+        </View> : null}
+
+        {lastCompleted ? <SectionHeading title="Book again" /> : null}
         {lastCompleted ? (
           <View style={styles.rebookCard}>
             <ServiceIcon service={serviceFor(lastCompleted.serviceId)} size={21} />
@@ -1572,21 +1616,16 @@ function NativeApp() {
             </View>
             <AppButton label="Rebook" compact variant="secondary" onPress={() => startCompose(lastCompleted.serviceId)} />
           </View>
-        ) : (
-          <View style={styles.rebookCard}>
-            <View style={{ flex: 1 }}><Text style={styles.rowTitle}>Your first request starts here</Text><Text style={styles.rowSub}>Choose a service and we'll match you with a verified nearby helper.</Text></View>
-            <AppButton label="Request" compact onPress={() => startCompose(null)} />
-          </View>
-        )}
+        ) : null}
 
-        {!routineHintDismissed ? (
+        {lastCompleted && !routineHintDismissed ? (
           <View style={styles.routineHintCard}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.routineHintTitle}>Save time with a routine</Text>
-              <Text style={styles.routineHintText}>Set regular laundry, cleaning or household help. Pause anytime.</Text>
-              <Pressable accessibilityRole="button" onPress={() => { setActivitySection("routines"); setView("requests"); }}><Text style={styles.linkText}>Set up a routine <Ionicons name="arrow-forward" size={12} /></Text></Pressable>
+              <Text style={styles.routineHintTitle}>Need help regularly?</Text>
+              <Text style={styles.routineHintText}>Set a schedule for laundry, cleaning or other repeat services. Pause it whenever you need.</Text>
+              <Pressable accessibilityRole="button" onPress={() => { setActivitySection("routines"); setView("requests"); }}><Text style={styles.linkText}>Set up regular help <Ionicons name="arrow-forward" size={12} /></Text></Pressable>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Dismiss routine suggestion" onPress={() => setRoutineHintDismissed(true)} style={styles.routineHintDismiss}><Ionicons name="close" size={16} color={C.secondary} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Dismiss regular help suggestion" onPress={() => setRoutineHintDismissed(true)} style={styles.routineHintDismiss}><Ionicons name="close" size={16} color={C.secondary} /></Pressable>
           </View>
         ) : null}
       </ScrollView>
@@ -1597,7 +1636,7 @@ function NativeApp() {
     <View style={styles.activitySegments}>
       {(["requests", "routines"] as const).map((section) => (
         <Pressable accessibilityRole="button" accessibilityState={{ selected: activitySection === section }} key={section} onPress={() => setActivitySection(section)} style={[styles.activitySegment, activitySection === section && styles.activitySegmentActive]}>
-          <Text style={[styles.activitySegmentText, activitySection === section && styles.activitySegmentTextActive]}>{section === "requests" ? "Requests" : "Routines"}</Text>
+          <Text style={[styles.activitySegmentText, activitySection === section && styles.activitySegmentTextActive]}>{section === "requests" ? "Requests" : "Regular help"}</Text>
         </Pressable>
       ))}
     </View>
@@ -1618,7 +1657,7 @@ function NativeApp() {
   };
 
   const customerRequests = () => {
-    const items = state.requests.filter((item) => requestFilter === "all" || (requestFilter === "completed" ? item.status === "completed" : requestFilter === "cancelled" ? item.status === "cancelled" : !["completed", "cancelled"].includes(item.status)));
+    const items = state.requests.filter((item) => requestFilter === "all" || (requestFilter === "active" ? !["completed", "cancelled"].includes(item.status) : ["completed", "cancelled"].includes(item.status)));
     const templates = [
       { serviceId: "cleaning", title: "Weekly cleaning", frequency: "Weekly", subtitle: "A regular home clean" },
       { serviceId: "gas", title: "Monthly gas refill", frequency: "Monthly", subtitle: "Keep your cylinder topped up" },
@@ -1626,13 +1665,13 @@ function NativeApp() {
     ];
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <ScreenHeading title="Activity" subtitle="Requests and recurring help, all in one place." right={<IconButton icon="add" label="Create a new request" onPress={() => startCompose(null)} />} />
+        <ScreenHeading title="My activity" subtitle="Follow your requests and manage regular help." right={<IconButton icon="add" label="Create a new request" onPress={() => startCompose(null)} />} />
         {activitySegmentControl()}
         {activitySection === "requests" ? <>
           <View style={styles.filterRow}>
-            {(["active", "completed", "cancelled", "all"] as const).map((filter) => (
+            {(["active", "past", "all"] as const).map((filter) => (
               <Pressable accessibilityRole="button" accessibilityState={{ selected: requestFilter === filter }} key={filter} onPress={() => setRequestFilter(filter)} style={[styles.filterChip, requestFilter === filter && styles.filterChipActive]}>
-                <Text style={[styles.filterText, requestFilter === filter && styles.filterTextActive]}>{filter === "all" ? "All" : filter === "active" ? "Active" : filter === "completed" ? "Completed" : "Cancelled"}</Text>
+                <Text style={[styles.filterText, requestFilter === filter && styles.filterTextActive]}>{filter === "all" ? "All" : filter === "active" ? "Active" : "Past"}</Text>
               </Pressable>
             ))}
           </View>
@@ -1671,7 +1710,7 @@ function NativeApp() {
 
   const customerRoutines = () => (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-      <ScreenHeading title="Your routines" subtitle="Set up regular help that keeps life moving." />
+      <ScreenHeading title="Regular help" subtitle="Schedule services you need again and again." />
       <View style={styles.infoStrip}><Ionicons name="repeat-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>A routine is a schedule. Each visit is still matched to an available helper.</Text></View>
       {state.routines.length ? state.routines.map((routine) => <RoutineCard key={routine.id} routine={routine} onToggle={() => setState((previous) => ({ ...previous, routines: previous.routines.map((item) => item.id === routine.id ? { ...item, active: !item.active } : item) }))} onEdit={() => openRoutineEditor(routine)} onDelete={() => deleteRoutine(routine)} />) : <EmptyState icon="repeat-outline" title="No routines yet" detail="Create a schedule for regular household help." action="Create a routine" onAction={() => { setEditingRoutine(null); setReturnTab("requests"); setView("routine-compose"); }} />}
     </ScrollView>
@@ -1797,7 +1836,7 @@ function NativeApp() {
       <SectionHeading title="Account" />
       <MenuRow icon="person-outline" title="Personal details" detail={state.email || "Name, phone number and email"} onPress={() => { setReturnTab("you"); setView("profile-edit"); }} />
       <MenuRow icon="location-outline" title="Saved addresses" detail={`${state.savedAddresses.length} saved location${state.savedAddresses.length === 1 ? "" : "s"}`} onPress={() => { setReturnTab("you"); setView("addresses"); }} />
-      <MenuRow icon="repeat-outline" title="Service routines" detail={`${state.routines.filter((item) => item.active).length} active schedule${state.routines.filter((item) => item.active).length === 1 ? "" : "s"}`} onPress={() => { setActivitySection("routines"); setView("requests"); }} />
+      <MenuRow icon="repeat-outline" title="Regular schedules" detail={`${state.routines.filter((item) => item.active).length} active schedule${state.routines.filter((item) => item.active).length === 1 ? "" : "s"}`} onPress={() => { setActivitySection("routines"); setView("requests"); }} />
       <MenuRow icon="card-outline" title="Payments and receipts" detail="Payment status and completed service receipts" onPress={() => { setReturnTab("you"); setView("payments"); }} />
       <MenuRow icon="notifications-outline" title="Notifications" detail="Request updates and reminders" onPress={() => { setReturnTab("you"); setView("notification-settings"); }} />
 
@@ -3636,8 +3675,10 @@ const styles = StyleSheet.create({
   activeTrackButton: { backgroundColor: C.primary, borderRadius: 999, minHeight: 36, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 6 },
   activeTrackText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
   homeServicesGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10, marginTop: 2 },
-  homeServiceTile: { width: "23.5%", minHeight: 91, borderRadius: 16, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", paddingHorizontal: 5, paddingVertical: 10, gap: 7 },
-  homeServiceLabel: { color: C.ink, fontSize: 10, fontWeight: "700" },
+  homeServiceTile: { width: "48.2%", minHeight: 96, borderRadius: 16, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", paddingHorizontal: 5, paddingVertical: 10, gap: 7 },
+  homeServiceLabel: { color: C.ink, fontSize: 12, fontWeight: "700" },
+  howItWorksRow: { flexDirection: "row", alignItems: "center", gap: 11, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line },
+  howItWorksIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   homeMoreTile: { backgroundColor: C.surfaceMuted, borderStyle: "dashed" },
   homeMoreIcon: { width: 43, height: 43, borderRadius: 14, backgroundColor: C.line, alignItems: "center", justifyContent: "center" },
   serviceSearchEmpty: { width: "100%", paddingVertical: 14, paddingHorizontal: 8 },
