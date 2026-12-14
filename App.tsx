@@ -1595,23 +1595,6 @@ function NativeApp() {
           {serviceSearch.trim() && !visibleServices.length ? <View style={styles.serviceSearchEmpty}><Text style={styles.cardSub}>No matching service. Try another search.</Text></View> : null}
         </View>
 
-        {!state.requests.length ? <View style={styles.simpleCard}>
-          <Text style={styles.activeRequestEyebrow}>HOW IT WORKS</Text>
-          <Text style={[styles.activeRequestTitle, { marginBottom: 7 }]}>Getting help is easy</Text>
-          <View style={styles.howItWorksRow}>
-            <View style={styles.howItWorksIcon}><Ionicons name="hand-left-outline" size={19} color={C.primary} /></View>
-            <View style={{ flex: 1 }}><Text style={styles.rowTitle}>1. Choose a service</Text><Text style={styles.rowSub}>Tell us what you need help with.</Text></View>
-          </View>
-          <View style={styles.howItWorksRow}>
-            <View style={styles.howItWorksIcon}><Ionicons name="chatbubbles-outline" size={19} color={C.primary} /></View>
-            <View style={{ flex: 1 }}><Text style={styles.rowTitle}>2. Agree on the price</Text><Text style={styles.rowSub}>You and your helper agree before work begins.</Text></View>
-          </View>
-          <View style={[styles.howItWorksRow, { borderBottomWidth: 0, paddingBottom: 0 }]}>
-            <View style={styles.howItWorksIcon}><Ionicons name="shield-checkmark-outline" size={19} color={C.primary} /></View>
-            <View style={{ flex: 1 }}><Text style={styles.rowTitle}>3. Pay when the job is done</Text><Text style={styles.rowSub}>Check the work first, then confirm and pay.</Text></View>
-          </View>
-        </View> : null}
-
         {lastCompleted ? <SectionHeading title="Book again" /> : null}
         {lastCompleted ? (
           <View style={styles.rebookCard}>
@@ -1834,8 +1817,8 @@ function NativeApp() {
       <Pressable accessibilityRole="button" onPress={() => { setReturnTab("you"); setView(state.helperApplication ? (state.helperApplication.remoteStatus === "more_information_required" ? "helper-application-edit" : "application-status") : "helper-application-edit"); }} style={({ pressed }) => [styles.accountHelperBanner, pressed && styles.pressed]}>
         <View style={styles.accountHelperIcon}><Ionicons name="briefcase-outline" size={23} color="#FFFFFF" /></View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.accountHelperTitle}>Earn with your skills</Text>
-          <Text style={styles.accountHelperDescription}>{state.helperApplication ? "View your helper application and verification status." : "Offer services in your neighbourhood and earn from your skills."}</Text>
+          <Text style={styles.accountHelperTitle}>Earn with Neighbourhood Help</Text>
+          <Text style={styles.accountHelperDescription}>{state.helperApplication ? "View your helper application and verification status." : "Become a helper in your area and earn from local jobs."}</Text>
           <Text style={styles.accountHelperAction}>{state.helperApplication ? "View application" : "Become a helper"} <Ionicons name="arrow-forward" size={13} color="#FFFFFF" /></Text>
         </View>
         <Ionicons name="people-outline" size={27} color="#D7E9E0" />
