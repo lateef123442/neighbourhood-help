@@ -2031,28 +2031,30 @@ function HelpCentreScreen({ mode, onBack, onContact, onCall }: { mode: "customer
   const [query, setQuery] = useState("");
   const [topic, setTopic] = useState("All topics");
   const customerFaq = [
-    { category: "Requests", q: "How does a service request work?", a: "Choose a service, add the details, confirm your current location and service address, then review the request. The app matches it with eligible nearby helpers. A final price must be confirmed before any payment is requested." },
-    { category: "Helpers", q: "Can I choose a particular helper?", a: "No. Neighbourhood Help matches the request for you. Customers do not browse providers or compare bids. Only approved, available helpers who offer the requested service and are nearby can receive eligible offers." },
-    { category: "Requests", q: "When can I cancel a request?", a: "You can cancel while the request is matching or assigned, subject to the status shown in the app. If the helper has started travelling or work, contact support so the team can review the request." },
-    { category: "Safety", q: "How does completion confirmation work?", a: "The helper marks the work ready. Check that the service is complete, then use the private six-digit completion code in your app. Never share it before the work is finished." },
+    { category: "My account", q: "How does a service request work?", a: "Choose a service, add the details, confirm your current location and service address, then review the request. The app matches it with eligible nearby helpers. You and the helper agree on the price before any payment is requested." },
+    { category: "Helpers & safety", q: "Can I choose a particular helper?", a: "Neighbourhood Help matches requests automatically. Only helpers who have passed the required review and match the service, area and availability rules can receive eligible offers." },
+    { category: "Cancellations", q: "When can I cancel a request?", a: "You can cancel while the request is matching or newly assigned, subject to the status shown in the app. Once the helper has started travelling or work, contact support so the team can review the request." },
+    { category: "Helpers & safety", q: "How does completion confirmation work?", a: "The helper marks the work ready. Check that the service is complete, then use the private six-digit completion code in your app. Never share it before the work is finished." },
     { category: "Payments", q: "When do I pay?", a: "You do not pay when you send a request or when a helper accepts it. Payment is requested only after the helper marks the service ready and you confirm completion. A service without a confirmed price will not be charged." },
-    { category: "Updates", q: "How will I receive updates?", a: "In-app notifications and your notification preferences are supported. SMS and email delivery depend on the relevant provider settings being configured and verified." },
+    { category: "My account", q: "How will I receive updates?", a: "In-app notifications and your notification preferences are supported. SMS and email delivery depend on the relevant provider settings being configured and verified." },
+    { category: "My account", q: "How do I update my details or saved address?", a: "Open Account. Choose Personal details to update your profile, or Saved addresses to add, edit, remove or set your default location." },
+    { category: "My account", q: "Can I schedule regular help?", a: "Open Activity, choose Routines and start a suggested schedule or create a custom routine. You can edit, pause or resume a saved routine." },
   ];
   const helperFaq = [
-    { category: "Requests", q: "How do I receive requests?", a: "Your account must be approved, identity evidence reviewed, phone verified, available, within capacity and approved for the requested service. Only then can matching offer you eligible jobs." },
-    { category: "Safety", q: "Does submitting an application make me approved?", a: "No. Your application and evidence are submitted for review. You cannot receive real jobs until the required evidence has been scanned, accepted and your application approved." },
-    { category: "Requests", q: "Can I control when I work?", a: "Use the availability switch to go online or offline. Your approved services, verification state and current job capacity are checked before matching offers are sent." },
-    { category: "Requests", q: "How do I progress an accepted job?", a: "Use the job actions to mark that you are heading out, start work and mark the work ready for customer confirmation. The customer then checks the service and provides the private completion code." },
+    { category: "Helpers & safety", q: "How do I receive requests?", a: "Your account must be approved, identity evidence reviewed, phone verified, available, within capacity and approved for the requested service. Only then can matching offer you eligible jobs." },
+    { category: "Helpers & safety", q: "Does submitting an application make me approved?", a: "No. Your application and evidence are submitted for review. You cannot receive real jobs until the required evidence has been scanned, accepted and your application approved." },
+    { category: "My account", q: "Can I control when I work?", a: "Use the availability switch to go online or offline. Your approved services, verification state and current job capacity are checked before matching offers are sent." },
+    { category: "My account", q: "How do I progress an accepted job?", a: "Use the job actions to mark that you are heading out, start work and mark the work ready for customer confirmation. The customer then checks the service and provides the private completion code." },
     { category: "Payments", q: "When will I receive my earnings?", a: "Payouts are not yet enabled. The payout schedule, platform fee and verified payout-account process must be approved and connected before earnings can be released." },
-    { category: "Safety", q: "Can the customer see my location?", a: "Only when you choose to share it for an active job and the operating system grants foreground location access. Stop sharing from the job screen when you are done." },
+    { category: "Helpers & safety", q: "Can the customer see my location?", a: "Only when you choose to share it for an active job and the operating system grants foreground location access. Stop sharing from the job screen when you are done." },
   ];
   const faq = mode === "customer" ? customerFaq : helperFaq;
   const topics = [
     { label: "All topics", icon: "grid-outline" as const },
-    { label: "Requests", icon: "clipboard-outline" as const },
     { label: "Payments", icon: "card-outline" as const },
-    { label: "Safety", icon: "shield-checkmark-outline" as const },
-    { label: "Helpers", icon: "people-outline" as const },
+    { label: "Cancellations", icon: "close-circle-outline" as const },
+    { label: "Helpers & safety", icon: "shield-checkmark-outline" as const },
+    { label: "My account", icon: "person-circle-outline" as const },
   ];
   const filteredFaq = faq.filter((item) => (topic === "All topics" || item.category === topic)
     && `${item.q} ${item.a}`.toLowerCase().includes(query.trim().toLowerCase()));
