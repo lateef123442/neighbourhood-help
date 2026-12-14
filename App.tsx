@@ -1595,6 +1595,13 @@ function NativeApp() {
           {serviceSearch.trim() && !visibleServices.length ? <View style={styles.serviceSearchEmpty}><Text style={styles.cardSub}>No matching service. Try another search.</Text></View> : null}
         </View>
 
+        {!state.requests.length ? <View style={styles.homeFirstRequestCard}>
+          <View style={styles.homeFirstRequestIcon}><Ionicons name="hand-left-outline" size={22} color={C.primary} /></View>
+          <Text style={styles.homeFirstRequestTitle}>No requests yet</Text>
+          <Text style={styles.homeFirstRequestText}>Your first request takes about a minute. Pick a service and we’ll do the rest.</Text>
+          <AppButton label="Request a service" icon="arrow-forward" compact onPress={() => setView("all-services")} />
+        </View> : null}
+
         {lastCompleted ? <SectionHeading title="Book again" /> : null}
         {lastCompleted ? (
           <View style={styles.rebookCard}>
@@ -3689,6 +3696,10 @@ const styles = StyleSheet.create({
   homeMoreTile: { backgroundColor: C.surfaceMuted, borderStyle: "dashed" },
   homeMoreIcon: { width: 43, height: 43, borderRadius: 14, backgroundColor: C.line, alignItems: "center", justifyContent: "center" },
   serviceSearchEmpty: { width: "100%", paddingVertical: 14, paddingHorizontal: 8 },
+  homeFirstRequestCard: { alignItems: "center", paddingHorizontal: 18, paddingVertical: 17, marginTop: 16, borderRadius: 17, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
+  homeFirstRequestIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 8 },
+  homeFirstRequestTitle: { color: C.ink, fontSize: 13, fontWeight: "800" },
+  homeFirstRequestText: { color: C.secondary, fontSize: 10, lineHeight: 15, textAlign: "center", marginTop: 4, marginBottom: 11 },
   rebookCard: { flexDirection: "row", alignItems: "center", gap: 11, padding: 13, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 17 },
   routineHintCard: { flexDirection: "row", alignItems: "flex-start", backgroundColor: C.amberSoft, borderRadius: 15, padding: 14, marginTop: 14, gap: 10 },
   routineHintTitle: { color: C.ink, fontSize: 12, fontWeight: "800" },
