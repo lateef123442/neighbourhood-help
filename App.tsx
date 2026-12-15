@@ -3304,6 +3304,12 @@ function MatchingPulse({ area }: { area: string }) {
   </View>;
 }
 
+function ProgressSteps({ status }: { status: RequestStatus }) {
+  const steps = ["Received", "Helper assigned", "On the way", "In progress", "Ready to confirm", "Completed"];
+  const current = status === "matching" ? 0 : status === "assigned" ? 1 : status === "on_the_way" ? 2 : status === "in_progress" ? 3 : status === "awaiting_confirmation" ? 4 : status === "completed" ? 5 : -1;
+  return <View style={styles.progressSteps}>{steps.map((step, index) => <View key={step} style={styles.progressStep}><View style={[styles.progressStepDot, index <= current && styles.progressStepDone]}>{index < current ? <Ionicons name="checkmark" size={11} color="#FFFFFF" /> : null}</View>{index < steps.length - 1 ? <View style={[styles.progressStepLine, index < current && styles.progressStepLineDone]} /> : null}<Text style={[styles.progressStepText, index <= current && styles.progressStepTextDone]}>{step}</Text></View>)}</View>;
+}
+
 function CustomerRequestProgress({ status }: { status: RequestStatus }) {
   const steps = ["Sent", "Matched", "On the way", "Working", "Done"];
   const current = status === "matching" ? 1 : status === "assigned" ? 1 : status === "on_the_way" ? 2 : status === "in_progress" ? 3 : status === "awaiting_confirmation" ? 4 : status === "completed" ? 5 : -1;
