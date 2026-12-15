@@ -65,11 +65,17 @@ function dmSansFamily(weight: unknown, existing?: string): string {
 }
 function Text(props: React.ComponentProps<typeof NativeText>) {
   const flat = StyleSheet.flatten(props.style) ?? {};
-  return <NativeText {...props} style={[props.style, { fontFamily: dmSansFamily(flat.fontWeight, flat.fontFamily) }]} />;
+  const needsReadableSize = typeof flat.fontSize === "number" && flat.fontSize < 11;
+  const readableTextStyle = needsReadableSize
+    ? { fontSize: 11, ...(typeof flat.lineHeight === "number" && flat.lineHeight < 15 ? { lineHeight: 15 } : {}) }
+    : {};
+  return <NativeText {...props} style={[props.style, readableTextStyle, { fontFamily: dmSansFamily(flat.fontWeight, flat.fontFamily) }]} />;
 }
 function TextInput(props: React.ComponentProps<typeof NativeTextInput>) {
   const flat = StyleSheet.flatten(props.style) ?? {};
-  return <NativeTextInput {...props} style={[props.style, { fontFamily: dmSansFamily(flat.fontWeight, flat.fontFamily) }]} />;
+  const needsReadableSize = typeof flat.fontSize === "number" && flat.fontSize < 11;
+  const readableTextStyle = needsReadableSize ? { fontSize: 11 } : {};
+  return <NativeTextInput {...props} style={[props.style, readableTextStyle, { fontFamily: dmSansFamily(flat.fontWeight, flat.fontFamily) }]} />;
 }
 
 function haptic() { Haptics.selectionAsync().catch(() => undefined); }
@@ -1602,6 +1608,19 @@ function NativeApp() {
           <TextInput accessibilityLabel="Search services" value={serviceSearch} onChangeText={setServiceSearch} placeholder="What do you need help with?" placeholderTextColor={C.subtle} returnKeyType="search" style={styles.homeSearchInput} />
           {serviceSearch ? <Pressable accessibilityRole="button" accessibilityLabel="Clear service search" onPress={() => setServiceSearch("")}><Ionicons name="close-circle" size={18} color={C.subtle} /></Pressable> : null}
         </View>
+        {!active && !serviceSearch.trim() ? (
+          <View style={styles.heroCard}>
+            <View style={styles.heroBadge}>
+              <Ionicons name="checkmark-circle" size={12} color={C.accent} />
+              <Text style={styles.heroBadgeText}>NEIGHBOURHOOD HELP</Text>
+            </View>
+            <Text style={styles.heroTitle}>Everyday help, made easier.</Text>
+            <Text style={styles.heroDescription}>Choose a service, share the details and agree the price with your helper before work begins.</Text>
+            <View pointerEvents="none" style={styles.heroDecoration}>
+              <Ionicons name="home" size={56} color={C.accent} />
+            </View>
+          </View>
+        ) : null}
         {active ? (
           <View style={styles.activeRequestCard}>
             <View style={styles.activeRequestTop}>
@@ -1809,7 +1828,7 @@ function NativeApp() {
             <View style={styles.supportTopicsGrid}>
               {topicOptions.map((topic) => (
                 <Pressable accessibilityRole="button" key={topic} onPress={() => { setSupportTopicDraft(topic + ": "); setMessageFilter("support"); }}
-                  style={[styles.supportTopicChip, { minHeight: 42, borderRadius: 13 }]}>
+                  style={[styles.supportTopicChip, { minHeight: 44, borderRadius: 13 }]}>
                   <Text style={styles.supportTopicText}>{topic}</Text><Ionicons name="chevron-forward" size={13} color={C.primary} />
                 </Pressable>
               ))}
@@ -3306,7 +3325,7 @@ function RequestChatScreen(props: {
       <View style={[styles.composerRow, { paddingHorizontal: 0, paddingVertical: 0, borderTopWidth: 0, backgroundColor: "transparent" }]}>
         <TextInput accessibilityLabel="Write a chat message" value={draft} onChangeText={setDraft} placeholder="Write a message…" placeholderTextColor={C.subtle} style={[styles.composerInput, { maxHeight: 110, borderRadius: 18, backgroundColor: C.surfaceMuted }]} multiline />
         <Pressable accessibilityRole="button" accessibilityLabel="Send chat message" accessibilityState={{ disabled: !draft.trim() || props.sending, busy: props.sending }} disabled={!draft.trim() || props.sending} onPress={() => { void send(); }}
-          style={[styles.sendButton, { width: 46, height: 46, borderRadius: 16 }, (!draft.trim() || props.sending) && styles.buttonDisabled]}>
+          style={[styles.sendButton, { width: 48, height: 48, borderRadius: 16 }, (!draft.trim() || props.sending) && styles.buttonDisabled]}>
           {props.sending ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Ionicons name="arrow-up" size={20} color="#FFFFFF" />}
         </Pressable>
       </View>
@@ -3921,21 +3940,21 @@ const styles = StyleSheet.create({
   locationText: { color: C.secondary, fontSize: 12, fontWeight: "600" },
   homeActions: { flexDirection: "row", alignItems: "center", gap: 9 },
   iconButton: { width: 48, height: 48, borderRadius: 16, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: C.line, shadowColor: "#102E22", shadowOpacity: 0.035, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
-  avatar: { width: 43, height: 43, borderRadius: 16, backgroundColor: C.primarySoft, justifyContent: "center", alignItems: "center" },
+  avatar: { width: 44, height: 44, borderRadius: 16, backgroundColor: C.primarySoft, justifyContent: "center", alignItems: "center" },
   avatarText: { color: C.primaryDark, fontSize: 14, fontWeight: "800" },
   heroCard: { backgroundColor: C.primaryDark, borderRadius: 24, padding: 20, overflow: "hidden", marginBottom: 24, position: "relative" },
   heroBadge: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 12 },
   heroBadgeText: { color: "#E6F3EB", fontSize: 9, letterSpacing: 1.2, fontWeight: "800" },
-  heroTitle: { color: "#FFFFFF", fontSize: 21, lineHeight: 27, fontWeight: "700", maxWidth: "85%" },
-  heroDescription: { color: "#DDEBE3", fontSize: 13, lineHeight: 19, maxWidth: "85%", marginTop: 7, marginBottom: 15 },
-  heroDecoration: { position: "absolute", right: 12, bottom: 23, transform: [{ rotate: "-12deg" }] },
+  heroTitle: { color: "#FFFFFF", fontSize: 21, lineHeight: 27, fontWeight: "700", maxWidth: "78%" },
+  heroDescription: { color: "#DDEBE3", fontSize: 13, lineHeight: 19, maxWidth: "78%", marginTop: 7, marginBottom: 15 },
+  heroDecoration: { position: "absolute", right: 12, bottom: 23, opacity: 0.22, transform: [{ rotate: "-12deg" }] },
   button: { minHeight: 54, borderRadius: 16, paddingHorizontal: 20, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 8 },
   buttonPrimary: { backgroundColor: C.primary },
   buttonSecondary: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
   buttonQuiet: { backgroundColor: C.surfaceMuted },
   buttonDanger: { backgroundColor: C.dangerSoft },
   buttonDisabled: { opacity: 0.45 },
-  buttonCompact: { minHeight: 46, borderRadius: 13, paddingHorizontal: 15, marginTop: 0 },
+  buttonCompact: { minHeight: 48, borderRadius: 13, paddingHorizontal: 15, marginTop: 0 },
   buttonText: { color: C.ink, fontSize: 14, fontWeight: "700", letterSpacing: 0.05 },
   buttonTextPrimary: { color: "#FFFFFF" },
   buttonTextDanger: { color: C.danger },
@@ -3946,7 +3965,7 @@ const styles = StyleSheet.create({
   sectionAction: { color: C.primary, fontSize: 12, fontWeight: "700" },
   quantityRow: { flexDirection: "row", alignItems: "center", paddingVertical: 12, borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.line, marginBottom: 12 },
   quantityStepper: { flexDirection: "row", alignItems: "center", gap: 12 },
-  quantityButton: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", backgroundColor: C.surface },
+  quantityButton: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", backgroundColor: C.surface },
   quantityButtonActive: { borderColor: C.primary, backgroundColor: C.primary },
   quantityValue: { color: C.ink, fontSize: 14, fontWeight: "800", minWidth: 18, textAlign: "center" },
   swapOptionRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginBottom: 12 },
@@ -4034,27 +4053,27 @@ const styles = StyleSheet.create({
   routineHintCard: { flexDirection: "row", alignItems: "flex-start", backgroundColor: C.amberSoft, borderRadius: 15, padding: 14, marginTop: 14, gap: 10 },
   routineHintTitle: { color: C.ink, fontSize: 12, fontWeight: "800" },
   routineHintText: { color: C.secondary, fontSize: 11, lineHeight: 16, marginTop: 3, marginBottom: 8 },
-  routineHintDismiss: { width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.7)" },
+  routineHintDismiss: { width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.7)" },
   messageSegments: { flexDirection: "row", backgroundColor: C.surfaceMuted, padding: 4, borderRadius: 14, marginBottom: 14 },
-  messageSegment: { flex: 1, minHeight: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  messageSegment: { flex: 1, minHeight: 44, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   messageSegmentActive: { backgroundColor: C.surface, elevation: 1 },
   messageSegmentText: { color: C.secondary, fontSize: 11, fontWeight: "700" },
   messageSegmentTextActive: { color: C.primary },
   helperContactActions: { flexDirection: "row", gap: 8, marginTop: 8 },
-  safetyShortcut: { flexDirection: "row", alignItems: "center", gap: 7, minHeight: 42, paddingHorizontal: 4, marginTop: 8 },
+  safetyShortcut: { flexDirection: "row", alignItems: "center", gap: 7, minHeight: 44, paddingHorizontal: 4, marginTop: 8 },
   safetyShortcutText: { flex: 1, color: C.primary, fontSize: 11, fontWeight: "800" },
   helperContactCard: { flexDirection: "row", alignItems: "center", gap: 9, padding: 12, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 16, marginBottom: 9 },
   helperContactAvatar: { width: 43, height: 43, borderRadius: 22, backgroundColor: C.surfaceMuted },
   helperContactName: { color: C.ink, fontSize: 12, fontWeight: "800" },
   helperContactDetail: { color: C.secondary, fontSize: 10, marginTop: 2 },
   helperContactStatus: { color: C.primary, fontSize: 9, fontWeight: "700", marginTop: 3 },
-  helperContactAction: { width: 34, height: 34, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
-  helperWhatsAppAction: { width: 34, height: 34, borderRadius: 12, backgroundColor: "#25A45A", alignItems: "center", justifyContent: "center" },
+  helperContactAction: { width: 44, height: 44, borderRadius: 14, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
+  helperWhatsAppAction: { width: 44, height: 44, borderRadius: 14, backgroundColor: "#25A45A", alignItems: "center", justifyContent: "center" },
   messageEmptyCard: { alignItems: "center", padding: 20, borderWidth: 1, borderColor: C.line, borderRadius: 17, backgroundColor: C.surface, marginBottom: 15 },
   messageEmptyIcon: { width: 50, height: 50, borderRadius: 16, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 10 },
   messageSectionSub: { color: C.secondary, fontSize: 10, lineHeight: 15, marginTop: 4, marginBottom: 9 },
   supportTopicsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 8 },
-  supportTopicChip: { minHeight: 36, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 999, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, flexDirection: "row", alignItems: "center", gap: 6 },
+  supportTopicChip: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, flexDirection: "row", alignItems: "center", gap: 6 },
   supportTopicText: { color: C.ink, fontSize: 10, fontWeight: "700" },
   supportCaseCard: { flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 14, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 8 },
   supportCaseSelected: { borderColor: C.primary, borderWidth: 1.5 },
@@ -4070,7 +4089,7 @@ const styles = StyleSheet.create({
   helpSearchInput: { flex: 1, minHeight: 46, color: C.ink, fontSize: 12, paddingVertical: 7 },
   helpTopicLabel: { color: C.secondary, fontSize: 9, fontWeight: "800", letterSpacing: 1, marginBottom: 8 },
   helpTopicGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 },
-  helpTopicCard: { minHeight: 42, paddingHorizontal: 11, borderRadius: 13, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, flexDirection: "row", alignItems: "center", gap: 6 },
+  helpTopicCard: { minHeight: 44, paddingHorizontal: 12, borderRadius: 13, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, flexDirection: "row", alignItems: "center", gap: 6 },
   helpTopicCardActive: { backgroundColor: C.primary, borderColor: C.primary },
   helpTopicText: { color: C.ink, fontSize: 10, fontWeight: "700" },
   helpTopicTextActive: { color: "#FFFFFF" },
@@ -4084,10 +4103,10 @@ const styles = StyleSheet.create({
   savedAddressIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   savedAddressLabel: { color: C.secondary, fontSize: 9, fontWeight: "800", marginBottom: 4, textTransform: "uppercase", letterSpacing: 0.6 },
   savedAddressActions: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginTop: 7 },
-  savedAddressAction: { minHeight: 30, paddingHorizontal: 8, borderRadius: 10, backgroundColor: C.primarySoft, flexDirection: "row", alignItems: "center", gap: 4 },
+  savedAddressAction: { minHeight: 44, paddingHorizontal: 10, borderRadius: 10, backgroundColor: C.primarySoft, flexDirection: "row", alignItems: "center", gap: 4 },
   savedAddressActionText: { color: C.primary, fontSize: 9, fontWeight: "800" },
   savedAddressValue: { color: C.ink, fontSize: 11, lineHeight: 16, fontWeight: "600" },
-  savedAddressRemove: { width: 34, height: 34, borderRadius: 11, backgroundColor: C.dangerSoft, alignItems: "center", justifyContent: "center" },
+  savedAddressRemove: { width: 44, height: 44, borderRadius: 14, backgroundColor: C.dangerSoft, alignItems: "center", justifyContent: "center" },
   addressEmptyCard: { alignItems: "center", gap: 7, padding: 18, borderRadius: 16, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
   currentLocationAction: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 62, padding: 12, borderRadius: 15, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginTop: 4, marginBottom: 10 },
   currentLocationIcon: { width: 39, height: 39, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
@@ -4153,7 +4172,7 @@ const styles = StyleSheet.create({
   routineStartPill: { paddingHorizontal: 13, paddingVertical: 8, backgroundColor: C.primarySoft, borderRadius: 999 },
   routineStartText: { color: C.primary, fontSize: 11, fontWeight: "800" },
   activitySegments: { flexDirection: "row", backgroundColor: C.surfaceMuted, padding: 4, borderRadius: 14, marginBottom: 14 },
-  activitySegment: { flex: 1, minHeight: 38, borderRadius: 11, alignItems: "center", justifyContent: "center" },
+  activitySegment: { flex: 1, minHeight: 44, borderRadius: 11, alignItems: "center", justifyContent: "center" },
   activitySegmentActive: { backgroundColor: C.surface, shadowColor: "#000000", shadowOpacity: 0.06, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
   activitySegmentText: { color: C.secondary, fontSize: 12, fontWeight: "700" },
   activitySegmentTextActive: { color: C.primary },
@@ -4218,7 +4237,7 @@ const styles = StyleSheet.create({
   helperStatLabel: { color: C.subtle, fontSize: 9, marginTop: 4, textAlign: "center" },
   statDivider: { width: 1, height: 28, backgroundColor: C.line },
   backHeader: { minHeight: 56, paddingHorizontal: 17, flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderBottomColor: C.line, backgroundColor: C.background },
-  backButton: { width: 39, height: 39, borderRadius: 13, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center" },
+  backButton: { width: 44, height: 44, borderRadius: 14, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center" },
   backTitle: { flex: 1, color: C.ink, fontSize: 16, fontWeight: "700", textAlign: "center" },
   backRight: { width: 39 },
   formTitle: { color: C.ink, fontSize: 21, lineHeight: 27, fontWeight: "700", marginBottom: 5 },
@@ -4286,7 +4305,7 @@ const styles = StyleSheet.create({
   messageTimeCustomer: { color: "#D3E8DC", textAlign: "right" },
   composerRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, marginTop: 13 },
   composerInput: { flex: 1, minHeight: 48, maxHeight: 110, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, paddingHorizontal: 14, paddingVertical: 11, color: C.ink, fontSize: 13 },
-  sendButton: { width: 43, height: 43, borderRadius: 15, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" },
+  sendButton: { width: 48, height: 48, borderRadius: 16, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" },
   actionRow: { flexDirection: "row", gap: 9 },
   notificationEmpty: { color: C.secondary, fontSize: 11, lineHeight: 16, paddingVertical: 12 },
   notificationRow: { flexDirection: "row", gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: C.line },
@@ -4309,7 +4328,7 @@ const styles = StyleSheet.create({
   issueReportTitle: { color: C.ink, fontSize: 12, fontWeight: "800" },
   issueReportDetail: { color: C.secondary, fontSize: 9, lineHeight: 14, marginTop: 3 },
   weekDayGrid: { flexDirection: "row", gap: 7, justifyContent: "space-between", marginBottom: 18 },
-  weekDayChip: { flex: 1, height: 42, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: "center", justifyContent: "center" },
+  weekDayChip: { flex: 1, height: 48, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: "center", justifyContent: "center" },
   weekDayChipActive: { backgroundColor: C.primarySoft, borderColor: C.primary },
   weekDayText: { color: C.secondary, fontSize: 10, fontWeight: "700" },
   weekDayTextActive: { color: C.primary, fontWeight: "900" },
@@ -4340,7 +4359,7 @@ const styles = StyleSheet.create({
   opsPreviewTitle: { color: "#FFFFFF", fontSize: 20, fontWeight: "800" },
   opsPreviewSub: { color: "#DCEBE1", fontSize: 11, lineHeight: 17, marginTop: 5 },
   opsSectionTabs: { gap: 7, paddingBottom: 14 },
-  opsSectionTab: { minHeight: 37, paddingHorizontal: 13, borderRadius: 11, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, justifyContent: "center" },
+  opsSectionTab: { minHeight: 44, paddingHorizontal: 14, borderRadius: 11, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, justifyContent: "center" },
   opsSectionTabActive: { backgroundColor: C.primarySoft, borderColor: C.primary },
   opsSectionTabText: { color: C.secondary, fontSize: 10, fontWeight: "700" },
   opsSectionTabTextActive: { color: C.primary, fontWeight: "900" },
