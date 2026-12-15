@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AccessibilityInfo, ActivityIndicator, Alert, Animated, AppState as NativeAppState, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView,
+  AccessibilityInfo, ActivityIndicator, Alert, Animated, BackHandler, AppState as NativeAppState, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView,
   Share, StatusBar, StyleSheet, Switch, Text as NativeText, TextInput as NativeTextInput, View
 } from "react-native";
 import { useFonts } from "expo-font";
@@ -448,6 +448,34 @@ function NativeApp() {
   const [currentAuthUserId, setCurrentAuthUserId] = useState<string | null>(null);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const expoPushTokenRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (!loaded || !state.entryCompleted) return false;
+      if (view === "home") return false;
+
+      const tabViews: ViewId[] = state.mode === "customer"
+        ? ["home", "requests", "routines", "inbox", "you"]
+        : ["home", "routines", "jobs", "earnings", "you"];
+      if (tabViews.includes(view)) {
+        setView("home");
+        return true;
+      }
+
+      const parentView: ViewId = view === "request-chat"
+        ? requestChatReturnView
+        : view === "payments" || view === "review-compose" || view === "issue-report"
+          ? "request-detail"
+          : view === "admin-services"
+            ? "operations-dashboard"
+            : returnTab !== view ? returnTab : "home";
+      setView(parentView);
+      return true;
+    });
+
+    return () => subscription.remove();
+  }, [loaded, state.entryCompleted, state.mode, view, returnTab, requestChatReturnView]);
+
 
   const currentHelper = state.helperProfile ?? HELPERS.find((item) => item.id === CURRENT_HELPER_ID) ?? HELPERS[0];
   const selectedRequest = state.requests.find((item) => item.id === selectedRequestId) ?? null;

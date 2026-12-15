@@ -125,8 +125,7 @@ BEGIN
 
   RETURN pg_catalog.jsonb_build_object('matched', v_created, 'status', 'matching');
 END;
-$function$
-
+$function$;
 
 CREATE OR REPLACE FUNCTION public.respond_to_helper_offer(p_helper_id uuid, p_offer_id uuid, p_accept boolean)
  RETURNS jsonb

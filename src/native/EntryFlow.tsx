@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  AccessibilityInfo, Alert, Animated, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet,
+  AccessibilityInfo, Alert, Animated, BackHandler, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet,
   Switch, Text as NativeText, TextInput as NativeTextInput, View
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -187,6 +187,36 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   const [locationStatus, setLocationStatus] = useState<"idle" | "loading" | "granted" | "denied" | "error">("idle");
   const [onboardingStep, setOnboardingStep] = useState(0);
   const [helperStep, setHelperStep] = useState(0);
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      switch (route) {
+        case "login":
+          return false;
+        case "onboarding":
+          if (onboardingStep > 0) setOnboardingStep((step) => step - 1);
+          else setRoute("signup");
+          return true;
+        case "helper-application":
+          if (helperStep > 0) setHelperStep((step) => step - 1);
+          else setRoute("login");
+          return true;
+        case "forgot-sent":
+        case "verification-pending":
+        case "helper-review":
+        case "forgot":
+        case "signup":
+        case "welcome":
+          setRoute("login");
+          return true;
+        default:
+          return false;
+      }
+    });
+
+    return () => subscription.remove();
+  }, [route, onboardingStep, helperStep]);
+
   const [selectedServices, setSelectedServices] = useState<string[]>(["waste", "water"]);
   const [selectedAreas, setSelectedAreas] = useState<string[]>(["Yaba"]);
   const [helperAvailable, setHelperAvailable] = useState(true);

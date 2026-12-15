@@ -1,12 +1,21 @@
 # Neighbourhood Help — backend implementation status
 
-**Last updated:** 13 December 2026
+**Last updated:** 15 December 2026
 
 ## Current architecture
 
 The Expo app connects directly to the Neighbourhood Help Supabase project (`czfkfufhpigdxgaooaua`) with a client-safe publishable key. Public catalogue reads use `neighbourhood-help-api`; authenticated customer, helper, support, privacy, location and administrative workflows use purpose-specific Supabase Edge Functions.
 
 A separate Node.js 22+/TypeScript API package exists under `backend/`, with an Express application, PostgreSQL migrations, security middleware and domain routes. That full Node API is **not deployed**. Do not confuse it with the live Supabase Edge Functions.
+
+
+## Live deployment verification and migration reconciliation — 15 December 2026
+
+The live Neighbourhood Help Supabase project (`czfkfufhpigdxgaooaua`) was checked on 15 December 2026. It is `ACTIVE_HEALTHY` in `eu-west-2`, with 47 public tables, 18 active Edge Functions and 35 tracked database migrations.
+
+The feature-branch migration folder was reconciled to that recorded migration history. Ten existing migration files had source filename versions that differed from their deployed version identifiers; their SQL was compared against the deployed statements before renaming. The deployed `persist_helper_working_hours` statement includes a terminating semicolon after its function body, so the repository copy was corrected to match. The applied `customer_request_listing_and_cancellation` migration was restored to the repository from its tracked SQL statement. The repository now retains source files for the full set of 35 applied migrations.
+
+This reconciliation changed repository files only; it did not execute, replay or modify any database migration. Before creating future migrations, check the live migration history and keep the repository filename version aligned with the migration version recorded by Supabase.
 
 ## Implemented and deployed
 
