@@ -2157,7 +2157,10 @@ function NativeApp() {
   else if (view === "requests") body = state.mode === "customer" ? customerRequests() : helperRequests();
   else if (view === "routines") body = customerRequests();
   else if (view === "inbox") body = state.mode === "customer" ? customerInbox() : <View style={styles.flex}><BackHeader title="Messages" onBack={() => setView("jobs")} /><ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}><ScreenHeading title="Customer messages" subtitle="Keep service conversations and updates together." /><RequestChatsList chats={requestChats} loading={requestChatsLoading} onRefresh={() => { void refreshRequestChats(); }} onOpen={(offerId) => { void openRequestChat(offerId); }} /></ScrollView></View>;
-  else if (view === "request-chat") body = <RequestChatScreen chat={activeRequestChat} messages={activeRequestChatMessages} loading={requestChatLoading} sending={requestChatSending} currentUserId={currentAuthUserId} onBack={() => setView(requestChatReturnView)} onRefresh={() => { void refreshActiveRequestChat(); }} onSend={sendRequestChatText} onRealtimeMessage={(message) => setActiveRequestChatMessages((previous) => { const index = previous.findIndex((item) => item.id === message.id); if (index < 0) return [...previous,message]; const next = [...previous]; next[index] = message; return next; })} onAcceptPrice={acceptPriceInChat} onCounterPrice={counterPriceInChat} />;
+  else if (view === "request-chat") body = <RequestChatScreen chat={activeRequestChat} messages={activeRequestChatMessages} loading={requestChatLoading} sending={requestChatSending} currentUserId={currentAuthUserId} onBack={() => setView(requestChatReturnView)} onRefresh={() => { void refreshActiveRequestChat(); }} onSend={sendRequestChatText} onRealtimeMessage={(message) => setActiveRequestChatMessages((previous) => { const index = previous.findIndex((item) => item.id === message.id); if (index < 0) return [...previous,message]; const next = [...previous]; next[index] = message; return next; })} onAcceptPrice={acceptPriceInChat} onCounterPrice={counterPriceInChat}
+    allowInitialHelperQuote={state.mode === "helper" && activeRequestChat?.counterpart_role === "customer"
+      && activeRequestChat.request_status === "matching"
+      && !activeRequestChatMessages.some((message) => message.message_type === "price_offer")} />;
   else if (view === "jobs") body = helperJobs();
   else if (view === "you") body = state.mode === "customer" ? customerYou() : helperYou();
   else if (view === "all-services") body = allServicesScreen();
@@ -3342,6 +3345,7 @@ function RequestChatScreen(props: {
   onBack: () => void; onRefresh: () => void; onSend: (message: string) => Promise<void>;
   onRealtimeMessage: (message: RemoteRequestChatMessage) => void;
   onAcceptPrice: () => Promise<void>; onCounterPrice: (amountMinor: number) => Promise<void>;
+  allowInitialHelperQuote?: boolean;
 }) {
   const [draft, setDraft] = useState("");
   const [counterInput, setCounterInput] = useState("");
@@ -3366,11 +3370,11 @@ function RequestChatScreen(props: {
   const counter = async () => {
     const amount = Number(counterInput.replace(/[\s,]/g, ""));
     const minor = Math.round(amount * 100);
-    if (!Number.isFinite(minor) || minor < 10000) { Alert.alert("Check your counteroffer", "Enter an amount of at least ₦100."); return; }
+    if (!Number.isFinite(minor) || minor < 10000) { Alert.alert("Check your price", "Enter an amount of at least ₦100."); return; }
     if (actionBusy) return;
     setActionBusy(true);
     try { await props.onCounterPrice(minor); setCounterInput(""); }
-    catch (error) { Alert.alert("Counteroffer not sent", error instanceof Error ? error.message : "Refresh the conversation and try again."); }
+    catch (error) { Alert.alert("Price not sent", error instanceof Error ? error.message : "Refresh the conversation and try again."); }
     finally { setActionBusy(false); }
   };
   const counterpartInitials = (props.chat?.counterpart_name || "NH").split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase();
@@ -3394,6 +3398,17 @@ function RequestChatScreen(props: {
     </View> : null}
     <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 15, paddingTop: 16, paddingBottom: 20, gap: 11, flexGrow: 1, backgroundColor: C.background }}>
       {props.loading ? <View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Opening your private conversation…</Text></View> : !props.chat ? <EmptyState icon="chatbubble-ellipses-outline" title="Chat unavailable" detail="Go back to Messages and open a request conversation again." /> : null}
+      {props.allowInitialHelperQuote && props.chat?.can_send ? <View style={{ backgroundColor: C.primarySoft, borderRadius: 18, padding: 14, gap: 9 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Ionicons name="pricetag-outline" size={18} color={C.primary} /><Text style={styles.sectionTitle}>Send your first quote</Text></View>
+        <Text style={styles.cardSub}>No price has been proposed yet. Review the request details and send the amount you would charge. The customer must agree before the job can be assigned.</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={{ flex: 1, flexDirection: "row", alignItems: "center", backgroundColor: C.surface, borderRadius: 13, paddingHorizontal: 12, borderWidth: 1, borderColor: C.line }}>
+            <Text style={{ color: C.secondary, fontSize: 17, fontWeight: "700" }}>₦</Text>
+            <TextInput accessibilityLabel="Your first quote in naira" value={counterInput} onChangeText={(value) => setCounterInput(value.replace(/[^0-9.,]/g, ""))} keyboardType="decimal-pad" placeholder="Enter your price" placeholderTextColor={C.subtle} style={[styles.textInput, { flex: 1, borderWidth: 0, backgroundColor: "transparent", paddingHorizontal: 8 }]} />
+          </View>
+          <AppButton label="Send quote" icon="send" compact loading={actionBusy} disabled={actionBusy || !counterInput.trim()} onPress={() => { void counter(); }} />
+        </View>
+      </View> : null}
       {props.chat && props.messages.length === 0 ? <View style={{ alignItems: "center", paddingVertical: 35, paddingHorizontal: 20, gap: 8 }}>
         <View style={{ width: 58, height: 58, borderRadius: 20, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" }}><Ionicons name="chatbubbles-outline" size={27} color={C.primary} /></View>
         <Text style={styles.cardTitle}>Start the conversation</Text>
