@@ -2761,7 +2761,7 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
-  const [quantity, setQuantity] = useState(serviceId === "water" ? 2 : 1);
+  const [quantity, setQuantity] = useState(serviceId === "water" ? 2 : serviceId === "waste" ? 4 : 1);
   const [emptyCylinderSwap, setEmptyCylinderSwap] = useState(false);
   const [gasAccess, setGasAccess] = useState("Ground floor");
   const [waterType, setWaterType] = useState("Drinking water");
@@ -2771,6 +2771,25 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
   const [laundryBagSize, setLaundryBagSize] = useState("Medium");
   const [laundryAddOns, setLaundryAddOns] = useState<string[]>([]);
   const [laundryReturn, setLaundryReturn] = useState("24 hours");
+  const [cleaningPlaceType, setCleaningPlaceType] = useState("Flat");
+  const [cleaningBedrooms, setCleaningBedrooms] = useState(2);
+  const [cleaningBathrooms, setCleaningBathrooms] = useState(1);
+  const [cleaningType, setCleaningType] = useState("Standard");
+  const [cleaningExtras, setCleaningExtras] = useState<string[]>(["Windows"]);
+  const [cleaningSupplies, setCleaningSupplies] = useState(false);
+  const [cleaningWeekly, setCleaningWeekly] = useState(false);
+  const [wasteType, setWasteType] = useState("Household bags");
+  const [wasteReason, setWasteReason] = useState("Regular rubbish");
+  const [wasteBagSize, setWasteBagSize] = useState("Standard");
+  const [wasteCollectionPoint, setWasteCollectionPoint] = useState("At the gate");
+  const [wasteWeekly, setWasteWeekly] = useState(false);
+  const [wastePhotoUri, setWastePhotoUri] = useState<string | null>(null);
+  const [marketItems, setMarketItems] = useState<Array<{ name: string; quantity: string }>>([]);
+  const [marketItemName, setMarketItemName] = useState("");
+  const [marketItemQuantity, setMarketItemQuantity] = useState("1");
+  const [marketSpendingCap, setMarketSpendingCap] = useState("");
+  const [marketAllowSubstitutions, setMarketAllowSubstitutions] = useState(true);
+  const [marketShopAt, setMarketShopAt] = useState("Nearest market");
   const [submitting, setSubmitting] = useState(false);
   const submitLock = useRef(false);
   const [location, setLocation] = useState<GeoPoint | undefined>();
@@ -2783,7 +2802,10 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
     "12.5 kg": { min: 16000, max: 19000, sampleLabel: "12.5 kg cylinder · sample guide" },
     "25 kg": { min: 32000, max: 38000, sampleLabel: "25 kg cylinder · sample guide" },
   };
-  const priceGuide = serviceId === "gas" ? gasPriceGuides[selectedOptions[0] ?? "12.5 kg"] : basePriceGuide;
+  const priceGuide = serviceId === "gas" ? gasPriceGuides[selectedOptions[0] ?? "12.5 kg"]
+    : serviceId === "water" && (waterType !== "Drinking water" || waterContainer !== "Dispenser bottle · 19 L" || quantity !== 2) ? undefined
+      : serviceId === "laundry" && laundryBagSize !== "Medium" ? undefined
+        : basePriceGuide;
 
   const quickOptionsByService: Record<string, string[]> = {
     laundry: ["Wash & fold", "Wash & iron", "Iron only", "Pickup & delivery"],
@@ -2799,18 +2821,49 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
   };
   const quickOptions = quickOptionsByService[serviceId] ?? ["One-time service", "Regular service"];
   const toggleQuickOption = (option: string) => setSelectedOptions((previous) => previous.includes(option) ? previous.filter((item) => item !== option) : [...previous, option]);
+  const toggleCleaningExtra = (option: string) => setCleaningExtras((previous) => previous.includes(option) ? previous.filter((item) => item !== option) : [...previous, option]);
+  const addMarketItem = () => {
+    const name = marketItemName.trim();
+    const itemQuantity = marketItemQuantity.trim() || "1";
+    if (!name) { Alert.alert("Add an item", "Enter the name of the item you want the shopper to buy."); return; }
+    setMarketItems((previous) => [...previous, { name, quantity: itemQuantity }]);
+    setMarketItemName("");
+    setMarketItemQuantity("1");
+  };
+  const pickWastePhoto = async () => {
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) { Alert.alert("Photo access needed", "Allow photo-library access to choose a reference photo of the bulky items."); return; }
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, quality: 0.8 });
+      if (!result.canceled && result.assets?.[0]?.uri) setWastePhotoUri(result.assets[0].uri);
+    } catch { Alert.alert("Couldn't open images", "Check your device permissions and try again."); }
+  };
+  const continueFromDetails = () => {
+    if (serviceId === "market") {
+      const cap = Number(marketSpendingCap.replace(/[\s,]/g, "").trim());
+      if (!marketItems.length) { Alert.alert("Add your shopping list", "Add at least one item before continuing."); return; }
+      if (!Number.isFinite(cap) || cap <= 0) { Alert.alert("Set a spending cap", "Enter the maximum amount the shopper may spend on the items."); return; }
+    }
+    setStep(2);
+  };
   const todayAtFive = () => { const value = new Date(); value.setHours(17, 0, 0, 0); if (value.getTime() <= Date.now()) value.setDate(value.getDate() + 1); return value; };
   const preferredWindow = scheduleMode === "asap" ? "As soon as available"
     : scheduleMode === "today-5pm" ? (scheduledDate.toDateString() === new Date().toDateString() ? "Today · 5 PM" : "Tomorrow · 5 PM")
       : scheduledDate.toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
-  const hasDedicatedServiceForm = ["gas", "water", "laundry"].includes(serviceId);
+  const hasDedicatedServiceForm = ["gas", "water", "laundry", "cleaning", "waste", "market"].includes(serviceId);
   const serviceSpecificDetailText = serviceId === "gas"
     ? [`Cylinder size: ${selectedOptions[0] ?? "12.5 kg"}`, `Quantity: ${quantity} cylinder${quantity === 1 ? "" : "s"}`, emptyCylinderSwap ? "Empty cylinder swap requested" : "No empty-cylinder swap", `Delivery access: ${gasAccess}`].join(". ")
     : serviceId === "water"
       ? [`Water type: ${waterType}`, `Container: ${waterContainer}`, `Quantity: ${quantity}`, `Delivery access: ${waterAccess}`].join(". ")
       : serviceId === "laundry"
         ? [`Laundry service: ${laundryService}`, `Bag size: ${laundryBagSize}`, `Add-ons: ${laundryAddOns.length ? laundryAddOns.join(", ") : "None"}`, `Return time: ${laundryReturn}`].join(". ")
-        : "";
+        : serviceId === "cleaning"
+          ? [`Place type: ${cleaningPlaceType}`, `Bedrooms: ${cleaningBedrooms}`, `Bathrooms: ${cleaningBathrooms}`, `Clean type: ${cleaningType}`, `Extras: ${cleaningExtras.length ? cleaningExtras.join(", ") : "None"}`, cleaningSupplies ? "Helper brings supplies" : "Customer supplies cleaning materials", cleaningWeekly ? "Customer would prefer weekly cleaning" : "One-off cleaning requested"].join(". ")
+          : serviceId === "waste"
+            ? [`Waste type: ${wasteType}`, `Collection need: ${wasteReason}`, `Bag size: ${wasteBagSize}`, `Number of bags/items: ${quantity}`, `Collection point: ${wasteCollectionPoint}`, wasteWeekly ? "Customer would prefer weekly collection" : "One-time collection requested"].join(". ")
+            : serviceId === "market"
+              ? [`Shopping list: ${marketItems.map((item) => `${item.name} (${item.quantity})`).join("; ")}`, `Shopping spending cap: ₦${marketSpendingCap || "Not set"}`, `Substitutions: ${marketAllowSubstitutions ? "Allowed; ask customer if unsure" : "Not allowed"}`, `Shop at: ${marketShopAt}`, "Helper service fee is separate from the shopping spending cap"].join(". ")
+              : "";
   const selectedDetailText = [
     serviceSpecificDetailText,
     !hasDedicatedServiceForm ? selectedOptions.join(", ") : "",
@@ -2822,7 +2875,7 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
     gateNote.trim() ? `Access details: ${gateNote.trim()}` : "",
     `Pickup window: ${pickupWindow}`,
   ].filter(Boolean).join(". ");
-  const showQuantity = ["market", "parcel", "waste"].includes(serviceId);
+  const showQuantity = ["parcel"].includes(serviceId);
   const scheduledAt = scheduleMode === "asap" ? undefined : (scheduleMode === "today-5pm" ? todayAtFive().toISOString() : scheduledDate.toISOString());
   const parsedBudget = Number(budgetInput.replace(/[\s,]/g, "").trim());
   const budgetMinor = Number.isFinite(parsedBudget) && parsedBudget > 0 ? Math.round(parsedBudget * 100) : 0;
@@ -2971,11 +3024,11 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
           <View style={styles.priceGaugeLabels}><Text style={styles.smallMuted}>May be slow</Text><Text style={styles.priceGaugeFair}>Fair</Text><Text style={styles.smallMuted}>Quick</Text></View>
           <View style={styles.quickPriceWrap}>{quickPriceOptions.map((value) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: budgetInput.replace(/[,\s]/g, "") === String(value) }} onPress={() => setBudgetInput(String(value))} style={[styles.quickPriceChip, budgetInput.replace(/[,\s]/g, "") === String(value) && styles.quickPriceChipActive]}><Text style={[styles.quickPriceText, budgetInput.replace(/[,\s]/g, "") === String(value) && styles.quickPriceTextActive]}>{formatNaira(value * 100)}</Text></Pressable>)}</View>
           <Text style={styles.formFootnote}>Sample guide from the service playbook. Replace with verified local price data before launch.</Text>
-        </> : <Text style={styles.formFootnote}>For market shopping, agree the helper's service fee separately from your shopping spending limit.</Text>}
+        </> : <Text style={styles.formFootnote}>{serviceId === "market" ? "For market shopping, agree the helper's service fee separately from your shopping spending limit." : serviceId === "water" ? "The playbook sample only covers two 19 L drinking-water dispensers. Set an offer for this selection and confirm it with the helper." : serviceId === "laundry" ? "The playbook sample only covers a medium bag. Set an offer for this bag size and confirm it with the helper." : "No sample price guide is available for this selection. Agree the amount with the helper."}</Text>}
       </View>}
       <View style={styles.detailCard}>
         <Text style={styles.sectionTitle}>Summary</Text>
-        <DetailRow label="Service" value={`${selectedService.shortName} · ${serviceId === "gas" ? selectedOptions[0] ?? "12.5 kg" : serviceId === "water" ? waterType : serviceId === "laundry" ? laundryService : selectedOptions[0] ?? "Service details"}`} />
+        <DetailRow label="Service" value={`${selectedService.shortName} · ${serviceId === "gas" ? selectedOptions[0] ?? "12.5 kg" : serviceId === "water" ? waterType : serviceId === "laundry" ? laundryService : serviceId === "cleaning" ? cleaningPlaceType : serviceId === "waste" ? wasteType : serviceId === "market" ? `${marketItems.length} list item${marketItems.length === 1 ? "" : "s"}` : selectedOptions[0] ?? "Service details"}`} />
         <DetailRow label="Details" value={finalDescription} />
         <DetailRow label="Address" value={address} />
         <DetailRow label="When" value={preferredWindow} />
@@ -2994,8 +3047,8 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
       {stepTrack(1)}
       <Text style={styles.requestStepEyebrow}>STEP 1 OF 3 · DETAILS</Text>
       <View style={styles.selectedServiceSummary}><ServiceIcon service={selectedService} size={22} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{selectedService.name}</Text><Text style={styles.rowSub}>{selectedService.description}</Text></View><Text style={styles.reviewPriceLabel}>{quoteFirst ? "Quote first" : "Offer price"}</Text></View>
-      <Text style={styles.formTitle}>{serviceId === "gas" ? "Tell us about your gas delivery" : serviceId === "laundry" ? "What do you need washed?" : serviceId === "cleaning" ? "Tell us about your space" : `What do you need for ${selectedService.shortName.toLowerCase()}?`}</Text>
-      <Text style={styles.formSubtitle}>Choose the options that fit. You can add more detail below.</Text>
+      <Text style={styles.formTitle}>{serviceId === "gas" ? "Tell us about your gas delivery" : serviceId === "water" ? "Tell us about your water delivery" : serviceId === "laundry" ? "What do you need washed?" : serviceId === "cleaning" ? "Tell us about your space" : serviceId === "waste" ? "What needs collecting?" : serviceId === "market" ? "What should we shop for?" : `What do you need for ${selectedService.shortName.toLowerCase()}?`}</Text>
+      <Text style={styles.formSubtitle}>{serviceId === "market" ? "Build your list and set the most the shopper may spend. The helper's service fee is separate." : "Choose the options that fit. You can add more detail below."}</Text>
       {serviceId === "gas" ? <View style={styles.detailCard}>
         <Text style={styles.inputLabel}>Cylinder size</Text>
         <View style={styles.quickOptionWrap}>{["3 kg", "6 kg", "12.5 kg", "25 kg"].map((size) => {
@@ -3030,14 +3083,50 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
         <View style={styles.quickOptionWrap}>{["48 hours", "24 hours", "Same day"].map((option) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: laundryReturn === option }} onPress={() => setLaundryReturn(option)} style={[styles.quickOptionChip, laundryReturn === option && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, laundryReturn === option && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
         <Text style={styles.formFootnote}>Sample playbook guide: ₦3,500–₦4,500 for a medium bag. Final offer is set on the next step.</Text>
       </View> : null}
+      {serviceId === "cleaning" ? <View style={styles.detailCard}>
+        <Text style={styles.inputLabel}>Type of place</Text>
+        <View style={styles.quickOptionWrap}>{["Flat", "Duplex", "Office", "Shop"].map((option) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: cleaningPlaceType === option }} onPress={() => setCleaningPlaceType(option)} style={[styles.quickOptionChip, cleaningPlaceType === option && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, cleaningPlaceType === option && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
+        <View style={styles.quantityRow}><View style={{ flex: 1 }}><Text style={styles.inputLabel}>Bedrooms</Text></View><View style={styles.quantityStepper}><Pressable accessibilityRole="button" accessibilityLabel="Decrease bedrooms" disabled={cleaningBedrooms <= 0} onPress={() => setCleaningBedrooms((value) => Math.max(0, value - 1))} style={[styles.quantityButton, cleaningBedrooms <= 0 && { opacity: 0.45 }]}><Ionicons name="remove" size={17} color={C.primary} /></Pressable><Text style={styles.quantityValue}>{cleaningBedrooms}</Text><Pressable accessibilityRole="button" accessibilityLabel="Increase bedrooms" onPress={() => setCleaningBedrooms((value) => Math.min(30, value + 1))} style={styles.quantityButton}><Ionicons name="add" size={17} color={C.primary} /></Pressable></View></View>
+        <View style={styles.quantityRow}><View style={{ flex: 1 }}><Text style={styles.inputLabel}>Bathrooms</Text></View><View style={styles.quantityStepper}><Pressable accessibilityRole="button" accessibilityLabel="Decrease bathrooms" disabled={cleaningBathrooms <= 0} onPress={() => setCleaningBathrooms((value) => Math.max(0, value - 1))} style={[styles.quantityButton, cleaningBathrooms <= 0 && { opacity: 0.45 }]}><Ionicons name="remove" size={17} color={C.primary} /></Pressable><Text style={styles.quantityValue}>{cleaningBathrooms}</Text><Pressable accessibilityRole="button" accessibilityLabel="Increase bathrooms" onPress={() => setCleaningBathrooms((value) => Math.min(30, value + 1))} style={styles.quantityButton}><Ionicons name="add" size={17} color={C.primary} /></Pressable></View></View>
+        <Text style={styles.inputLabel}>Clean type</Text>
+        <View style={{ gap: 8 }}>{[{label:"Standard",hint:"Dust, floors and kitchen"},{label:"Deep clean",hint:"Inside cupboards and detailed scrubbing"},{label:"Move in / out",hint:"Cleaning an empty property"}].map((option) => <Pressable key={option.label} accessibilityRole="radio" accessibilityState={{ selected: cleaningType === option.label }} onPress={() => setCleaningType(option.label)} style={[styles.swapOptionRow, cleaningType === option.label && { borderColor: C.primary, backgroundColor: C.primarySoft }]}><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{option.label}</Text><Text style={styles.rowSub}>{option.hint}</Text></View><Ionicons name={cleaningType === option.label ? "radio-button-on" : "radio-button-off"} size={19} color={cleaningType === option.label ? C.primary : C.subtle} /></Pressable>)}</View>
+        <Text style={styles.inputLabel}>Extras</Text>
+        <View style={styles.quickOptionWrap}>{["Inside fridge", "Windows", "Balcony"].map((option) => { const selected = cleaningExtras.includes(option); return <Pressable key={option} accessibilityRole="checkbox" accessibilityState={{ checked: selected }} onPress={() => toggleCleaningExtra(option)} style={[styles.quickOptionChip, selected && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, selected && styles.quickOptionTextSelected]}>{option}</Text></Pressable>; })}</View>
+        <View style={styles.preferenceGroup}><View style={styles.preferenceRow}><View style={{ flex: 1 }}><Text style={styles.preferenceTitle}>Helper brings supplies</Text><Text style={styles.preferenceDetail}>Ask the helper to bring cleaning products.</Text></View><Switch accessibilityLabel="Helper brings cleaning supplies" value={cleaningSupplies} onValueChange={setCleaningSupplies} trackColor={{ false: "#D8DED9", true: "#9DCBB0" }} thumbColor={cleaningSupplies ? C.primary : "#FFFFFF"} /></View><View style={styles.preferenceRow}><View style={{ flex: 1 }}><Text style={styles.preferenceTitle}>Would you prefer weekly cleaning?</Text><Text style={styles.preferenceDetail}>This records your preference; it does not create a recurring booking.</Text></View><Switch accessibilityLabel="Prefer weekly cleaning" value={cleaningWeekly} onValueChange={setCleaningWeekly} trackColor={{ false: "#D8DED9", true: "#9DCBB0" }} thumbColor={cleaningWeekly ? C.primary : "#FFFFFF"} /></View></View>
+      </View> : null}
+      {serviceId === "waste" ? <View style={styles.detailCard}>
+        <Text style={styles.inputLabel}>What needs collecting?</Text>
+        <View style={styles.quickOptionWrap}>{["Household bags", "Bulky waste"].map((option) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: wasteType === option }} onPress={() => setWasteType(option)} style={[styles.quickOptionChip, wasteType === option && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, wasteType === option && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
+        <Text style={styles.inputLabel}>Collection need</Text>
+        <View style={styles.quickOptionWrap}>{["Regular rubbish", "One-time clear-out", "After a move or repair", "Regular pickup"].map((option) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: wasteReason === option }} onPress={() => { setWasteReason(option); if (option === "Regular pickup") setWasteWeekly(true); }} style={[styles.quickOptionChip, wasteReason === option && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, wasteReason === option && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
+        <Text style={styles.inputLabel}>Bag size</Text>
+        <View style={styles.quickOptionWrap}>{["Small", "Standard", "Large"].map((option) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: wasteBagSize === option }} onPress={() => setWasteBagSize(option)} style={[styles.quickOptionChip, wasteBagSize === option && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, wasteBagSize === option && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
+        <View style={styles.quantityRow}><View style={{ flex: 1 }}><Text style={styles.inputLabel}>{wasteType === "Bulky waste" ? "Number of bulky items" : "Number of bags"}</Text></View><View style={styles.quantityStepper}><Pressable accessibilityRole="button" accessibilityLabel="Decrease waste quantity" disabled={quantity <= 1} onPress={() => setQuantity((value) => Math.max(1, value - 1))} style={[styles.quantityButton, quantity <= 1 && { opacity: 0.45 }]}><Ionicons name="remove" size={17} color={C.primary} /></Pressable><Text style={styles.quantityValue}>{quantity}</Text><Pressable accessibilityRole="button" accessibilityLabel="Increase waste quantity" onPress={() => setQuantity((value) => Math.min(100, value + 1))} style={styles.quantityButton}><Ionicons name="add" size={17} color={C.primary} /></Pressable></View></View>
+        <Text style={styles.inputLabel}>Where should we collect from?</Text>
+        <View style={styles.quickOptionWrap}>{["At the gate", "Inside compound", "Bin area"].map((option) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: wasteCollectionPoint === option }} onPress={() => setWasteCollectionPoint(option)} style={[styles.quickOptionChip, wasteCollectionPoint === option && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, wasteCollectionPoint === option && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
+        <View style={styles.preferenceGroup}><View style={styles.preferenceRow}><View style={{ flex: 1 }}><Text style={styles.preferenceTitle}>Make it weekly</Text><Text style={styles.preferenceDetail}>Records a weekly collection preference only; it does not schedule future visits.</Text></View><Switch accessibilityLabel="Prefer weekly waste collection" value={wasteWeekly} onValueChange={setWasteWeekly} trackColor={{ false: "#D8DED9", true: "#9DCBB0" }} thumbColor={wasteWeekly ? C.primary : "#FFFFFF"} /></View></View>
+        {wasteType === "Bulky waste" ? <View style={{ marginTop: 12, gap: 8 }}><AppButton label={wastePhotoUri ? "Change bulky-item photo" : "Add photo of bulky items"} icon="camera-outline" variant="secondary" onPress={() => { void pickWastePhoto(); }} />{wastePhotoUri ? <><Image source={{ uri: wastePhotoUri }} style={{ width: 112, height: 112, borderRadius: 14 }} /><AppButton label="Remove photo" icon="trash-outline" variant="quiet" compact onPress={() => setWastePhotoUri(null)} /></> : null}<Text style={styles.formFootnote}>Photo preview only: request photo uploads are not connected yet, so this image will stay on your phone and will not be sent to the helper.</Text></View> : null}
+      </View> : null}
+      {serviceId === "market" ? <View style={styles.detailCard}>
+        <Text style={styles.inputLabel}>Shopping list</Text>
+        {marketItems.length ? <View style={{ gap: 8, marginBottom: 10 }}>{marketItems.map((item, index) => <View key={`${item.name}-${index}`} style={{ flexDirection: "row", alignItems: "center", gap: 8, borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 7 }}><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{item.name}</Text><Text style={styles.rowSub}>{item.quantity}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={`Remove ${item.name}`} onPress={() => setMarketItems((previous) => previous.filter((_, itemIndex) => itemIndex !== index))} hitSlop={8}><Ionicons name="trash-outline" size={17} color={C.danger} /></Pressable></View>)}</View> : <Text style={styles.cardSub}>Add each item and the amount you need.</Text>}
+        <TextInput accessibilityLabel="Shopping item" value={marketItemName} onChangeText={setMarketItemName} placeholder="e.g. Tomatoes" placeholderTextColor={C.subtle} style={styles.textInput} />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}><View style={{ flex: 1 }}><TextInput accessibilityLabel="Shopping item quantity" value={marketItemQuantity} onChangeText={setMarketItemQuantity} placeholder="Quantity e.g. 1 basket" placeholderTextColor={C.subtle} style={styles.textInput} /></View><AppButton label="Add item" icon="add" compact variant="secondary" onPress={addMarketItem} /></View>
+        <Text style={styles.inputLabel}>Spending cap</Text>
+        <TextInput accessibilityLabel="Shopping spending cap in naira" value={marketSpendingCap} onChangeText={(value) => setMarketSpendingCap(value.replace(/[^0-9,]/g, ""))} keyboardType="number-pad" placeholder="₦ 15,000" placeholderTextColor={C.subtle} style={styles.textInput} />
+        <Text style={styles.formFootnote}>The shopper must not spend above this amount. Set the helper's service fee separately on the next step.</Text>
+        <View style={styles.preferenceGroup}><View style={styles.preferenceRow}><View style={{ flex: 1 }}><Text style={styles.preferenceTitle}>Allow substitutions</Text><Text style={styles.preferenceDetail}>{marketAllowSubstitutions ? "The helper should ask you first if unsure." : "Do not replace items on this list."}</Text></View><Switch accessibilityLabel="Allow shopping substitutions" value={marketAllowSubstitutions} onValueChange={setMarketAllowSubstitutions} trackColor={{ false: "#D8DED9", true: "#9DCBB0" }} thumbColor={marketAllowSubstitutions ? C.primary : "#FFFFFF"} /></View></View>
+        <Text style={styles.inputLabel}>Shop at</Text>
+        <View style={styles.quickOptionWrap}>{["Nearest market", "Supermarket"].map((option) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: marketShopAt === option }} onPress={() => setMarketShopAt(option)} style={[styles.quickOptionChip, marketShopAt === option && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, marketShopAt === option && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
+      </View> : null}
       {!hasDedicatedServiceForm ? <>
-        <Text style={styles.inputLabel}>{serviceId === "cleaning" ? "Place or clean type" : "Choose the options that fit"}</Text>
+        <Text style={styles.inputLabel}>Choose the options that fit</Text>
         <View style={styles.quickOptionWrap}>{quickOptions.map((option) => <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selectedOptions.includes(option) }} key={option} onPress={() => toggleQuickOption(option)} style={[styles.quickOptionChip, selectedOptions.includes(option) && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, selectedOptions.includes(option) && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
         {showQuantity ? <View style={styles.quantityRow}><View style={{ flex: 1 }}><Text style={styles.inputLabel}>Quantity</Text><Text style={styles.rowSub}>How many items?</Text></View><View style={styles.quantityStepper}><Pressable accessibilityRole="button" accessibilityLabel="Decrease quantity" disabled={quantity <= 1} onPress={() => setQuantity((value) => Math.max(1, value - 1))} style={[styles.quantityButton, quantity <= 1 && { opacity: 0.45 }]}><Ionicons name="remove" size={17} color={C.primary} /></Pressable><Text style={styles.quantityValue}>{quantity}</Text><Pressable accessibilityRole="button" accessibilityLabel="Increase quantity" onPress={() => setQuantity((value) => value + 1)} style={styles.quantityButton}><Ionicons name="add" size={17} color={C.primary} /></Pressable></View></View> : null}
       </> : null}
       <Text style={styles.inputLabel}>Anything else the helper should know? <Text style={styles.smallMuted}>(optional)</Text></Text>
       <TextInput accessibilityLabel="Describe the service you need" value={description} onChangeText={setDescription} placeholder="Add special instructions or preferences…" placeholderTextColor={C.subtle} multiline style={[styles.textInput, styles.multilineInput]} textAlignVertical="top" />
-      <AppButton label="Continue" icon="arrow-forward" onPress={() => setStep(2)} />
+      <AppButton label="Continue" icon="arrow-forward" onPress={continueFromDetails} />
     </ScrollView>
   </KeyboardAvoidingView>;
 }
