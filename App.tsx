@@ -25,8 +25,9 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, sendHelperLocationHeartbeat, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, getHelperAvailabilitySchedule, saveHelperAvailabilitySchedule, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, startHelperNinVerification as startHelperNinVerificationSession, reportHelperNinVerificationSubmitted, abandonHelperNinVerification as abandonHelperNinVerificationSession, getHelperWork, setHelperAvailability, sendHelperLocationHeartbeat, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, getHelperAvailabilitySchedule, saveHelperAvailabilitySchedule, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
+import { SmileNinVerification, type HelperNinVerificationSession } from "./src/native/SmileNinVerification";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, RemotePriceNegotiation, RemoteRequestChat, RemoteRequestChatMessage, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemotePrivacyRequest, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage } from "./src/native/api";
 
@@ -40,17 +41,17 @@ Notifications.setNotificationHandler({
 });
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "earnings" | "you";
-type ViewId = TabId | "all-services" | "compose" | "routine-compose" | "request-detail" | "request-chat" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "helper-phone-verification" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre" | "admin-services";
+type ViewId = TabId | "all-services" | "compose" | "routine-compose" | "request-detail" | "request-chat" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "helper-nin-verification" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "helper-phone-verification" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre" | "admin-services";
 const STORAGE_KEY = "neighbourhood-help-native-demo-v1";
 const CURRENT_HELPER_ID = "helper-kemi";
 
 
-function mapRemoteHelperApplication(remote: { full_name: string; phone_e164: string; services: string[]; areas: string[]; availability_preference: boolean; submitted_at?: string | null; status: string }, email: string, evidence: HelperEvidenceStatus[] = []): HelperApplicationDraft {
+function mapRemoteHelperApplication(remote: { full_name: string; phone_e164: string; services: string[]; areas: string[]; availability_preference: boolean; submitted_at?: string | null; status: string; nin_verification_status?: string | null }, email: string, evidence: HelperEvidenceStatus[] = []): HelperApplicationDraft {
   return {
     fullName: remote.full_name, email, phone: remote.phone_e164, services: remote.services ?? [],
     areas: remote.areas ?? [], available: remote.availability_preference, verificationConsent: true,
     status: "pending", submittedAt: remote.submitted_at ?? new Date().toISOString(), remoteStatus: remote.status,
-    evidenceStatus: evidence,
+    ninVerificationStatus: remote.nin_verification_status ?? "not_started", evidenceStatus: evidence,
   };
 }
 
@@ -368,6 +369,8 @@ function OperationsReviewDashboardScreen(props: {
       {!props.loading && !props.error && props.queue && !applications.length ? <EmptyState icon="checkmark-done-outline" title="No applications awaiting review" detail="New helper applications will appear here after secure submission." /> : null}
       {applications.map((application) => {
         const requiredAccepted = requiredKinds.every((kind) => application.evidence.some((item) => item.kind === kind && item.scan_state === "clean" && item.review_state === "accepted"));
+        const electronicIdentityVerified = application.nin_verification?.status === "verified";
+        const identityRequirementsMet = requiredAccepted || electronicIdentityVerified;
         return <View key={application.id} style={styles.opsSectionCard}>
           <Text style={styles.opsCardTitle}>{application.full_name}</Text>
           <Text style={styles.opsCardDetail}>{application.email} · {application.phone_e164 ?? "No phone number"}</Text>
@@ -375,7 +378,12 @@ function OperationsReviewDashboardScreen(props: {
           <Text style={styles.opsCardDetail}>Services: {application.services.map((item) => item.name).join(" · ") || "None"}</Text>
           <Text style={styles.opsCardDetail}>Areas: {application.areas.join(" · ") || "None"}</Text>
           <View style={{ height: 1, backgroundColor: C.line, marginVertical: 10 }} />
-          <Text style={styles.sectionTitle}>Verification evidence</Text>
+          <Text style={styles.sectionTitle}>NIN and selfie verification</Text>
+          <Text style={styles.opsCardDetail}>Digital identity result: {(application.nin_verification?.status ?? "not started").replaceAll("_", " ")}</Text>
+          {application.nin_verification?.completed_at ? <Text style={styles.smallMuted}>Provider result received {new Date(application.nin_verification.completed_at).toLocaleString()}</Text> : null}
+          {application.nin_verification?.result_code ? <Text style={styles.smallMuted}>Provider result code: {application.nin_verification.result_code}</Text> : null}
+          <View style={{ height: 1, backgroundColor: C.line, marginVertical: 10 }} />
+          <Text style={styles.sectionTitle}>Legacy document evidence</Text>
           {application.evidence.length ? application.evidence.map((evidence) => <View key={evidence.id} style={{ borderTopWidth: 1, borderTopColor: C.line, paddingTop: 9, marginTop: 8, gap: 5 }}>
             <Text style={styles.cardTitle}>{evidenceLabel(evidence)}</Text>
             <Text style={styles.smallMuted}>{evidence.mime_type} · {(evidence.byte_size / 1024).toFixed(0)} KB · {new Date(evidence.created_at).toLocaleDateString()}</Text>
@@ -390,9 +398,9 @@ function OperationsReviewDashboardScreen(props: {
           <View style={{ flexDirection: "row", gap: 8 }}>
             <View style={{ flex: 1 }}><AppButton label="More info" compact variant="secondary" onPress={() => props.onDecideApplication(application.id, "more_information_required")} /></View>
             <View style={{ flex: 1 }}><AppButton label="Reject application" compact variant="danger" onPress={() => props.onDecideApplication(application.id, "rejected")} /></View>
-            <View style={{ flex: 1 }}><AppButton label="Approve" compact disabled={!requiredAccepted} onPress={() => props.onDecideApplication(application.id, "approved")} /></View>
+            <View style={{ flex: 1 }}><AppButton label="Approve" compact disabled={!identityRequirementsMet} onPress={() => props.onDecideApplication(application.id, "approved")} /></View>
           </View>
-          {!requiredAccepted ? <Text style={styles.formFootnote}>Approval stays locked until profile photo and both ID sides are scan-clean and accepted.</Text> : null}
+          {!identityRequirementsMet ? <Text style={styles.formFootnote}>Approval stays locked until either an authorised reviewer accepts the legacy photo/ID evidence or the signed Smile ID NIN and selfie result is verified.</Text> : <Text style={styles.formFootnote}>Identity checks passed. A reviewer must still make the final helper-approval decision.</Text>}
         </View>;
       })}
     </ScrollView>
@@ -440,6 +448,9 @@ function NativeApp() {
   const [reviewQueue, setReviewQueue] = useState<RemoteReviewQueue | null>(null);
   const [reviewQueueLoading, setReviewQueueLoading] = useState(false);
   const [reviewQueueError, setReviewQueueError] = useState("");
+  const [activeHelperNinSession, setActiveHelperNinSession] = useState<HelperNinVerificationSession | null>(null);
+  const [activeHelperNinApplicationId, setActiveHelperNinApplicationId] = useState<string | null>(null);
+  const [activeHelperNinNumber, setActiveHelperNinNumber] = useState("");
   const [remoteNotifications, setRemoteNotifications] = useState<RemoteNotification[]>([]);
   const [remoteSupportMessages, setRemoteSupportMessages] = useState<RemoteSupportMessage[]>([]);
   const [activeSupportCaseId, setActiveSupportCaseId] = useState<string | null>(null);
@@ -1064,7 +1075,7 @@ function NativeApp() {
     catch (error) { Alert.alert("Decision not saved", error instanceof Error ? error.message : "The server rejected this decision."); }
   };
 
-  const saveHelperApplication = async (application: HelperApplicationDraft) => {
+  const saveHelperApplication = async (application: HelperApplicationDraft): Promise<string> => {
     const profile = await getCurrentAuthProfile();
     if (!profile) throw new Error("Sign in or create a customer account and verify your email before applying. Your application has not been saved.");
     if (profile.email.trim().toLowerCase() !== application.email.trim().toLowerCase()) {
@@ -1072,57 +1083,69 @@ function NativeApp() {
     }
 
     const existingApplication = await getMyHelperApplication();
-    let evidence = await getMyHelperEvidence();
-    const documents = [
-      { kind: "profile_photo" as const, uri: application.profilePhotoUri, label: "profile photo" },
-      { kind: "identity_front" as const, uri: application.identityDocumentFrontUri, label: "front of your identity document" },
-      { kind: "identity_back" as const, uri: application.identityDocumentBackUri, label: "back of your identity document" },
-    ];
-    const hasUsableEvidence = (kind: string) => evidence.some((item) => item.kind === kind && item.scan_state !== "rejected" && item.review_state !== "rejected");
-    for (const document of documents) {
-      if (!hasUsableEvidence(document.kind) && !document.uri) {
-        throw new Error(`Please select the ${document.label}. All three verification images are required before submission.`);
-      }
-    }
-
     let saved = existingApplication;
     if (!existingApplication || existingApplication.status === "more_information_required") {
       saved = await submitHelperApplication({
         fullName: application.fullName, phone: application.phone, services: application.services,
         areas: application.areas, available: application.available, verificationConsent: true,
-        consentVersion: "helper-verification-v1",
+        consentVersion: "helper-nin-biometric-v1",
       });
     } else if (["submitted", "under_review"].includes(existingApplication.status)) {
       const same = existingApplication.full_name.trim() === application.fullName.trim()
         && existingApplication.phone_e164 === application.phone
         && [...existingApplication.services].sort().join("|") === [...application.services].sort().join("|")
         && [...existingApplication.areas].sort().join("|") === [...application.areas].sort().join("|");
-      if (!same) throw new Error("Your application is already with the review team. You can upload missing evidence, but details cannot be changed until the reviewer requests more information.");
+      if (!same) throw new Error("Your application is already with the review team. Details cannot be changed until the reviewer requests more information.");
     } else {
       throw new Error("This application is closed. Contact support before submitting another application.");
     }
     if (!saved) throw new Error("The server did not return your helper application.");
 
-    try {
-      for (const document of documents) {
-        const current = evidence.find((item) => item.kind === document.kind && item.scan_state !== "rejected" && item.review_state !== "rejected");
-        const shouldReplaceForResubmission = existingApplication?.status === "more_information_required" && Boolean(document.uri);
-        if ((!current || shouldReplaceForResubmission) && document.uri) {
-          await uploadHelperEvidence(saved.id, document.kind, document.uri);
-          evidence = await getMyHelperEvidence();
-        }
-      }
-    } catch (error) {
-      const latestEvidence = await getMyHelperEvidence().catch(() => evidence);
-      const next = { ...mapRemoteHelperApplication(saved, profile.email, latestEvidence), profilePhotoUri: application.profilePhotoUri, identityDocumentFrontUri: application.identityDocumentFrontUri, identityDocumentBackUri: application.identityDocumentBackUri };
-      setState((previous) => ({ ...previous, helperApplication: next }));
-      throw new Error("Your application is saved in Supabase, but a verification image did not finish uploading. Open your Helper application and retry the missing image. " + (error instanceof Error ? error.message : ""));
-    }
-
-    const latestEvidence = await getMyHelperEvidence();
-    const next = { ...mapRemoteHelperApplication(saved, profile.email, latestEvidence), profilePhotoUri: application.profilePhotoUri, identityDocumentFrontUri: application.identityDocumentFrontUri, identityDocumentBackUri: application.identityDocumentBackUri };
+    const evidence = await getMyHelperEvidence().catch(() => []);
+    const next = mapRemoteHelperApplication(saved, profile.email, evidence);
     setState((previous) => ({ ...previous, helperApplication: next }));
+    return saved.id;
   };
+
+  const startHelperNinVerification = async (applicationId: string) => startHelperNinVerificationSession(applicationId);
+
+  const confirmHelperNinVerificationSubmission = async (applicationId: string, attemptId: string, jobId: string, smileUserId: string) => {
+    await reportHelperNinVerificationSubmitted({ applicationId, attemptId, jobId, smileUserId });
+    const remote = await getMyHelperApplication();
+    if (remote) {
+      const profile = await getCurrentAuthProfile();
+      const evidence = await getMyHelperEvidence().catch(() => []);
+      if (profile) {
+        const next = mapRemoteHelperApplication(remote, profile.email, evidence);
+        setState((previous) => ({ ...previous, helperApplication: next }));
+      }
+    }
+  };
+
+  const refreshHelperApplicationStatus = async () => {
+    try {
+      const [profile, remote] = await Promise.all([getCurrentAuthProfile(), getMyHelperApplication()]);
+      if (!profile || !remote) throw new Error("Your saved helper application could not be found.");
+      const evidence = await getMyHelperEvidence().catch(() => []);
+      const next = mapRemoteHelperApplication(remote, profile.email, evidence);
+      setState((previous) => ({ ...previous, helperApplication: next }));
+      Alert.alert("Verification status refreshed", `NIN and selfie result: ${(next.ninVerificationStatus ?? "not_started").replaceAll("_", " ")}.`);
+    } catch (error) { Alert.alert("Status not refreshed", error instanceof Error ? error.message : "Please try again."); }
+  };
+
+  const abandonSignedInHelperNinAttempt = async (applicationId: string, attemptId: string) => {
+    await abandonHelperNinVerificationSession({ applicationId, attemptId });
+  };
+
+  const submitSignedInHelperApplication = async (application: HelperApplicationDraft, ninNumber: string) => {
+    const applicationId = await saveHelperApplication(application);
+    setActiveHelperNinNumber(ninNumber);
+    setActiveHelperNinApplicationId(applicationId);
+    const session = await startHelperNinVerificationSession(applicationId);
+    setActiveHelperNinSession(session);
+    setView("helper-nin-verification");
+  };
+
   const changeHelperAvailability = async (available: boolean) => {
     try {
       if (!available) {
@@ -2103,8 +2126,9 @@ function NativeApp() {
   else if (view === "addresses") body = <AddressesScreen addresses={state.savedAddresses} onBack={goBack} onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))} onUpdate={(oldAddress, nextAddress) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.map((item) => item === oldAddress ? nextAddress : item) }))} onSetDefault={(address) => setState((previous) => ({ ...previous, savedAddresses: [address, ...previous.savedAddresses.filter((item) => item !== address)] }))} onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))} />;
   else if (view === "profile-edit") body = <ProfileEditScreen name={displayPersonName(state.customerName)} email={state.email} phone={state.phone} onBack={goBack} onSave={(name, email, phone) => { setState((previous) => ({ ...previous, customerName: name, email, phone })); setView("you"); }} />;
   else if (view === "helper-profile-edit") body = <HelperProfileEditScreen helper={currentHelper} onBack={goBack} onSave={(profile) => { setState((previous) => ({ ...previous, helperProfile: { ...currentHelper, ...profile } })); setView("you"); Alert.alert("Work profile updated", "Your local helper preview profile has been saved."); }} />;
-  else if (view === "application-status" && state.helperApplication) body = <HelperApplicationStatusScreen application={state.helperApplication} onBack={goBack} onEdit={() => setView("helper-application-edit")} onPreviewHelper={previewApprovedHelperDemo} />;
-  else if (view === "helper-application-edit") body = <HelperApplicationEditScreen application={state.helperApplication ?? { fullName: displayPersonName(state.customerName), email: state.email, phone: state.phone, services: [], areas: [], available: true, verificationConsent: false, status: "pending", submittedAt: new Date().toISOString() }} onBack={goBack} onSave={(application) => { void (async () => { try { await saveHelperApplication(application); setView("application-status"); Alert.alert("Application submitted", "Your application and the three verification images are saved in private Supabase storage. The documents remain quarantined until a malware scan is completed and a reviewer accepts them."); } catch (error) { const message = error instanceof Error ? error.message : "Please check your connection and try again."; Alert.alert(message.includes("Your application is saved") ? "Application saved · upload needs attention" : "Application not submitted", message); } })(); }} />;
+  else if (view === "application-status" && state.helperApplication) body = <HelperApplicationStatusScreen application={state.helperApplication} onBack={goBack} onEdit={() => setView("helper-application-edit")} onPreviewHelper={previewApprovedHelperDemo} onRefresh={() => { void refreshHelperApplicationStatus(); }} />;
+  else if (view === "helper-application-edit") body = <HelperApplicationEditScreen application={state.helperApplication ?? { fullName: displayPersonName(state.customerName), email: state.email, phone: state.phone, services: [], areas: [], available: true, verificationConsent: false, status: "pending", submittedAt: new Date().toISOString() }} initialNinNumber={activeHelperNinNumber} onBack={goBack} onSubmit={submitSignedInHelperApplication} />;
+  else if (view === "helper-nin-verification" && activeHelperNinSession && activeHelperNinApplicationId) body = <View style={styles.flex}><BackHeader title="Verify your identity" onBack={() => { void abandonSignedInHelperNinAttempt(activeHelperNinApplicationId, activeHelperNinSession.attemptId).catch(() => undefined); setActiveHelperNinSession(null); setView("helper-application-edit"); }} /><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.subPageContent}><Text style={styles.formTitle}>NIN and live selfie check</Text><Text style={styles.formSubtitle}>Complete the live selfie and liveness prompts. No NIN card photo is required.</Text><SmileNinVerification session={activeHelperNinSession} applicationId={activeHelperNinApplicationId} ninNumber={activeHelperNinNumber} fullName={state.helperApplication?.fullName ?? displayPersonName(state.customerName)} email={state.helperApplication?.email ?? state.email} onSubmitted={(jobId, smileUserId) => { void confirmHelperNinVerificationSubmission(activeHelperNinApplicationId, activeHelperNinSession.attemptId, jobId, smileUserId).then(() => { setActiveHelperNinSession(null); setView("application-status"); }).catch((error) => Alert.alert("Submission status unavailable", error instanceof Error ? error.message : "Your provider result is still being processed. Check application status shortly.")); }} onFailure={(message) => { void abandonSignedInHelperNinAttempt(activeHelperNinApplicationId, activeHelperNinSession.attemptId).catch(() => undefined); setActiveHelperNinSession(null); setView("helper-application-edit"); Alert.alert("Verification not completed", message); }} onCancelled={() => { void abandonSignedInHelperNinAttempt(activeHelperNinApplicationId, activeHelperNinSession.attemptId).catch(() => undefined); setActiveHelperNinSession(null); setView("helper-application-edit"); Alert.alert("Verification cancelled", "Your application is saved. You can restart the NIN and selfie check when ready."); }} onCaptured={() => { void abandonSignedInHelperNinAttempt(activeHelperNinApplicationId, activeHelperNinSession.attemptId).catch(() => undefined); setActiveHelperNinSession(null); setView("helper-application-edit"); Alert.alert("Selfie not submitted", "The selfie was captured but was not submitted. Reconnect to the internet and try again."); }} /></ScrollView></View>;
   else if (view === "review-compose" && reviewingRequest) body = <CustomerReviewScreen request={reviewingRequest} helper={HELPERS.find((item) => item.id === reviewingRequest.helperId)} existingReview={state.reviews.find((item) => item.requestId === reviewingRequest.id)} liveAccount={Boolean(currentAuthUserId)} onBack={() => setView("request-detail")} onSave={saveReview} />;
   else if (view === "issue-report" && reportingRequest) body = <IssueReportScreen request={reportingRequest} existingCase={state.supportCases.find((item) => item.requestId === reportingRequest.id)} onBack={() => setView("request-detail")} onSave={saveIssueReport} />;
   else if (view === "helper-schedule") body = <HelperScheduleScreen schedule={state.helperAvailabilitySchedule} onBack={goBack} onSave={(schedule) => {
@@ -2149,6 +2173,9 @@ function NativeApp() {
       onOperationsPreview={openOperationsDashboard}
       onHelperDemo={previewApprovedHelperDemo}
       onHelperApplication={saveHelperApplication}
+      onStartHelperNinVerification={startHelperNinVerification}
+      onHelperNinVerificationSubmitted={confirmHelperNinVerificationSubmission}
+      onHelperNinVerificationAbandoned={abandonSignedInHelperNinAttempt}
     /></View>;
   }
 
@@ -2626,10 +2653,11 @@ function OperationsPreviewScreen({ section, onSectionChange, requests, applicati
   </View>;
 }
 
-function HelperApplicationEditScreen({ application, onBack, onSave }: {
+function HelperApplicationEditScreen({ application, onBack, onSubmit, initialNinNumber }: {
   application: HelperApplicationDraft;
   onBack: () => void;
-  onSave: (next: HelperApplicationDraft) => void;
+  onSubmit: (next: HelperApplicationDraft, ninNumber: string) => Promise<void>;
+  initialNinNumber?: string;
 }) {
   const [fullName, setFullName] = useState(application.fullName);
   const [email, setEmail] = useState(application.email);
@@ -2638,38 +2666,9 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
   const [areas, setAreas] = useState(application.areas);
   const [available, setAvailable] = useState(application.available);
   const [consent, setConsent] = useState(application.verificationConsent);
-  const [profilePhotoUri, setProfilePhotoUri] = useState(application.profilePhotoUri);
-  const [identityDocumentFrontUri, setIdentityDocumentFrontUri] = useState(application.identityDocumentFrontUri);
-  const [identityDocumentBackUri, setIdentityDocumentBackUri] = useState(application.identityDocumentBackUri);
-  const [pendingEvidence, setPendingEvidence] = useState<Record<string, boolean>>({});
-  const evidenceStatus = application.evidenceStatus ?? [];
+  const [ninNumber, setNinNumber] = useState(initialNinNumber ?? "");
+  const [submitting, setSubmitting] = useState(false);
   const applicationDetailsLocked = ["submitted", "under_review"].includes(application.remoteStatus ?? "");
-  const pickEvidenceImage = async (kind: "profile_photo" | "identity_front" | "identity_back", setter: (uri: string) => void) => {
-    try {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) { Alert.alert("Photo access needed", "Allow photo-library access to choose your verification image."); return; }
-      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 0.85 });
-      if (!result.canceled && result.assets?.[0]?.uri) { setter(result.assets[0].uri); setPendingEvidence((previous) => ({ ...previous, [kind]: true })); }
-    } catch { Alert.alert("Couldn't open images", "Check your device permissions and try again."); }
-  };
-  const evidenceText = (kind: "profile_photo" | "identity_front" | "identity_back", localUri?: string) => {
-    const item = evidenceStatus.find((evidence) => evidence.kind === kind);
-    if (pendingEvidence[kind]) return "New image selected · not uploaded yet";
-    if (item?.scan_state === "rejected" || item?.review_state === "rejected") return "Rejected · choose a replacement";
-    if (item?.scan_state === "clean" && item.review_state === "accepted") return "Security scan cleared · accepted by reviewer";
-    if (item?.scan_state === "clean") return "Security scan cleared · awaiting reviewer";
-    if (item) return "Uploaded privately · quarantined for malware scanning";
-    return localUri ? "Selected on this device · not uploaded yet" : "Required · not uploaded";
-  };
-  const canChooseEvidence = (kind: "profile_photo" | "identity_front" | "identity_back") => {
-    const status = application.remoteStatus ?? "";
-    if (["approved", "rejected", "closed"].includes(status)) return false;
-    if (["submitted", "under_review"].includes(status)) {
-      const item = evidenceStatus.find((evidence) => evidence.kind === kind);
-      return !item || item.scan_state === "rejected" || item.review_state === "rejected";
-    }
-    return true;
-  };
   const toggle = (values: string[], value: string, setter: (items: string[]) => void) => {
     setter(values.includes(value) ? values.filter((item) => item !== value) : [...values, value]);
   };
@@ -2685,6 +2684,9 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
       <TextInput accessibilityLabel="Email address" value={email} editable={!applicationDetailsLocked} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={styles.textInput} placeholder="you@example.com" placeholderTextColor={C.subtle} />
       <Text style={styles.inputLabel}>Phone number</Text>
       <TextInput accessibilityLabel="Phone number" value={phone} editable={!applicationDetailsLocked} onChangeText={setPhone} keyboardType="phone-pad" style={styles.textInput} placeholder="+234..." placeholderTextColor={C.subtle} />
+      <Text style={styles.inputLabel}>11-digit National Identification Number (NIN)</Text>
+      <TextInput accessibilityLabel="11-digit National Identification Number" value={ninNumber} editable={application.ninVerificationStatus !== "verified" && application.remoteStatus !== "approved"} onChangeText={(value) => setNinNumber(value.replace(/\D/g, "").slice(0, 11))} keyboardType="number-pad" autoCapitalize="none" style={styles.textInput} placeholder="Enter your 11-digit NIN" placeholderTextColor={C.subtle} />
+      <Text style={styles.smallMuted}>No NIN card or slip photo is required. A live selfie with liveness detection will be completed securely in the next step.</Text>
       <Text style={styles.inputLabel}>Services you can provide</Text>
       <View style={styles.helperChoiceList}>{SERVICES.map((service) => {
         const selected = services.includes(service.id);
@@ -2703,31 +2705,21 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
       })}</View>
       <Text style={styles.inputLabel}>Verification documents</Text>
       <Text style={styles.formSubtitle}>Choose clear images of all three items. They upload to a private bucket and remain quarantined until security scanning and manual review are complete.</Text>
-      <View style={{ borderWidth: 1, borderColor: C.line, borderRadius: 16, backgroundColor: C.surface, padding: 12, marginBottom: 15, gap: 10 }}>
-        {[
-          { key: "profile_photo" as const, title: "Profile photo", local: profilePhotoUri, setter: setProfilePhotoUri },
-          { key: "identity_front" as const, title: "Identity document · Front", local: identityDocumentFrontUri, setter: setIdentityDocumentFrontUri },
-          { key: "identity_back" as const, title: "Identity document · Back", local: identityDocumentBackUri, setter: setIdentityDocumentBackUri },
-        ].map((document) => (
-          <View key={document.key} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.cardTitle}>{document.title}</Text>
-              <Text style={styles.rowSub}>{evidenceText(document.key, document.local)}</Text>
-            </View>
-            <AppButton label={!canChooseEvidence(document.key) ? "Locked" : document.local ? "Change" : evidenceStatus.some((item) => item.kind === document.key && item.scan_state !== "rejected" && item.review_state !== "rejected") ? "Uploaded" : "Choose image"} disabled={!canChooseEvidence(document.key)} onPress={() => { void pickEvidenceImage(document.key, (uri) => document.setter(uri)); }} compact variant="secondary" />
-          </View>
-        ))}
-      </View>
+      <View style={styles.noticeBox}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Identity verification now uses your 11-digit NIN and a live selfie with liveness detection. You do not need to upload your NIN card or slip. Your full NIN is not saved in your Neighbourhood Help profile.</Text></View>
+      <View style={styles.opsListCard}><Text style={styles.cardTitle}>NIN verification status</Text><Text style={styles.opsCardDetail}>{(application.ninVerificationStatus ?? "not_started").replaceAll("_", " ")}</Text><Text style={styles.smallMuted}>A signed provider result and a separate reviewer decision are required before the helper account can go online.</Text></View>
       <View style={styles.helperApplicationAvailabilityCard}><View style={{ flex: 1 }}><Text style={styles.helperApplicationValueTitle}>Available for work</Text><Text style={styles.helperApplicationValueDetail}>This is your stated preference, not an approval status.</Text></View><Switch accessibilityLabel="Available for work" value={available} disabled={applicationDetailsLocked} onValueChange={setAvailable} trackColor={{ false: C.line, true: C.primarySoft }} thumbColor={available ? C.primary : "#FFFFFF"} /></View>
-      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent, disabled: applicationDetailsLocked }} disabled={applicationDetailsLocked} onPress={() => setConsent(!consent)} style={styles.helperApplicationConsentRow}><Ionicons name={consent ? "checkbox" : "square-outline"} size={22} color={consent ? C.primary : C.subtle} /><Text style={styles.helperApplicationConsentText}>I understand that identity, profile-photo and service checks are required before receiving real customer requests.</Text></Pressable>
-      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Identity images are sent directly to private Supabase storage using a short-lived upload permission. File type and checksum are verified by the server. All new files remain quarantined until a malware scanner clears them; reviewers cannot approve an application before the required evidence is clean and accepted.</Text></View>
-      <AppButton label={applicationDetailsLocked ? "Upload missing evidence" : application.remoteStatus === "more_information_required" ? "Resubmit application" : "Submit helper application"} icon="checkmark" onPress={() => {
+      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent, disabled: applicationDetailsLocked }} disabled={applicationDetailsLocked} onPress={() => setConsent(!consent)} style={styles.helperApplicationConsentRow}><Ionicons name={consent ? "checkbox" : "square-outline"} size={22} color={consent ? C.primary : C.subtle} /><Text style={styles.helperApplicationConsentText}>I consent to NIN identity verification and a live selfie with liveness detection.</Text></Pressable>
+      <AppButton label={submitting ? "Saving application…" : application.ninVerificationStatus === "verified" ? "NIN already verified" : "Save and verify NIN"} icon="shield-checkmark-outline" disabled={submitting || application.ninVerificationStatus === "verified" || application.remoteStatus === "approved"} onPress={() => {
         if (!fullName.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || phone.trim().length < 7) { Alert.alert("Check your contact details", "Add your name, a valid email address and a phone number."); return; }
+        if (!/^\d{11}$/.test(ninNumber)) { Alert.alert("Check your NIN", "Enter all 11 digits of your National Identification Number."); return; }
         if (!services.length || !areas.length) { Alert.alert("Choose your coverage", "Select at least one service and one neighbourhood."); return; }
-        if (!consent) { Alert.alert("Verification consent needed", "Confirm that you understand the required checks."); return; }
-        onSave({ ...application, fullName: fullName.trim(), email: email.trim().toLowerCase(), phone: phone.trim(), services, areas, available, verificationConsent: true, profilePhotoUri, identityDocumentFrontUri, identityDocumentBackUri, status: "pending", submittedAt: new Date().toISOString() });
+        if (!consent) { Alert.alert("Verification consent needed", "Consent to NIN and live selfie verification first."); return; }
+        setSubmitting(true);
+        void onSubmit({ ...application, fullName: fullName.trim(), email: email.trim().toLowerCase(), phone: phone.trim(), services, areas, available, verificationConsent: true, status: "pending", submittedAt: new Date().toISOString() }, ninNumber)
+          .catch((error) => Alert.alert("Could not start verification", error instanceof Error ? error.message : "Please try again."))
+          .finally(() => setSubmitting(false));
       }} />
-      <Text style={styles.formFootnote}>Your application is saved after the server confirms submission. Identity checks and helper approval are separate review steps.</Text>
+      <Text style={styles.formFootnote}>Your application is saved after the server confirms submission. NIN verification and helper approval are separate review steps. No NIN-card photo is required.</Text>
     </ScrollView>
   </KeyboardAvoidingView>;
 }

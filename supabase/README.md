@@ -96,3 +96,29 @@ The initial-schema, catalogue-seed and baseline-RLS sources are also mirrored fr
 ## Explicit launch gate
 
 Do not advertise the marketplace as live, allow unverified helpers to receive requests, or treat identity images as approved until malware scanning, phone OTP, reviewer account provisioning, email delivery and a controlled end-to-end test are complete. Do not enable live checkout until the Paystack secret, webhook, approved service prices and currency are installed and verified. Do not schedule SMS dispatch until valid Twilio credentials are installed and an approved test number succeeds. Database rows and Edge Functions are deployed, but the full service is not yet production-ready.
+
+
+## Helper NIN and biometric verification (Smile ID V3)
+
+New helper applications use an 11-digit NIN entry and Smile ID Biometric KYC (`NG` / `NIN_V2`) with a live selfie and liveness check. The mobile SDK receives a short-lived V3 token only. The long-lived Smile ID API key is kept in Supabase Edge Function secrets. The full NIN is not written to Supabase or local application storage; only a verification attempt reference, consent timestamp/version, provider job reference, status and limited result code are stored.
+
+### Required provider setup
+
+1. Complete Smile ID business/account KYC and fund the wallet in **both Sandbox and Production**. Smile ID currently restricts Nigeria NIN/BVN access until these prerequisites are complete.
+2. Ask Smile ID to enable the **Biometric KYC** product and the Nigeria **NIN_V2** ID type for your Partner ID. A token alone does not activate the product or ID type.
+3. In the Smile ID dashboard, add this callback URL under Developer → Security Settings → Callback URLs for the matching environment:
+   `https://czfkfufhpigdxgaooaua.supabase.co/functions/v1/neighbourhood-help-nin-verification/webhook`
+4. Set these secrets in the Supabase project (never in `app.json`, Expo public variables, or the mobile bundle):
+
+   ```sh
+   supabase secrets set --project-ref czfkfufhpigdxgaooaua \
+     SMILE_ID_PARTNER_ID="YOUR_PARTNER_ID" \
+     SMILE_ID_API_KEY="YOUR_API_KEY" \
+     SMILE_ID_ENV="sandbox"
+   ```
+
+   Change `SMILE_ID_ENV` to `production` only after Smile ID has activated production access and the production callback URL is allowlisted.
+5. Apply the new `20261215145000_helper_nin_biometric_verification.sql` migration, then deploy `neighbourhood-help-helper-applications` and `neighbourhood-help-nin-verification` Edge Functions. The NIN webhook route uses its own HMAC signature and timestamp checks, so the function is configured with `verify_jwt = false`; user-facing actions still validate the Supabase bearer token in the handler.
+6. Run a sandbox test with Smile ID-provided test data before enabling live helper applications. The SDK's `onResult` is only a submission acknowledgement; the signed webhook verdict is the source of truth for helper approval.
+
+The webhook signature is checked using `Response-Timestamp + Partner ID + sid_request`, HMAC-SHA256 with the API key used for the job, and a five-minute timestamp window. Verification attempts are idempotent by attempt/job reference. Old document-based approvals remain supported for previously submitted applications; new applications can be approved through either the legacy accepted evidence route or a verified NIN/selfie result.

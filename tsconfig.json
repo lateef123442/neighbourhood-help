@@ -3,7 +3,12 @@
   "compilerOptions": {
     "strict": true,
     "noEmit": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "moduleSuffixes": [
+      ".ios",
+      ".android",
+      ""
+    ]
   },
   "include": [
     "App.tsx",

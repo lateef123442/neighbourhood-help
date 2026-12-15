@@ -204,6 +204,7 @@ export interface RemoteHelperApplication {
   availability_preference: boolean; consent_version?: string; submitted_at?: string | null;
   reviewed_at?: string | null; decision_reason_code?: string | null;
   services: string[]; areas: string[]; evidence_count?: number; evidence_upload_enabled?: boolean;
+  nin_verification_status?: string;
 }
 
 async function authenticatedHelperApplicationFetch(method: "GET" | "POST", body?: unknown): Promise<unknown> {
@@ -235,6 +236,32 @@ export async function submitHelperApplication(input: {
   const data = await authenticatedHelperApplicationFetch("POST", input);
   if (!data || typeof data !== "object" || !("id" in data)) throw new Error("The server did not confirm your helper application.");
   return data as RemoteHelperApplication;
+}
+
+
+export interface HelperNinVerificationSession {
+  attemptId: string;
+  token: string;
+  partnerId: string;
+  callbackUrl: string;
+  useSandbox: boolean;
+}
+
+export async function startHelperNinVerification(applicationId: string): Promise<HelperNinVerificationSession> {
+  if (!/^[0-9a-f-]{36}$/i.test(applicationId)) throw new Error("The helper application reference is invalid.");
+  const result = await authenticatedFunctionFetch<HelperNinVerificationSession>("neighbourhood-help-nin-verification", "POST", { action: "start", applicationId });
+  if (!result?.token || !result.partnerId || !result.attemptId || !result.callbackUrl) {
+    throw new Error("The secure NIN verification service did not return a complete session.");
+  }
+  return result;
+}
+
+export async function reportHelperNinVerificationSubmitted(input: { applicationId: string; attemptId: string; jobId: string; smileUserId: string }): Promise<{ status: string }> {
+  return authenticatedFunctionFetch<{ status: string }>("neighbourhood-help-nin-verification", "POST", { action: "submitted", ...input });
+}
+
+export async function abandonHelperNinVerification(input: { applicationId: string; attemptId: string }): Promise<{ status: string }> {
+  return authenticatedFunctionFetch<{ status: string }>("neighbourhood-help-nin-verification", "POST", { action: "abandoned", ...input });
 }
 
 
@@ -513,6 +540,7 @@ export interface RemoteReviewApplication {
   services: Array<{ id: string; name: string }>;
   areas: string[];
   evidence: RemoteReviewEvidence[];
+  nin_verification: { status: string; provider_job_id: string | null; result_code: string | null; completed_at: string | null } | null;
 }
 export interface RemoteReviewQueue { applications: RemoteReviewApplication[]; generated_at: string; }
 

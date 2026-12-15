@@ -1,0 +1,31 @@
+name: Supabase Edge Function checks
+
+on:
+  push:
+    branches: [main, redesign/match-pdf]
+    paths:
+      - "supabase/functions/**"
+      - "supabase/config.toml"
+      - ".github/workflows/supabase-functions.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/functions/**"
+      - "supabase/config.toml"
+      - ".github/workflows/supabase-functions.yml"
+  workflow_dispatch:
+
+jobs:
+  deno-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.5.6
+      - name: Type-check helper and NIN verification functions
+        run: >-
+          deno check --node-modules-dir=auto
+          supabase/functions/neighbourhood-help-helper-applications/index.ts
+          supabase/functions/neighbourhood-help-verification-review/index.ts
+          supabase/functions/neighbourhood-help-nin-verification/index.ts

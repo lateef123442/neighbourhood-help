@@ -3,7 +3,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, redesign/match-pdf]
     paths:
       - "App.tsx"
       - "src/**"
@@ -13,6 +13,7 @@ on:
       - "package-lock.json"
       - "babel.config.js"
       - "tsconfig.json"
+      - "PRIVACY.md"
       - ".github/workflows/android-apk.yml"
 
 permissions:
@@ -44,6 +45,9 @@ jobs:
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+
+      - name: Align Expo package versions
+        run: npx expo install --fix
 
       - name: Type-check React Native source
         run: npx tsc --noEmit

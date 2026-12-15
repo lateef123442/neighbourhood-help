@@ -48,14 +48,15 @@ Deno.serve(async (request: Request) => {
       return json({ error: { code: "APPLICATION_LOOKUP_FAILED", message: "We could not load your helper application." } }, 503);
     }
     if (!application) return json({ data: null });
-    const [serviceResult, areaResult, evidenceResult] = await Promise.all([
+    const [serviceResult, areaResult, evidenceResult, ninResult] = await Promise.all([
       admin.from("helper_application_services").select("service_id").eq("application_id", application.id),
       admin.from("helper_application_areas").select("area_id,areas(name)").eq("application_id", application.id),
       admin.from("verification_evidence").select("id", { count: "exact", head: true }).eq("application_id", application.id).is("deleted_at", null),
+      admin.from("helper_nin_verifications").select("status").eq("application_id", application.id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     ]);
-    if (serviceResult.error || areaResult.error || evidenceResult.error) {
+    if (serviceResult.error || areaResult.error || evidenceResult.error || ninResult.error) {
       console.error("Helper application detail lookup failed", {
-        services: serviceResult.error?.code, areas: areaResult.error?.code, evidence: evidenceResult.error?.code,
+        services: serviceResult.error?.code, areas: areaResult.error?.code, evidence: evidenceResult.error?.code, nin: ninResult.error?.code,
       });
       return json({ error: { code: "APPLICATION_LOOKUP_FAILED", message: "We could not load all application details." } }, 503);
     }
@@ -65,6 +66,7 @@ Deno.serve(async (request: Request) => {
       areas: (areaResult.data ?? []).map((row: { area_id: string; areas: { name: string } | null }) => row.areas?.name).filter(Boolean),
       evidence_count: evidenceResult.count ?? 0,
       evidence_upload_enabled: false,
+      nin_verification_status: ninResult.data?.status ?? "not_started",
     } });
   }
 

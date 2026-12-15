@@ -1,10 +1,11 @@
 name: Expo mobile checks
 
 on:
+  workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, redesign/match-pdf]
   pull_request:
-    branches: [main]
+    branches: [main, redesign/match-pdf]
 
 jobs:
   mobile:

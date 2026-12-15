@@ -28,7 +28,17 @@
     "expo-font": "~58.0.12",
     "expo-observe": "~58.1.2",
     "expo-notifications": "~58.1.11",
-    "@expo-google-fonts/dm-sans": "0.4.2"
+    "@expo-google-fonts/dm-sans": "0.4.2",
+    "@smileid/usesmileid": "12.4.1",
+    "@smileid/usesmileid_mlkit_face": "12.4.1",
+    "@smileid/usesmileid_vision_face": "12.4.1",
+    "expo-brightness": "*",
+    "expo-file-system": "*",
+    "expo-image-manipulator": "*",
+    "expo-keep-awake": "*",
+    "expo-screen-orientation": "*",
+    "lottie-react-native": "*",
+    "react-native-svg": "*"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
