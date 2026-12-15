@@ -1,7 +1,26 @@
 export const palette = {
-  background: "#FAF7F1", surface: "#FFFFFF", surfaceMuted: "#F4F0E8", ink: "#13201B",
-  secondary: "#66756E", subtle: "#87938C", line: "#E8E4DA", primary: "#0F5B45", leaf: "#1E7A5C",
-  primaryDark: "#0B4A39", primarySoft: "#E4F2EB", accent: "#E4F2EB", amber: "#B7791F",
-  amberSoft: "#FBF1DD", blue: "#2F6FDE", blueSoft: "#EAF1FC", rose: "#A35D69",
-  roseSoft: "#F7EAEC", danger: "#D64541", dangerSoft: "#FDECEB", sun: "#F4A52B"
+  // Brand foundation: calm evergreen, crisp surfaces and a restrained citrus accent.
+  background: "#F5F8F5",
+  surface: "#FFFFFF",
+  surfaceMuted: "#EEF3EF",
+  ink: "#14231C",
+  secondary: "#52635A",
+  subtle: "#5E6F66",
+  line: "#DDE6E0",
+  primary: "#0B5B45",
+  primaryDark: "#083F30",
+  primarySoft: "#E5F2EA",
+  leaf: "#18765B",
+  accent: "#D9F36B",
+  accentInk: "#17352A",
+  // Semantic colors are reserved for system states, not decoration.
+  amber: "#94570E",
+  amberSoft: "#FFF3DB",
+  blue: "#285F82",
+  blueSoft: "#E8F2F8",
+  rose: "#9F4655",
+  roseSoft: "#F9E9EC",
+  danger: "#B83E37",
+  dangerSoft: "#FCEBE9",
+  sun: "#D9F36B",
 };

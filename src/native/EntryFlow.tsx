@@ -54,22 +54,22 @@ function Field({ label, value, onChangeText, placeholder, keyboardType, secureTe
     autoCorrect={false} style={s.field} /></View>;
 }
 
-function poppinsFamily(weight: unknown, existing?: string): string {
+function dmSansFamily(weight: unknown, existing?: string): string {
   if (existing) return existing;
   const value = String(weight ?? "400");
-  if (value === "900") return "Poppins_900Black";
-  if (value === "800") return "Poppins_800ExtraBold";
-  if (value === "700" || value === "bold") return "Poppins_700Bold";
-  if (value === "600") return "Poppins_600SemiBold";
-  return "Poppins_400Regular";
+  if (value === "800" || value === "900") return "DMSans_800ExtraBold";
+  if (value === "700" || value === "bold") return "DMSans_700Bold";
+  if (value === "600") return "DMSans_600SemiBold";
+  if (value === "500") return "DMSans_500Medium";
+  return "DMSans_400Regular";
 }
 function Text(props: React.ComponentProps<typeof NativeText>) {
   const flat = StyleSheet.flatten(props.style) ?? {};
-  return <NativeText {...props} style={[props.style, { fontFamily: poppinsFamily(flat.fontWeight, flat.fontFamily) }]} />;
+  return <NativeText {...props} style={[props.style, { fontFamily: dmSansFamily(flat.fontWeight, flat.fontFamily) }]} />;
 }
 function TextInput(props: React.ComponentProps<typeof NativeTextInput>) {
   const flat = StyleSheet.flatten(props.style) ?? {};
-  return <NativeTextInput {...props} style={[props.style, { fontFamily: poppinsFamily(flat.fontWeight, flat.fontFamily) }]} />;
+  return <NativeTextInput {...props} style={[props.style, { fontFamily: dmSansFamily(flat.fontWeight, flat.fontFamily) }]} />;
 }
 
 function normalizeNigeriaPhoneInput(value: string): string {
@@ -469,7 +469,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
       <View style={s.mediaNotice}><Ionicons name="shield-checkmark-outline" size={18} color={C.amber} /><Text style={s.mediaNoticeText}>Images stay on this device until you submit while signed in with a verified customer account. On submission, selected files upload to private storage and remain quarantined until security scanning and reviewer checks are complete.</Text></View>
     </> : null}
     {helperStep === 2 ? <><Text style={s.formTitle}>What can you help with?</Text><Text style={s.formDescription}>Choose every service you can confidently provide. You can update these later.</Text><View style={s.serviceChoices}>{SERVICES.map((item) => { const chosen = selectedServices.includes(item.id); return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: chosen }} accessibilityLabel={item.name} key={item.id} onPress={() => toggleItem(selectedServices, item.id, setSelectedServices)} style={[s.serviceChoice, chosen && s.serviceChoiceActive]}><View style={[s.serviceChoiceIcon, { backgroundColor: item.background }]}><Ionicons name={item.icon as keyof typeof Ionicons.glyphMap} size={18} color={item.color} /></View><Text style={[s.serviceChoiceText, chosen && s.choiceTextActive]}>{item.name}</Text><Ionicons name={chosen ? "checkbox" : "square-outline"} size={19} color={chosen ? C.primary : C.subtle} /></Pressable>; })}</View></> : null}
-    {helperStep === 3 ? <><Text style={s.formTitle}>Where do you work?</Text><Text style={s.formDescription}>Start with the neighbourhoods you can reliably cover.</Text><View style={s.choiceGrid}>{SERVICE_AREAS.map((item) => { const chosen = selectedAreas.includes(item); return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: chosen }} accessibilityLabel={item} key={item} onPress={() => toggleItem(selectedAreas, item, setSelectedAreas)} style={[s.choiceChip, chosen && s.choiceChipActive]}><Text style={[s.choiceText, chosen && s.choiceTextActive]}>{item}</Text>{chosen ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}</Pressable>; })}</View><View style={s.availabilityCard}><View style={{ flex: 1 }}><Text style={s.valueTitle}>Ready to receive work</Text><Text style={s.valueDetail}>You can change your availability whenever you need.</Text></View><Switch accessibilityLabel="Available for work" value={helperAvailable} onValueChange={setHelperAvailable} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={helperAvailable ? C.primary : "#FFFFFF"} /></View><Pressable accessibilityRole="checkbox" accessibilityState={{ checked: verificationConsent }} accessibilityLabel="Agree to helper verification checks" onPress={() => setVerificationConsent(!verificationConsent)} style={s.consentRow}><Ionicons name={verificationConsent ? "checkbox" : "square-outline"} size={22} color={verificationConsent ? C.primary : C.subtle} /><Text style={s.consentText}>I understand that helper approval requires identity, profile-photo and service checks before I can receive real customer requests.</Text></Pressable></> : null}
+    {helperStep === 3 ? <><Text style={s.formTitle}>Where do you work?</Text><Text style={s.formDescription}>Start with the neighbourhoods you can reliably cover.</Text><View style={s.choiceGrid}>{SERVICE_AREAS.map((item) => { const chosen = selectedAreas.includes(item); return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: chosen }} accessibilityLabel={item} key={item} onPress={() => toggleItem(selectedAreas, item, setSelectedAreas)} style={[s.choiceChip, chosen && s.choiceChipActive]}><Text style={[s.choiceText, chosen && s.choiceTextActive]}>{item}</Text>{chosen ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}</Pressable>; })}</View><View style={s.availabilityCard}><View style={{ flex: 1 }}><Text style={s.valueTitle}>Ready to receive work</Text><Text style={s.valueDetail}>You can change your availability whenever you need.</Text></View><Switch accessibilityLabel="Available for work" value={helperAvailable} onValueChange={setHelperAvailable} trackColor={{ false: C.line, true: C.primarySoft }} thumbColor={helperAvailable ? C.primary : "#FFFFFF"} /></View><Pressable accessibilityRole="checkbox" accessibilityState={{ checked: verificationConsent }} accessibilityLabel="Agree to helper verification checks" onPress={() => setVerificationConsent(!verificationConsent)} style={s.consentRow}><Ionicons name={verificationConsent ? "checkbox" : "square-outline"} size={22} color={verificationConsent ? C.primary : C.subtle} /><Text style={s.consentText}>I understand that helper approval requires identity, profile-photo and service checks before I can receive real customer requests.</Text></Pressable></> : null}
     <PrimaryButton label={helperStep === 3 ? "Submit application" : "Continue"} icon={helperStep === 3 ? "send-outline" : "arrow-forward"} onPress={() => { if (helperStep === 0 && (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || phone.trim().length < 7)) { Alert.alert("Complete your details", "Add your name, valid email and phone number."); return; } if (helperStep === 1 && (!profilePhotoUri || !identityDocumentFrontUri || !identityDocumentBackUri)) { Alert.alert("Add all verification images", "Choose your profile photo, identity document front and identity document back before continuing."); return; } if (helperStep === 2 && !selectedServices.length) { Alert.alert("Choose your services", "Select at least one service you can provide."); return; } if (helperStep === 3 && !selectedAreas.length) { Alert.alert("Choose your coverage", "Select at least one neighbourhood you can cover."); return; } if (helperStep === 3 && !verificationConsent) { Alert.alert("Verification consent needed", "Confirm that you understand the identity and profile checks before submitting."); return; } if (helperStep < 3) setHelperStep(helperStep + 1); else submitHelperApplication(); }} />
   </ScrollView></AnimatedKeyboardAvoidingView>;
 
@@ -535,21 +535,21 @@ export function HelperApplicationStatusScreen({ application, onBack, onEdit, onP
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.background },
   phoneOrDivider: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 18, marginBottom: 18 },
-  phoneDividerLine: { height: 1, backgroundColor: "#E7E9E8", flex: 1 },
-  phoneOrText: { color: "#111111", fontSize: 14 },
-  phoneSocialButton: { minHeight: 58, borderRadius: 999, borderWidth: 1, borderColor: "#E6E8E7", backgroundColor: "#FFFFFF", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 18, marginBottom: 14, paddingHorizontal: 20 },
-  phoneSocialText: { color: "#111111", fontSize: 15, fontWeight: "500" },
+  phoneDividerLine: { height: 1, backgroundColor: C.line, flex: 1 },
+  phoneOrText: { color: C.ink, fontSize: 14 },
+  phoneSocialButton: { minHeight: 56, borderRadius: 15, borderWidth: 1, borderColor: C.line, backgroundColor: "#FFFFFF", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 18, marginBottom: 14, paddingHorizontal: 20 },
+  phoneSocialText: { color: C.ink, fontSize: 15, fontWeight: "500" },
   onboardingMapWrap: { borderRadius: 17, overflow: "hidden", borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginBottom: 13 },
   onboardingMap: { width: "100%", height: 150 },
   onboardingMapCaption: { flexDirection: "row", alignItems: "center", gap: 6, padding: 10 },
   onboardingMapCaptionText: { color: C.primary, fontSize: 10, fontWeight: "800" },
-  welcomeContent: { paddingHorizontal: 22, paddingTop: 18, paddingBottom: 34 },
+  welcomeContent: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 36 },
   welcomeHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 },
   logoRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 0 },
   logoMark: { width: 43, height: 43, borderRadius: 15, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" },
   brand: { color: C.ink, fontSize: 16, fontWeight: "800", letterSpacing: -0.5 },
   brandSub: { color: C.primary, fontSize: 9, letterSpacing: 2.5, fontWeight: "900", marginTop: 2 },
-  secureTag: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: C.primarySoft, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 20 },
+  secureTag: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: C.primarySoft, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 12 },
   secureTagText: { color: C.primary, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
   welcomeHero: { alignItems: "center", paddingTop: 34, paddingBottom: 18 },
   welcomeServiceCluster: { flexDirection: "row", justifyContent: "center", gap: 12, marginBottom: 22 },
@@ -558,18 +558,18 @@ const s = StyleSheet.create({
   welcomeTrustChip: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 999, backgroundColor: C.primarySoft },
   welcomeTrustText: { color: C.primary, fontSize: 9, fontWeight: "700" },
   heroIllustration: { width: 180, height: 156, alignItems: "center", justifyContent: "center", marginBottom: 20 },
-  houseCircle: { width: 126, height: 126, borderRadius: 42, backgroundColor: "#E3EFE7", alignItems: "center", justifyContent: "center", transform: [{ rotate: "-5deg" }] },
-  heroSparkOne: { position: "absolute", right: 21, top: 20, width: 39, height: 39, borderRadius: 14, backgroundColor: "#F8F0E3", alignItems: "center", justifyContent: "center" },
-  heroSparkTwo: { position: "absolute", left: 13, bottom: 18, width: 36, height: 36, borderRadius: 13, backgroundColor: "#F7EAEC", alignItems: "center", justifyContent: "center" },
+  houseCircle: { width: 126, height: 126, borderRadius: 42, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center", transform: [{ rotate: "-5deg" }] },
+  heroSparkOne: { position: "absolute", right: 21, top: 20, width: 39, height: 39, borderRadius: 14, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
+  heroSparkTwo: { position: "absolute", left: 13, bottom: 18, width: 36, height: 36, borderRadius: 13, backgroundColor: C.surfaceMuted, alignItems: "center", justifyContent: "center" },
   welcomeEyebrow: { color: C.primary, fontSize: 9, letterSpacing: 1.8, fontWeight: "900", marginBottom: 9 },
-  welcomeTitle: { color: C.ink, fontSize: 26, lineHeight: 33, letterSpacing: -0.6, fontWeight: "800", textAlign: "center", maxWidth: 340 },
+  welcomeTitle: { color: C.ink, fontSize: 28, lineHeight: 36, letterSpacing: -0.7, fontWeight: "800", textAlign: "center", maxWidth: 340 },
   welcomeDescription: { color: C.secondary, fontSize: 13, lineHeight: 20, textAlign: "center", marginTop: 9, maxWidth: 310 },
   valueStack: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 19, paddingHorizontal: 14, paddingVertical: 4, marginBottom: 15 },
-  valueRow: { flexDirection: "row", alignItems: "center", gap: 11, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#F0F2EF" },
+  valueRow: { flexDirection: "row", alignItems: "center", gap: 11, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line },
   valueIcon: { width: 37, height: 37, borderRadius: 13, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   valueTitle: { color: C.ink, fontSize: 13, fontWeight: "800" },
   valueDetail: { color: C.secondary, fontSize: 11, lineHeight: 16, marginTop: 3 },
-  action: { minHeight: 52, borderRadius: 26, backgroundColor: C.primary, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, paddingHorizontal: 16, marginTop: 9 },
+  action: { minHeight: 54, borderRadius: 16, backgroundColor: C.primary, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, paddingHorizontal: 16, marginTop: 9 },
   actionSecondary: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
   actionText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
   actionTextSecondary: { color: C.ink },
@@ -590,7 +590,7 @@ const s = StyleSheet.create({
   formDescription: { color: C.secondary, fontSize: 13, lineHeight: 20, marginTop: 7, marginBottom: 18 },
   fieldWrap: { marginBottom: 12 },
   fieldLabel: { color: C.ink, fontSize: 11, fontWeight: "800", marginBottom: 7 },
-  field: { minHeight: 52, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 18, paddingHorizontal: 14, color: C.ink, fontSize: 13 },
+  field: { minHeight: 54, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 15, paddingHorizontal: 14, color: C.ink, fontSize: 14 },
   passwordEye: { position: "absolute", right: 13, bottom: 16 },
   passwordToggle: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingVertical: 4 },
   passwordToggleText: { color: C.secondary, fontSize: 11, fontWeight: "700" },
@@ -606,14 +606,14 @@ const s = StyleSheet.create({
   largeIcon: { width: 62, height: 62, borderRadius: 21, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center", marginTop: 8 },
   successIcon: { width: 72, height: 72, borderRadius: 25, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 17 },
   stepEyebrow: { color: C.primary, fontSize: 9, fontWeight: "900", letterSpacing: 1.3, marginTop: 10, marginBottom: 9 },
-  progressTrack: { height: 5, backgroundColor: "#E2E9E3", borderRadius: 8, overflow: "hidden", marginBottom: 14 },
+  progressTrack: { height: 5, backgroundColor: C.line, borderRadius: 8, overflow: "hidden", marginBottom: 14 },
   progressFill: { height: "100%", borderRadius: 8, backgroundColor: C.primary },
   choiceGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10, marginBottom: 14 },
   choiceChip: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
   choiceChipActive: { backgroundColor: C.primary, borderColor: C.primary },
   choiceText: { color: C.secondary, fontSize: 11, fontWeight: "700" },
   choiceTextActive: { color: "#FFFFFF" },
-  summaryCard: { alignSelf: "stretch", backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 17, padding: 15, marginVertical: 17 },
+  summaryCard: { alignSelf: "stretch", backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 19, padding: 16, marginVertical: 17 },
   summaryLabel: { color: C.primary, fontSize: 8, fontWeight: "900", letterSpacing: 1.4, marginBottom: 7 },
   summaryValue: { color: C.ink, fontSize: 14, fontWeight: "800", marginBottom: 3 },
   summaryDetail: { color: C.secondary, fontSize: 11, lineHeight: 17 },
@@ -636,22 +636,22 @@ const s = StyleSheet.create({
   captureIcon: { width: 38, height: 38, borderRadius: 13, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   captureTitle: { color: C.ink, fontSize: 12, fontWeight: "800" },
   captureDetail: { color: C.secondary, fontSize: 10, lineHeight: 15, marginTop: 3 },
-  captureState: { paddingHorizontal: 8, paddingVertical: 5, borderRadius: 9, backgroundColor: "#F2F3F0" },
+  captureState: { paddingHorizontal: 8, paddingVertical: 5, borderRadius: 9, backgroundColor: C.surfaceMuted },
   captureStateDone: { backgroundColor: C.primarySoft },
   captureStateText: { color: C.subtle, fontSize: 8, fontWeight: "900", letterSpacing: 0.6 },
   captureStateTextDone: { color: C.primary },
   capturePreviewWrap: { flexDirection: "row", alignItems: "center", gap: 11, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: C.line },
-  capturePreview: { width: 62, height: 62, borderRadius: 12, backgroundColor: "#EEF1ED" },
+  capturePreview: { width: 62, height: 62, borderRadius: 12, backgroundColor: C.surfaceMuted },
   capturePreviewTitle: { color: C.ink, fontSize: 11, fontWeight: "800" },
   removeImage: { alignSelf: "flex-start", paddingVertical: 5 },
   removeImageText: { color: C.danger, fontSize: 10, fontWeight: "800" },
   captureActions: { flexDirection: "row", gap: 8, marginTop: 12 },
-  captureAction: { flex: 1, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: "#D5E7DC", backgroundColor: "#F7FAF7", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+  captureAction: { flex: 1, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.background, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   captureActionText: { color: C.primary, fontSize: 10, fontWeight: "800" },
-  mediaNotice: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 12, borderRadius: 13, backgroundColor: "#FBF4E8", marginTop: 2, marginBottom: 8 },
+  mediaNotice: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 12, borderRadius: 13, backgroundColor: C.amberSoft, marginTop: 2, marginBottom: 8 },
   mediaNoticeText: { color: C.secondary, fontSize: 10, lineHeight: 15, flex: 1 },
   evidenceRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10 },
-  evidenceThumb: { width: 42, height: 42, borderRadius: 11, backgroundColor: "#F0F2EF", alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  evidenceThumb: { width: 42, height: 42, borderRadius: 11, backgroundColor: C.surfaceMuted, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   evidenceImage: { width: 42, height: 42 },
   evidenceTitle: { color: C.ink, fontSize: 11, fontWeight: "800" },
   evidenceStatus: { color: C.secondary, fontSize: 9, lineHeight: 14, marginTop: 2 },

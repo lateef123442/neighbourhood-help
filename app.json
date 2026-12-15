@@ -22,7 +22,7 @@
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#102B83"
+        "backgroundColor": "#0B5B45"
       }
     },
     "plugins": [
@@ -43,7 +43,7 @@
         "expo-notifications",
         {
           "defaultChannel": "service-updates",
-          "color": "#0F5B45"
+          "color": "#0B5B45"
         }
       ]
     ],
@@ -57,7 +57,7 @@
     "splash": {
       "image": "./assets/icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#102B83"
+      "backgroundColor": "#F5F8F5"
     }
   }
 }

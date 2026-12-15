@@ -4,11 +4,12 @@ import {
   Share, StatusBar, StyleSheet, Switch, Text as NativeText, TextInput as NativeTextInput, View
 } from "react-native";
 import { useFonts } from "expo-font";
-import { Poppins_400Regular } from "@expo-google-fonts/poppins/400Regular";
-import { Poppins_600SemiBold } from "@expo-google-fonts/poppins/600SemiBold";
-import { Poppins_700Bold } from "@expo-google-fonts/poppins/700Bold";
-import { Poppins_800ExtraBold } from "@expo-google-fonts/poppins/800ExtraBold";
-import { Poppins_900Black } from "@expo-google-fonts/poppins/900Black";
+import { DMSans_400Regular } from "@expo-google-fonts/dm-sans/400Regular";
+import { DMSans_500Medium } from "@expo-google-fonts/dm-sans/500Medium";
+import { DMSans_600SemiBold } from "@expo-google-fonts/dm-sans/600SemiBold";
+import { DMSans_700Bold } from "@expo-google-fonts/dm-sans/700Bold";
+import { DMSans_800ExtraBold } from "@expo-google-fonts/dm-sans/800ExtraBold";
+
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -53,22 +54,22 @@ function mapRemoteHelperApplication(remote: { full_name: string; phone_e164: str
   };
 }
 
-function poppinsFamily(weight: unknown, existing?: string): string {
+function dmSansFamily(weight: unknown, existing?: string): string {
   if (existing) return existing;
   const value = String(weight ?? "400");
-  if (value === "900") return "Poppins_900Black";
-  if (value === "800") return "Poppins_800ExtraBold";
-  if (value === "700" || value === "bold") return "Poppins_700Bold";
-  if (value === "600") return "Poppins_600SemiBold";
-  return "Poppins_400Regular";
+  if (value === "800" || value === "900") return "DMSans_800ExtraBold";
+  if (value === "700" || value === "bold") return "DMSans_700Bold";
+  if (value === "600") return "DMSans_600SemiBold";
+  if (value === "500") return "DMSans_500Medium";
+  return "DMSans_400Regular";
 }
 function Text(props: React.ComponentProps<typeof NativeText>) {
   const flat = StyleSheet.flatten(props.style) ?? {};
-  return <NativeText {...props} style={[props.style, { fontFamily: poppinsFamily(flat.fontWeight, flat.fontFamily) }]} />;
+  return <NativeText {...props} style={[props.style, { fontFamily: dmSansFamily(flat.fontWeight, flat.fontFamily) }]} />;
 }
 function TextInput(props: React.ComponentProps<typeof NativeTextInput>) {
   const flat = StyleSheet.flatten(props.style) ?? {};
-  return <NativeTextInput {...props} style={[props.style, { fontFamily: poppinsFamily(flat.fontWeight, flat.fontFamily) }]} />;
+  return <NativeTextInput {...props} style={[props.style, { fontFamily: dmSansFamily(flat.fontWeight, flat.fontFamily) }]} />;
 }
 
 function haptic() { Haptics.selectionAsync().catch(() => undefined); }
@@ -126,7 +127,7 @@ function StatusPill({ status }: { status: RequestStatus }) {
   return <View style={[styles.statusPill, { backgroundColor: background }]}><View style={[styles.statusDot, { backgroundColor: color }]} /><Text style={[styles.statusText, { color }]}>{statusLabel(status)}</Text></View>;
 }
 function ServiceIcon({ service, size = 23 }: { service: Service; size?: number }) {
-  return <View style={[styles.serviceIconWrap, { backgroundColor: service.background }]}><Ionicons name={service.icon as keyof typeof Ionicons.glyphMap} size={size} color={service.color} /></View>;
+  return <View style={[styles.serviceIconWrap, { backgroundColor: C.primarySoft }]}><Ionicons name={service.icon as keyof typeof Ionicons.glyphMap} size={size} color={C.primary} /></View>;
 }
 function formatNaira(amountMinor: number): string {
   return new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 2 }).format(amountMinor / 100);
@@ -222,7 +223,7 @@ function LiveHelperWorkspaceScreen(props: {
     <View style={styles.helperStatusCard}>
       <View style={styles.helperStatusTop}>
         <View style={{ flex: 1 }}><Text style={styles.helperStatusTitle}>{work.availability_state === "online" ? "You're online" : work.availability_state === "busy" ? "You're at capacity" : "You're offline"}</Text><Text style={styles.helperStatusSub}>{work.availability_state === "online" ? "You can receive requests that match your approved services and area." : work.availability_state === "busy" ? "You have reached your active job limit." : "Turn on availability when you're ready to receive work."}</Text></View>
-        <Switch accessibilityLabel="Live helper availability" value={work.availability_state === "online"} disabled={work.availability_state === "busy" || pendingAction !== null} onValueChange={(value) => { void runAction("availability", () => props.onAvailability(value)); }} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={work.availability_state === "online" ? C.primary : "#FFFFFF"} />
+        <Switch accessibilityLabel="Live helper availability" value={work.availability_state === "online"} disabled={work.availability_state === "busy" || pendingAction !== null} onValueChange={(value) => { void runAction("availability", () => props.onAvailability(value)); }} trackColor={{ false: C.line, true: C.primarySoft }} thumbColor={work.availability_state === "online" ? C.primary : "#FFFFFF"} />
       </View>
       <View style={styles.helperStats}>
         <View><Text style={styles.helperStatValue}>{work.offers.length}</Text><Text style={styles.helperStatLabel}>Open offers</Text></View><View style={styles.statDivider} />
@@ -542,7 +543,7 @@ function NativeApp() {
             name: "Service updates",
             importance: Notifications.AndroidImportance.HIGH,
             vibrationPattern: [0, 250, 250, 250],
-            lightColor: "#0F5B45",
+            lightColor: C.primary,
           });
         }
         let permission = await Notifications.getPermissionsAsync();
@@ -1879,7 +1880,7 @@ function NativeApp() {
         <View style={styles.helperStatusCard}>
           <View style={styles.helperStatusTop}>
             <View style={{ flex: 1 }}><Text style={styles.helperStatusTitle}>{state.helperOnline ? "Marked online · Preview" : "You're offline"}</Text><Text style={styles.helperStatusSub}>{state.helperOnline ? "This sample workspace cannot receive real customer jobs." : "Your sample availability is paused."}</Text></View>
-            <Switch accessibilityLabel="Helper availability" value={state.helperOnline} onValueChange={(value) => setState((previous) => ({ ...previous, helperOnline: value }))} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={state.helperOnline ? C.primary : "#FFFFFF"} />
+            <Switch accessibilityLabel="Helper availability" value={state.helperOnline} onValueChange={(value) => setState((previous) => ({ ...previous, helperOnline: value }))} trackColor={{ false: C.line, true: C.primarySoft }} thumbColor={state.helperOnline ? C.primary : "#FFFFFF"} />
           </View>
           <View style={styles.helperStats}>
             <View><Text style={styles.helperStatValue}>{jobs.length}</Text><Text style={styles.helperStatLabel}>Active jobs</Text></View><View style={styles.statDivider} />
@@ -2059,10 +2060,10 @@ function NativeApp() {
     ];
 
   if (!loaded) {
-    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" /><View style={styles.loadingStage}><View style={styles.loadingMark}><Ionicons name="home" size={26} color="#FFFFFF" /></View><Text style={styles.loadingTitle}>Neighbourhood Help</Text><Text style={styles.loadingSubtitle}>Getting your space ready…</Text></View></View>;
+    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" backgroundColor={C.background} /><View style={styles.loadingStage}><View style={styles.loadingMark}><Ionicons name="home" size={26} color="#FFFFFF" /></View><Text style={styles.loadingTitle}>Neighbourhood Help</Text><Text style={styles.loadingSubtitle}>Getting your space ready…</Text></View></View>;
   }
   if (!state.entryCompleted) {
-    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" /><EntryFlow
+    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" backgroundColor={C.background} /><EntryFlow
       hasApplication={state.helperApplication}
       onCustomerAccess={completeCustomerAccess}
       onExploreDemo={exploreCustomerDemo}
@@ -2073,11 +2074,11 @@ function NativeApp() {
   }
 
   if (!isTabView) {
-    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" /><Animated.View style={[styles.screenTransition, { opacity: screenOpacity, transform: [{ translateY: screenTranslate }] }]}>{body}</Animated.View></View>;
+    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" backgroundColor={C.background} /><Animated.View style={[styles.screenTransition, { opacity: screenOpacity, transform: [{ translateY: screenTranslate }] }]}>{body}</Animated.View></View>;
   }
   return (
     <View style={[styles.app, { paddingTop: insets.top }]}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle="dark-content" backgroundColor={C.background} />
       <Animated.View style={[styles.screenTransition, { opacity: screenOpacity, transform: [{ translateY: screenTranslate }] }]}>{body}</Animated.View>
       <View style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
         {tabs.map((tab) => {
@@ -2636,7 +2637,7 @@ function HelperApplicationEditScreen({ application, onBack, onSave }: {
           </View>
         ))}
       </View>
-      <View style={styles.helperApplicationAvailabilityCard}><View style={{ flex: 1 }}><Text style={styles.helperApplicationValueTitle}>Available for work</Text><Text style={styles.helperApplicationValueDetail}>This is your stated preference, not an approval status.</Text></View><Switch accessibilityLabel="Available for work" value={available} disabled={applicationDetailsLocked} onValueChange={setAvailable} trackColor={{ false: "#D6DDD7", true: "#A6CDB8" }} thumbColor={available ? C.primary : "#FFFFFF"} /></View>
+      <View style={styles.helperApplicationAvailabilityCard}><View style={{ flex: 1 }}><Text style={styles.helperApplicationValueTitle}>Available for work</Text><Text style={styles.helperApplicationValueDetail}>This is your stated preference, not an approval status.</Text></View><Switch accessibilityLabel="Available for work" value={available} disabled={applicationDetailsLocked} onValueChange={setAvailable} trackColor={{ false: C.line, true: C.primarySoft }} thumbColor={available ? C.primary : "#FFFFFF"} /></View>
       <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent, disabled: applicationDetailsLocked }} disabled={applicationDetailsLocked} onPress={() => setConsent(!consent)} style={styles.helperApplicationConsentRow}><Ionicons name={consent ? "checkbox" : "square-outline"} size={22} color={consent ? C.primary : C.subtle} /><Text style={styles.helperApplicationConsentText}>I understand that identity, profile-photo and service checks are required before receiving real customer requests.</Text></Pressable>
       <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Identity images are sent directly to private Supabase storage using a short-lived upload permission. File type and checksum are verified by the server. All new files remain quarantined until a malware scanner clears them; reviewers cannot approve an application before the required evidence is clean and accepted.</Text></View>
       <AppButton label={applicationDetailsLocked ? "Upload missing evidence" : application.remoteStatus === "more_information_required" ? "Resubmit application" : "Submit helper application"} icon="checkmark" onPress={() => {
@@ -3425,7 +3426,7 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
           {(request.customerLocation || request.helperLocation) ? (
             <View style={{ height: 224, borderRadius: 15, overflow: "hidden", backgroundColor: C.surfaceMuted }}>
               <MapView style={styles.nativeMap} region={trackingRegion(request.customerLocation, request.helperLocation)}>
-                {request.customerLocation ? <Marker coordinate={{ latitude: request.customerLocation.latitude, longitude: request.customerLocation.longitude }} title="Service address" description={request.address} pinColor="#20684F" /> : null}
+                {request.customerLocation ? <Marker coordinate={{ latitude: request.customerLocation.latitude, longitude: request.customerLocation.longitude }} title="Service address" description={request.address} pinColor={C.primary} /> : null}
                 {request.helperLocation ? <Marker coordinate={{ latitude: request.helperLocation.latitude, longitude: request.helperLocation.longitude }} title={request.trackingSource === "device" ? "Helper GPS location" : "Helper preview location"} description={"Updated " + formatTime(request.helperLocation.updatedAt)} pinColor="#D48B3C" /> : null}
               </MapView>
             </View>
@@ -3543,7 +3544,7 @@ function HelperJobDetail(props: { request: ServiceRequest; helper: typeof HELPER
               {(request.customerLocation || request.helperLocation) ? (
                 <View style={styles.nativeMapWrap}>
                   <MapView style={styles.nativeMap} region={trackingRegion(request.customerLocation, request.helperLocation)}>
-                    {request.customerLocation ? <Marker coordinate={{ latitude: request.customerLocation.latitude, longitude: request.customerLocation.longitude }} title="Customer destination" description={request.address} pinColor="#20684F" /> : null}
+                    {request.customerLocation ? <Marker coordinate={{ latitude: request.customerLocation.latitude, longitude: request.customerLocation.longitude }} title="Customer destination" description={request.address} pinColor={C.primary} /> : null}
                     {request.helperLocation ? <Marker coordinate={{ latitude: request.helperLocation.latitude, longitude: request.helperLocation.longitude }} title="Your shared location" description={request.trackingSource === "device" ? "Device GPS" : "Simulated preview"} pinColor="#D48B3C" /> : null}
                   </MapView>
                 </View>
@@ -3910,38 +3911,38 @@ const styles = StyleSheet.create({
   loadingMark: { width: 54, height: 54, borderRadius: 19, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" },
   loadingTitle: { color: C.ink, fontSize: 18, fontWeight: "800" },
   loadingSubtitle: { color: C.secondary, fontSize: 11 },
-  scrollContent: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 30 },
-  subPageContent: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 36 },
+  scrollContent: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 34 },
+  subPageContent: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 40 },
   homeTopRow: { flexDirection: "row", alignItems: "center", marginBottom: 18 },
   eyebrow: { color: C.primary, fontSize: 10, letterSpacing: 1.5, fontWeight: "800", marginBottom: 7 },
-  homeTitle: { color: C.ink, fontSize: 23, lineHeight: 29, fontWeight: "700", letterSpacing: -0.5 },
+  homeTitle: { color: C.ink, fontSize: 25, lineHeight: 32, fontWeight: "800", letterSpacing: -0.55 },
   homeSub: { color: C.secondary, fontSize: 13, marginTop: 4 },
   locationLine: { flexDirection: "row", alignItems: "center", marginTop: 7, gap: 5 },
   locationText: { color: C.secondary, fontSize: 12, fontWeight: "600" },
   homeActions: { flexDirection: "row", alignItems: "center", gap: 9 },
-  iconButton: { width: 48, height: 48, borderRadius: 24, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: C.line },
-  avatar: { width: 43, height: 43, borderRadius: 16, backgroundColor: "#DDEBE2", justifyContent: "center", alignItems: "center" },
+  iconButton: { width: 48, height: 48, borderRadius: 16, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: C.line, shadowColor: "#102E22", shadowOpacity: 0.035, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
+  avatar: { width: 43, height: 43, borderRadius: 16, backgroundColor: C.primarySoft, justifyContent: "center", alignItems: "center" },
   avatarText: { color: C.primaryDark, fontSize: 14, fontWeight: "800" },
-  heroCard: { backgroundColor: C.primaryDark, borderRadius: 23, padding: 19, overflow: "hidden", marginBottom: 25, position: "relative" },
+  heroCard: { backgroundColor: C.primaryDark, borderRadius: 24, padding: 20, overflow: "hidden", marginBottom: 24, position: "relative" },
   heroBadge: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 12 },
-  heroBadgeText: { color: "#DDEFE5", fontSize: 9, letterSpacing: 1.2, fontWeight: "800" },
+  heroBadgeText: { color: "#E6F3EB", fontSize: 9, letterSpacing: 1.2, fontWeight: "800" },
   heroTitle: { color: "#FFFFFF", fontSize: 21, lineHeight: 27, fontWeight: "700", maxWidth: "85%" },
-  heroDescription: { color: "#D6E6DC", fontSize: 13, lineHeight: 19, maxWidth: "85%", marginTop: 7, marginBottom: 15 },
+  heroDescription: { color: "#DDEBE3", fontSize: 13, lineHeight: 19, maxWidth: "85%", marginTop: 7, marginBottom: 15 },
   heroDecoration: { position: "absolute", right: 12, bottom: 23, transform: [{ rotate: "-12deg" }] },
-  button: { minHeight: 52, borderRadius: 26, paddingHorizontal: 18, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 8 },
+  button: { minHeight: 54, borderRadius: 16, paddingHorizontal: 20, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 8 },
   buttonPrimary: { backgroundColor: C.primary },
   buttonSecondary: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
   buttonQuiet: { backgroundColor: C.surfaceMuted },
   buttonDanger: { backgroundColor: C.dangerSoft },
   buttonDisabled: { opacity: 0.45 },
-  buttonCompact: { minHeight: 48, borderRadius: 24, paddingHorizontal: 14, marginTop: 0 },
-  buttonText: { color: C.ink, fontSize: 14, fontWeight: "700" },
+  buttonCompact: { minHeight: 46, borderRadius: 13, paddingHorizontal: 15, marginTop: 0 },
+  buttonText: { color: C.ink, fontSize: 14, fontWeight: "700", letterSpacing: 0.05 },
   buttonTextPrimary: { color: "#FFFFFF" },
   buttonTextDanger: { color: C.danger },
-  buttonTextCompact: { fontSize: 12 },
+  buttonTextCompact: { fontSize: 12, fontWeight: "700" },
   pressed: { opacity: 0.82, transform: [{ scale: 0.99 }] },
-  sectionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 21, marginBottom: 12 },
-  sectionTitle: { color: C.ink, fontSize: 15, fontWeight: "700" },
+  sectionHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 24, marginBottom: 13 },
+  sectionTitle: { color: C.ink, fontSize: 16, fontWeight: "700", letterSpacing: -0.15 },
   sectionAction: { color: C.primary, fontSize: 12, fontWeight: "700" },
   quantityRow: { flexDirection: "row", alignItems: "center", paddingVertical: 12, borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.line, marginBottom: 12 },
   quantityStepper: { flexDirection: "row", alignItems: "center", gap: 12 },
@@ -4001,13 +4002,13 @@ const styles = StyleSheet.create({
   homeTrustLine: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 7, paddingHorizontal: 3 },
   homeTrustText: { color: C.secondary, fontSize: 10, fontWeight: "600" },
   homeTrustDot: { width: 3, height: 3, borderRadius: 2, backgroundColor: C.subtle, marginHorizontal: 2 },
-  activeRequestCard: { backgroundColor: C.primarySoft, borderRadius: 20, padding: 16, marginTop: 12, borderWidth: 1, borderColor: "#D5E7DC" },
+  activeRequestCard: { backgroundColor: C.primarySoft, borderRadius: 20, padding: 16, marginTop: 12, borderWidth: 1, borderColor: C.line },
   activeRequestTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   activeRequestEyebrow: { color: C.primary, fontSize: 9, fontWeight: "800", letterSpacing: 1 },
   activeRequestLiveDot: { width: 8, height: 8, borderRadius: 5, backgroundColor: C.primary },
   activeRequestTitle: { color: C.ink, fontSize: 16, lineHeight: 22, fontWeight: "800", marginTop: 9 },
   activeRequestDescription: { color: C.secondary, fontSize: 11, marginTop: 4 },
-  activeRequestHelperRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingTop: 12, marginTop: 11, borderTopWidth: 1, borderTopColor: "#D3E5D9" },
+  activeRequestHelperRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingTop: 12, marginTop: 11, borderTopWidth: 1, borderTopColor: C.line },
   activeRequestHelperPhoto: { width: 42, height: 42, borderRadius: 15, backgroundColor: C.surfaceMuted },
   activeRequestHelperName: { color: C.ink, fontSize: 12, fontWeight: "800" },
   activeRequestVerified: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 3 },
@@ -4018,8 +4019,8 @@ const styles = StyleSheet.create({
   activeTrackText: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
   homeServicesGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10, marginTop: 2 },
   homeServiceIntro: { color: C.secondary, fontSize: 11, lineHeight: 17, marginTop: -5, marginBottom: 10 },
-  homeServiceTile: { width: "48.2%", minHeight: 88, borderRadius: 20, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", paddingHorizontal: 5, paddingVertical: 9, gap: 6 },
-  homeServiceLabel: { color: C.ink, fontSize: 11, fontWeight: "700" },
+  homeServiceTile: { width: "48.2%", minHeight: 96, borderRadius: 19, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", paddingHorizontal: 9, paddingVertical: 12, gap: 8 },
+  homeServiceLabel: { color: C.ink, fontSize: 12, fontWeight: "700" },
   howItWorksRow: { flexDirection: "row", alignItems: "center", gap: 11, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line },
   howItWorksIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   homeMoreTile: { backgroundColor: C.surfaceMuted, borderStyle: "dashed" },
@@ -4062,7 +4063,7 @@ const styles = StyleSheet.create({
   supportOnlineDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.primary },
   supportOnlineText: { color: C.primary, fontSize: 9, fontWeight: "800" },
   supportMessageBubble: { alignSelf: "flex-start", maxWidth: "88%", padding: 11, borderRadius: 15, borderTopLeftRadius: 5, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 8 },
-  supportMessageMine: { alignSelf: "flex-end", backgroundColor: C.primarySoft, borderColor: "#CDE4D6", borderTopLeftRadius: 15, borderTopRightRadius: 5 },
+  supportMessageMine: { alignSelf: "flex-end", backgroundColor: C.primarySoft, borderColor: C.line, borderTopLeftRadius: 15, borderTopRightRadius: 5 },
   supportMessageAuthor: { color: C.secondary, fontSize: 9, marginBottom: 4 },
   supportMessageText: { color: C.ink, fontSize: 12, lineHeight: 17 },
   helpSearch: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 13, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginTop: 12, marginBottom: 14 },
@@ -4110,7 +4111,7 @@ const styles = StyleSheet.create({
   completedServiceTitle: { color: C.primaryDark, fontSize: 18, fontWeight: "800" },
   completedServiceText: { color: C.secondary, fontSize: 11, lineHeight: 16, textAlign: "center", marginTop: 4 },
   accountProfileHeader: { flexDirection: "row", alignItems: "center", gap: 12, paddingTop: 8, paddingBottom: 17 },
-  accountProfileAvatar: { width: 58, height: 58, borderRadius: 29, backgroundColor: C.primarySoft, borderWidth: 1, borderColor: "#C8E1D3", alignItems: "center", justifyContent: "center" },
+  accountProfileAvatar: { width: 58, height: 58, borderRadius: 29, backgroundColor: C.primarySoft, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center" },
   accountProfileInitials: { color: C.primary, fontSize: 19, fontWeight: "800" },
   accountGreeting: { color: C.secondary, fontSize: 9, fontWeight: "800", letterSpacing: 1.1, marginBottom: 4 },
   accountProfileName: { color: C.ink, fontSize: 18, fontWeight: "800" },
@@ -4163,21 +4164,21 @@ const styles = StyleSheet.create({
   serviceTileDetail: { color: C.secondary, fontSize: 11, marginTop: 3 },
   activityCard: { backgroundColor: C.surface, borderRadius: 18, borderWidth: 1, borderColor: C.line, padding: 15 },
   activityTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
-  progressTrack: { height: 5, borderRadius: 5, backgroundColor: "#E8EDE8", overflow: "hidden", marginTop: 14, marginBottom: 9 },
+  progressTrack: { height: 5, borderRadius: 5, backgroundColor: C.surfaceMuted, overflow: "hidden", marginTop: 14, marginBottom: 9 },
   progressFill: { height: "100%", borderRadius: 5, backgroundColor: C.primary },
   cardFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 13 },
   priceTotal: { color: C.ink, fontSize: 22, fontWeight: "800", letterSpacing: -0.5 },
-  cardTitle: { color: C.ink, fontSize: 14, fontWeight: "700", lineHeight: 20 },
-  cardSub: { color: C.secondary, fontSize: 12, lineHeight: 18, marginTop: 4 },
+  cardTitle: { color: C.ink, fontSize: 15, fontWeight: "700", lineHeight: 21 },
+  cardSub: { color: C.secondary, fontSize: 13, lineHeight: 20, marginTop: 4 },
   smallMuted: { color: C.subtle, fontSize: 11, lineHeight: 16 },
   linkText: { color: C.primary, fontSize: 11, fontWeight: "700" },
   simpleCard: { padding: 15, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
   routinePreview: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: C.surface, padding: 12, borderRadius: 15, borderWidth: 1, borderColor: C.line, marginBottom: 8 },
   rowTitle: { color: C.ink, fontSize: 13, fontWeight: "700" },
-  rowSub: { color: C.secondary, fontSize: 11, lineHeight: 16, marginTop: 3 },
+  rowSub: { color: C.secondary, fontSize: 12, lineHeight: 17, marginTop: 3 },
   screenHeading: { flexDirection: "row", alignItems: "center", paddingBottom: 16, marginBottom: 4, gap: 12 },
-  screenTitle: { color: C.ink, fontSize: 26, lineHeight: 33, fontWeight: "700", letterSpacing: -0.4 },
-  screenSubtitle: { color: C.secondary, fontSize: 12, lineHeight: 17, marginTop: 4 },
+  screenTitle: { color: C.ink, fontSize: 28, lineHeight: 36, fontWeight: "800", letterSpacing: -0.6 },
+  screenSubtitle: { color: C.secondary, fontSize: 13, lineHeight: 19, marginTop: 5 },
   filterRow: { flexDirection: "row", gap: 8, marginBottom: 13 },
   filterChip: { minHeight: 48, borderRadius: 999, paddingHorizontal: 15, paddingVertical: 9, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, justifyContent: "center" },
   filterChipActive: { backgroundColor: C.primary, borderColor: C.primary },
@@ -4229,7 +4230,7 @@ const styles = StyleSheet.create({
   chooseServiceTextSelected: { color: C.primary, fontWeight: "800" },
   inputLabel: { color: C.ink, fontSize: 12, fontWeight: "700", marginTop: 13, marginBottom: 7 },
   inputHeading: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  textInput: { minHeight: 52, borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, paddingHorizontal: 13, paddingVertical: 12, color: C.ink, fontSize: 13, marginBottom: 5 },
+  textInput: { minHeight: 54, borderRadius: 15, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, paddingHorizontal: 14, paddingVertical: 13, color: C.ink, fontSize: 14, marginBottom: 5 },
   multilineInput: { minHeight: 90, textAlignVertical: "top" },
   locationAction: { flexDirection: "row", alignItems: "center", gap: 9, padding: 12, borderRadius: 13, backgroundColor: C.primarySoft, marginBottom: 9 },
   locationActionText: { color: C.primary, fontSize: 12, fontWeight: "700", flex: 1 },
@@ -4245,23 +4246,23 @@ const styles = StyleSheet.create({
   noticeText: { color: C.primaryDark, fontSize: 11, lineHeight: 17, flex: 1 },
   formFootnote: { color: C.subtle, fontSize: 10, lineHeight: 15, textAlign: "center", marginTop: 11 },
   detailIntro: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, marginBottom: 8 },
-  detailCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 17, padding: 15, marginBottom: 11 },
+  detailCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 19, padding: 16, marginBottom: 12 },
   progressSteps: { marginTop: 17, paddingLeft: 2 },
   progressStep: { minHeight: 36, flexDirection: "row", alignItems: "flex-start", gap: 10 },
-  progressStepDot: { width: 17, height: 17, borderRadius: 9, borderWidth: 1.5, borderColor: "#C9D2CB", backgroundColor: C.surface, alignItems: "center", justifyContent: "center", zIndex: 1 },
+  progressStepDot: { width: 17, height: 17, borderRadius: 9, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", zIndex: 1 },
   progressStepDone: { backgroundColor: C.primary, borderColor: C.primary },
-  progressStepLine: { position: "absolute", left: 7, top: 16, height: 21, width: 2, backgroundColor: "#E1E7E1" },
+  progressStepLine: { position: "absolute", left: 7, top: 16, height: 21, width: 2, backgroundColor: C.line },
   progressStepLineDone: { backgroundColor: C.primary },
   progressStepText: { color: C.subtle, fontSize: 11, marginTop: 1 },
   progressStepTextDone: { color: C.ink, fontWeight: "700" },
-  detailRow: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: "#F0F2EF" },
+  detailRow: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: C.line },
   detailLabel: { color: C.subtle, fontSize: 11, width: 92 },
   detailValue: { flex: 1, color: C.ink, fontSize: 12, lineHeight: 17 },
   helperIdentity: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 13 },
   ratingLine: { color: C.amber, fontSize: 10, fontWeight: "600", marginTop: 5 },
   verifiedMark: { width: 31, height: 31, borderRadius: 11, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
-  pendingBadge: { alignSelf: "flex-start", borderRadius: 20, paddingHorizontal: 9, paddingVertical: 5, backgroundColor: "#FFF4E5" },
-  pendingBadgeText: { color: "#9A5B12", fontSize: 9, fontWeight: "800", letterSpacing: 0.5 },
+  pendingBadge: { alignSelf: "flex-start", borderRadius: 20, paddingHorizontal: 9, paddingVertical: 5, backgroundColor: C.amberSoft },
+  pendingBadgeText: { color: C.amber, fontSize: 9, fontWeight: "800", letterSpacing: 0.5 },
   liveBadge: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 20, backgroundColor: C.primarySoft },
   liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.primary },
   liveBadgeText: { fontSize: 9, color: C.primary, fontWeight: "800" },
@@ -4275,7 +4276,7 @@ const styles = StyleSheet.create({
   codeHelp: { color: "#D8EADF", fontSize: 11, lineHeight: 17, textAlign: "center", marginBottom: 10 },
   supportHeader: { flexDirection: "row", alignItems: "center", gap: 11, padding: 14, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 16, marginBottom: 14 },
   supportAvatar: { width: 43, height: 43, borderRadius: 15, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" },
-  onlineDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: "#4EAC7D" },
+  onlineDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: C.leaf },
   messageBubble: { maxWidth: "88%", padding: 12, borderRadius: 15, marginBottom: 9 },
   messageSupport: { alignSelf: "flex-start", backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderTopLeftRadius: 5 },
   messageCustomer: { alignSelf: "flex-end", backgroundColor: C.primary, borderTopRightRadius: 5 },
@@ -4284,7 +4285,7 @@ const styles = StyleSheet.create({
   messageTime: { color: C.subtle, fontSize: 9, marginTop: 6 },
   messageTimeCustomer: { color: "#D3E8DC", textAlign: "right" },
   composerRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, marginTop: 13 },
-  composerInput: { flex: 1, minHeight: 45, maxHeight: 100, borderRadius: 15, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, paddingHorizontal: 13, paddingVertical: 10, color: C.ink, fontSize: 12 },
+  composerInput: { flex: 1, minHeight: 48, maxHeight: 110, borderRadius: 16, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, paddingHorizontal: 14, paddingVertical: 11, color: C.ink, fontSize: 13 },
   sendButton: { width: 43, height: 43, borderRadius: 15, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" },
   actionRow: { flexDirection: "row", gap: 9 },
   notificationEmpty: { color: C.secondary, fontSize: 11, lineHeight: 16, paddingVertical: 12 },
@@ -4358,7 +4359,7 @@ const styles = StyleSheet.create({
   opsRuleRow: { flexDirection: "row", alignItems: "flex-start", gap: 9, paddingTop: 11 },
   opsRuleText: { flex: 1, color: C.secondary, fontSize: 10, lineHeight: 15 },
   opsListCard: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, borderRadius: 14, padding: 12, marginBottom: 8 },
-  opsDisclaimer: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 12, borderRadius: 13, backgroundColor: "#FBF4E8", marginTop: 14 },
+  opsDisclaimer: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 12, borderRadius: 13, backgroundColor: C.amberSoft, marginTop: 14 },
   opsDisclaimerText: { color: C.secondary, fontSize: 9, lineHeight: 14, flex: 1 },
   supportCasesSection: { marginBottom: 13 },
   supportCaseIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
@@ -4399,7 +4400,7 @@ const styles = StyleSheet.create({
   safetyTipIcon: { width: 40, height: 40, borderRadius: 13, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   safetyTipTitle: { color: C.ink, fontSize: 13, fontWeight: "800" },
   safetyTipDetail: { color: C.secondary, fontSize: 11, lineHeight: 17, marginTop: 4 },
-  safetyWarning: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 13, borderRadius: 14, backgroundColor: "#FBF4E8", marginTop: 16 },
+  safetyWarning: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 13, borderRadius: 14, backgroundColor: C.amberSoft, marginTop: 16 },
   safetyWarningText: { color: C.secondary, fontSize: 10, lineHeight: 16, flex: 1 },
   savedAddressPrimary: { flexDirection: "row", alignItems: "center", gap: 10, padding: 13, borderWidth: 1, borderColor: C.primary, borderRadius: 20, backgroundColor: C.primarySoft, marginBottom: 9 },
   savedAddressPrimaryIcon: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: C.surface },
@@ -4409,14 +4410,14 @@ const styles = StyleSheet.create({
   savedAddressChangeText: { color: C.primary, fontSize: 11, fontWeight: "800" },
   savedAddressChipActive: { borderColor: C.primary, backgroundColor: C.primarySoft },
   savedAddressTextActive: { color: C.primary, fontWeight: "800" },
-  backendDependencyNote: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 12, borderRadius: 16, backgroundColor: C.amberSoft, borderWidth: 1, borderColor: "#F0D6A7", marginVertical: 8 },
+  backendDependencyNote: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 12, borderRadius: 16, backgroundColor: C.amberSoft, borderWidth: 1, borderColor: C.line, marginVertical: 8 },
   backendDependencyText: { flex: 1, color: C.ink, fontSize: 11, lineHeight: 16 },
   offerInputRow: { minHeight: 68, flexDirection: "row", alignItems: "center", paddingHorizontal: 15, borderRadius: 19, borderWidth: 1.5, borderColor: C.primary, backgroundColor: C.surface, marginTop: 12 },
   offerCurrency: { color: C.ink, fontSize: 25, fontWeight: "800", marginRight: 8 },
   offerInput: { flex: 1, minWidth: 0, color: C.ink, fontSize: 25, fontWeight: "800", paddingVertical: 10 },
   offerInputSuffix: { color: C.secondary, fontSize: 10, fontWeight: "800", letterSpacing: 0.5 },
   priceGuideText: { color: C.primary, fontSize: 12, fontWeight: "800", marginTop: 15 },
-  priceGaugeTrack: { height: 10, borderRadius: 8, backgroundColor: "#F4E6CE", marginTop: 10, overflow: "hidden" },
+  priceGaugeTrack: { height: 10, borderRadius: 8, backgroundColor: C.amberSoft, marginTop: 10, overflow: "hidden" },
   priceGaugeFill: { width: "66%", height: 10, borderRadius: 8, backgroundColor: C.primarySoft },
   priceGaugeMarker: { position: "absolute", left: "66%", top: -2, width: 4, height: 14, borderRadius: 3, backgroundColor: C.primary },
   priceGaugeLabels: { flexDirection: "row", justifyContent: "space-between", marginTop: 5 },
@@ -4448,9 +4449,9 @@ const styles = StyleSheet.create({
   counterHelperReason: { color: C.secondary, fontSize: 12, lineHeight: 18, fontStyle: "italic" },
   counterOfferNotice: { flexDirection: "row", alignItems: "center", gap: 7, padding: 9, borderRadius: 12, backgroundColor: C.primarySoft },
   counterOfferNoticeText: { color: C.primaryDark, fontSize: 11, lineHeight: 16, flex: 1 },
-  tabBar: { minHeight: 76, backgroundColor: C.surface, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 6, paddingHorizontal: 9, flexDirection: "row", justifyContent: "space-around", alignItems: "center" },
+  tabBar: { minHeight: 78, backgroundColor: C.surface, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 7, paddingHorizontal: 10, flexDirection: "row", justifyContent: "space-around", alignItems: "center", shadowColor: "#102E22", shadowOpacity: 0.035, shadowRadius: 10, shadowOffset: { width: 0, height: -2 }, elevation: 7 },
   tabItem: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: 58, paddingVertical: 2 },
-  tabActivePill: { minWidth: 62, minHeight: 54, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 27, alignItems: "center", justifyContent: "center" },
+  tabActivePill: { minWidth: 64, minHeight: 54, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 15, alignItems: "center", justifyContent: "center" },
   tabActivePillSelected: { backgroundColor: C.primarySoft },
   tabIconWrap: { width: 34, height: 25, alignItems: "center", justifyContent: "center" },
   tabLabel: { color: C.subtle, fontSize: 11, fontWeight: "600", marginTop: 2 },
@@ -4473,14 +4474,14 @@ class StartupErrorBoundary extends React.Component<React.PropsWithChildren, { me
   render() {
     if (this.state.message) {
       return (
-        <View style={{ flex: 1, backgroundColor: "#F4F7FB", justifyContent: "center", padding: 28 }}>
-          <StatusBar barStyle="dark-content" />
-          <View style={{ width: 58, height: 58, borderRadius: 18, backgroundColor: "#E8EFFD", alignItems: "center", justifyContent: "center", marginBottom: 22 }}>
-            <Ionicons name="alert-circle-outline" size={30} color="#1746B8" />
+        <View style={{ flex: 1, backgroundColor: C.background, justifyContent: "center", padding: 28 }}>
+          <StatusBar barStyle="dark-content" backgroundColor={C.background} />
+          <View style={{ width: 58, height: 58, borderRadius: 18, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 22 }}>
+            <Ionicons name="alert-circle-outline" size={30} color={C.primary} />
           </View>
-          <Text style={{ color: "#14213D", fontSize: 24, fontWeight: "800", marginBottom: 10 }}>Neighbourhood Help couldn't open</Text>
-          <Text style={{ color: "#536078", fontSize: 15, lineHeight: 22, marginBottom: 12 }}>The app encountered a startup error. Please take a screenshot of this message.</Text>
-          <Text selectable style={{ color: "#A12B35", fontSize: 13, lineHeight: 19 }}>{this.state.message}</Text>
+          <Text style={{ color: C.ink, fontSize: 24, fontWeight: "800", marginBottom: 10 }}>Neighbourhood Help couldn't open</Text>
+          <Text style={{ color: C.secondary, fontSize: 15, lineHeight: 22, marginBottom: 12 }}>The app encountered a startup error. Please take a screenshot of this message.</Text>
+          <Text selectable style={{ color: C.danger, fontSize: 13, lineHeight: 19 }}>{this.state.message}</Text>
         </View>
       );
     }
@@ -4490,7 +4491,7 @@ class StartupErrorBoundary extends React.Component<React.PropsWithChildren, { me
 
 export default function App() {
   const [fontsLoaded, fontError] = useFonts({
-    Poppins_400Regular, Poppins_600SemiBold, Poppins_700Bold, Poppins_800ExtraBold, Poppins_900Black,
+    DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, DMSans_700Bold, DMSans_800ExtraBold,
   });
   if (!fontsLoaded && !fontError) return <SafeAreaProvider><View style={{ flex: 1, backgroundColor: C.background, alignItems: "center", justifyContent: "center", gap: 10 }}><ActivityIndicator color={C.primary} /><NativeText style={{ color: C.secondary, fontSize: 11 }}>Loading Neighbourhood Help…</NativeText></View></SafeAreaProvider>;
   return <SafeAreaProvider><StartupErrorBoundary><NativeApp /></StartupErrorBoundary></SafeAreaProvider>;

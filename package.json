@@ -27,8 +27,8 @@
     "react-native-url-polyfill": "^2.0.0",
     "expo-font": "~58.0.12",
     "expo-observe": "~58.1.2",
-    "@expo-google-fonts/poppins": "0.4.1",
-    "expo-notifications": "~58.1.11"
+    "expo-notifications": "~58.1.11",
+    "@expo-google-fonts/dm-sans": "0.4.2"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
