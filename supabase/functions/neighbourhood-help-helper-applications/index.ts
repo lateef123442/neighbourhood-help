@@ -112,7 +112,10 @@ Deno.serve(async (request: Request) => {
     console.error("Area catalogue lookup failed", { code: areaCatalogueError.code });
     return json({ error: { code: "AREA_LOOKUP_FAILED", message: "We could not verify the selected work locations. Please try again." } }, 503);
   }
-  const areaByNormalizedName = new Map((areaCatalogue ?? []).map((row: { name: string; active: boolean }) => [row.name.trim().toLowerCase(), row]));
+  const areaByNormalizedName = new Map<string, { name: string; active: boolean }>();
+  for (const row of areaCatalogue ?? []) {
+    areaByNormalizedName.set(row.name.trim().toLowerCase(), row);
+  }
   const inactiveArea = requestedAreaNames.find((name) => areaByNormalizedName.get(name.toLowerCase())?.active === false);
   if (inactiveArea) {
     return json({ error: { code: "INVALID_AREAS", message: "One of the selected areas is no longer available. Remove it and choose another location." } }, 400);
@@ -132,7 +135,10 @@ Deno.serve(async (request: Request) => {
     if (refreshedAreaError) {
       return json({ error: { code: "AREA_LOOKUP_FAILED", message: "We could not confirm the selected work locations. Please try again." } }, 503);
     }
-    const savedNames = new Map((refreshedAreas ?? []).map((row: { name: string; active: boolean }) => [row.name.trim().toLowerCase(), row.active]));
+    const savedNames = new Map<string, boolean>();
+    for (const row of refreshedAreas ?? []) {
+      savedNames.set(row.name.trim().toLowerCase(), row.active);
+    }
     if (requestedAreaNames.some((name) => savedNames.get(name.toLowerCase()) !== true)) {
       return json({ error: { code: "AREA_SAVE_FAILED", message: "One or more searched locations could not be saved. Please try another name." } }, 503);
     }
