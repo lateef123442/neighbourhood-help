@@ -1008,7 +1008,8 @@ function NativeApp() {
       return;
     }
     try {
-      let caseId = activeSupportCaseId;
+      let caseId = activeSupportCaseId ?? state.supportCases.find((item) => /^[0-9a-f-]{36}$/i.test(item.id) && !["closed", "resolved"].includes(item.status.toLowerCase()))?.id ?? null;
+      if (caseId) setActiveSupportCaseId(caseId);
       if (!caseId) {
         const created = await createCustomerSupportCase({ category: "general_support", message, priority: "normal" });
         caseId = created.id; setActiveSupportCaseId(caseId);
@@ -2120,7 +2121,7 @@ function NativeApp() {
   }} />;
   else if (view === "payments") body = <PaymentsScreen request={state.requests.find((item) => item.id === selectedRequestId) ?? null} onBack={goBack} onPaid={() => { void (async () => { try { const rows = await getCustomerRequests(); const latest = rows.find((item) => item.id === selectedRequestId); if (latest) patchRequest(latest.id, mapRemoteCustomerRequest(latest)); } catch { /* The next screen refresh will reload the latest payment state. */ } setView("request-detail"); })(); }} onHelp={() => { setReturnTab("payments"); setView("help-centre"); }} />;
   else if (view === "earnings") body = <EarningsScreen showBack={false} onBack={goBack} onHelp={() => { setReturnTab("earnings"); setView("help-centre"); }} />;
-  else if (view === "help-centre") body = <HelpCentreScreen mode={state.mode} onBack={goBack} onContact={openSupport} onCall={() => { void callOfficialSupport(); }} />;
+  else if (view === "help-centre") body = <HelpCentreScreen mode={state.mode} cases={state.supportCases} onBack={goBack} onContact={openSupport} onOpenCase={(caseId) => { setActiveSupportCaseId(caseId); setReturnTab("help-centre"); setView("inbox"); }} onCall={() => { void callOfficialSupport(); }} />;
 
   const isTabView = ["home", "requests", "routines", "jobs", "earnings", "you"].includes(view) || (state.mode === "customer" && view === "inbox");
   const tabs: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap; activeIcon: keyof typeof Ionicons.glyphMap }[] = state.mode === "customer"
@@ -2232,7 +2233,7 @@ function HelperScheduleScreen({ schedule, onBack, onSave }: {
   </KeyboardAvoidingView>;
 }
 
-function HelpCentreScreen({ mode, onBack, onContact, onCall }: { mode: "customer" | "helper"; onBack: () => void; onContact: () => void; onCall: () => void }) {
+function HelpCentreScreen({ mode, cases, onBack, onContact, onCall, onOpenCase }: { mode: "customer" | "helper"; cases: SupportCase[]; onBack: () => void; onContact: () => void; onCall: () => void; onOpenCase: (caseId: string) => void }) {
   const [expanded, setExpanded] = useState<number | null>(0);
   const [query, setQuery] = useState("");
   const [topic, setTopic] = useState("All topics");
@@ -2264,6 +2265,7 @@ function HelpCentreScreen({ mode, onBack, onContact, onCall }: { mode: "customer
   ];
   const filteredFaq = faq.filter((item) => (topic === "All topics" || item.category === topic)
     && `${item.q} ${item.a}`.toLowerCase().includes(query.trim().toLowerCase()));
+  const liveSupportCases = cases.filter((item) => /^[0-9a-f-]{36}$/i.test(item.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3);
   return <View style={styles.flex}>
     <BackHeader title="Help Centre" onBack={onBack} />
     <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
@@ -2281,6 +2283,7 @@ function HelpCentreScreen({ mode, onBack, onContact, onCall }: { mode: "customer
       })}
       {!filteredFaq.length ? <EmptyState icon="search-outline" title="No answers found" detail="Try another word or choose a different topic." action="Clear search" onAction={() => { setQuery(""); setTopic("All topics"); setExpanded(null); }} /> : null}
       <View style={styles.helpContactCard}><View style={styles.helpContactIcon}><Ionicons name="headset-outline" size={22} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.helpContactTitle}>Still need help?</Text><Text style={styles.helpContactText}>Contact the support team about a request or account issue.</Text></View></View>
+      {liveSupportCases.length ? <View style={{ marginTop: 16, gap: 9 }}><Text style={styles.opsSectionTitle}>Your support requests</Text>{liveSupportCases.map((item) => <Pressable key={item.id} accessibilityRole="button" onPress={() => onOpenCase(item.id)} style={{ backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 16, padding: 14, gap: 6 }}><View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}><Text style={{ color: C.ink, fontSize: 14, fontWeight: "700", flex: 1 }}>{item.category.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase())}</Text><View style={{ borderRadius: 20, paddingHorizontal: 9, paddingVertical: 4, backgroundColor: item.status === "closed" ? C.surfaceMuted : C.primarySoft }}><Text style={{ color: item.status === "closed" ? C.secondary : C.primary, fontSize: 11, fontWeight: "700", textTransform: "capitalize" }}>{item.status}</Text></View></View><Text style={{ color: C.secondary, fontSize: 12 }}>Opened {new Date(item.createdAt).toLocaleDateString("en-NG")} · Tap to view conversation</Text></Pressable>)}</View> : null}
       <AppButton label="Call official support" icon="call-outline" variant="secondary" onPress={onCall} />
       <AppButton label="Message support" icon="chatbubble-ellipses-outline" onPress={onContact} />
       <Text style={styles.formFootnote}>Payment is not requested until the service is completed and you confirm it. SMS, Google sign-in and helper payouts require their provider setup.</Text>
