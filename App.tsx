@@ -835,6 +835,56 @@ function NativeApp() {
     return () => { mounted = false; };
   }, [loaded, state.mode]);
 
+  // Keep the customer request list synchronized with server-side matching,
+  // assignment and completion updates while the Requests tab is visible.
+  useEffect(() => {
+    if (!loaded || state.mode !== "customer" || view !== "requests" || !currentAuthUserId) return;
+    let disposed = false;
+    let loading = false;
+    const refresh = async () => {
+      if (disposed || loading || NativeAppState.currentState !== "active") return;
+      loading = true;
+      try {
+        const rows = await getCustomerRequests();
+        if (disposed) return;
+        const liveRequests = rows.map(mapRemoteCustomerRequest);
+        setState((previous) => ({
+          ...previous,
+          requests: [...liveRequests, ...previous.requests.filter((item) => !/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(item.id))],
+        }));
+      } catch (error) {
+        console.warn("Customer request list refresh failed", error);
+      } finally { loading = false; }
+    };
+    void refresh();
+    const timer = setInterval(() => { void refresh(); }, 20_000);
+    const appState = NativeAppState.addEventListener("change", (next) => { if (next === "active") void refresh(); });
+    return () => { disposed = true; clearInterval(timer); appState.remove(); };
+  }, [loaded, state.mode, view, currentAuthUserId]);
+
+  // New offers and assignment changes are created server-side. Refresh the
+  // online helper workspace periodically so an offer appears without a manual
+  // pull-to-refresh or waiting for the user to open a notification.
+  useEffect(() => {
+    if (!loaded || state.mode !== "helper" || view !== "jobs"
+      || helperSessionStatus !== "ready" || remoteHelperWork?.availability_state !== "online") return;
+    let disposed = false;
+    let loading = false;
+    const refresh = async () => {
+      if (disposed || loading || NativeAppState.currentState !== "active") return;
+      loading = true;
+      try {
+        const work = await getHelperWork();
+        if (!disposed) setRemoteHelperWork(work);
+      } catch (error) {
+        console.warn("Live helper offers refresh failed", error);
+      } finally { loading = false; }
+    };
+    const timer = setInterval(() => { void refresh(); }, 15_000);
+    const appState = NativeAppState.addEventListener("change", (next) => { if (next === "active") void refresh(); });
+    return () => { disposed = true; clearInterval(timer); appState.remove(); };
+  }, [loaded, state.mode, view, helperSessionStatus, remoteHelperWork?.availability_state, currentAuthUserId]);
+
   useEffect(() => {
     let mounted = true;
     const finishConfirmation = async (url: string) => {
