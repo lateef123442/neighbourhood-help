@@ -21,7 +21,7 @@ All functions below are deployed and `ACTIVE`. Gateway JWT verification is disab
 
 ## Applied database migrations
 
-The live project currently records 23 applied migrations:
+The live project currently records 35 applied migrations:
 
 1. `20261212160123` — `0001_initial_schema`
 2. `20261212160132` — `0002_seed_catalogue`
@@ -47,11 +47,25 @@ The live project currently records 23 applied migrations:
 22. `20261212213252` — `0022_claim_sms_delivery_outbox`
 23. `20261212214535` — `0023_paystack_checkout_lock_and_quote_snapshot`
 
+
+24. `20261212221735` — `admin_services_quotes_support_settings`
+25. `20261212222239` — `request_scoped_quote_price_lock`
+26. `20261213005058` — `gps_nearby_matching_and_post_completion_payments`
+27. `20261213090042` — `customer_helper_price_negotiation_20261213020000`
+28. `20261213090500` — `restrict_customer_request_rpc_to_server_20261213020500`
+29. `20261213091231` — `request_helper_private_chat_20261213021000`
+30. `20261213091358` — `request_chat_participant_realtime_policy_20261213021200`
+31. `20261213091838` — `request_chat_price_events_20261213021400`
+32. `20261213094502` — `20261213022000_secure_live_location_sharing`
+33. `20261213095149` — `20261213022500_expo_push_notifications`
+34. `20261213095705` — `20261213023000_persist_helper_working_hours`
+35. `20261213100225` — `20261213023500_helper_presence_heartbeat`
+
 The initial-schema, catalogue-seed and baseline-RLS sources are also mirrored from `backend/migrations/` into `supabase/migrations/` at their recorded timestamps. The request-listing/cancellation migration `20261212182355` is present in the live Supabase history but its original SQL file has not yet been recovered; it is intentionally not fabricated here. All other recorded migration sources are checked into `supabase/migrations/` with names matching their applied version timestamps. Do not use `supabase db reset` or rely on a fresh-project replay until the missing `0006` source has been recovered and reviewed. The original backend copies remain under `backend/migrations/`.
 
 ## Security and current mobile integration
 
-- All 38 public tables have RLS enabled. No public read/write policies have been added to the identity evidence tables or the private Storage bucket.
+- All 47 public tables have RLS enabled (verified against the live project). No public read/write policies have been added to the identity evidence tables or the private Storage bucket.
 - The Expo customer profile has a `Become a helper` flow. Helper application fields and three required images are submitted through the authenticated Supabase APIs.
 - Evidence files are stored in the private `helper-verification-evidence` bucket (8 MiB max; JPEG, PNG, WebP, PDF allowed at the bucket). The app image picker currently uploads images only. Profile-photo size is additionally capped at 5 MiB by the server.
 - The helper application screen shows uploaded/quarantined/clean/accepted/rejected state from the server. A file upload does not mean a security scan or identity check has passed.
