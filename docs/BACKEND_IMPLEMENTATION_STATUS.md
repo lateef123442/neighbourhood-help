@@ -1,6 +1,6 @@
 # Neighbourhood Help — backend implementation status
 
-**Last updated:** 15 December 2026
+**Last updated:** 13 December 2026
 
 ## Current architecture
 
@@ -9,13 +9,11 @@ The Expo app connects directly to the Neighbourhood Help Supabase project (`czfk
 A separate Node.js 22+/TypeScript API package exists under `backend/`, with an Express application, PostgreSQL migrations, security middleware and domain routes. That full Node API is **not deployed**. Do not confuse it with the live Supabase Edge Functions.
 
 
-## Live deployment verification and migration reconciliation — 15 December 2026
+### Live row-level security audit — 15 December 2026
 
-The live Neighbourhood Help Supabase project (`czfkfufhpigdxgaooaua`) was checked on 15 December 2026. It is `ACTIVE_HEALTHY` in `eu-west-2`, with 47 public tables, 18 active Edge Functions and 35 tracked database migrations.
+A read-only audit of the live `public` schema checked all 47 ordinary tables. Row-level security is enabled on all 47. Three tables have one narrowly scoped `SELECT` policy each: `notifications` allows a signed-in user to read rows where `user_id = auth.uid()`; `request_chats` allows only the customer or helper named on the chat; and `request_chat_messages` allows only a participant in the parent chat to read its messages. No `INSERT`, `UPDATE` or `DELETE` policies were present in the public-table policy inventory. The other 44 tables have RLS enabled and no table policies, so direct `anon`/`authenticated` data access is default-denied; privileged writes must continue through authenticated server-side workflows.
 
-The feature-branch migration folder was reconciled to that recorded migration history. Ten existing migration files had source filename versions that differed from their deployed version identifiers; their SQL was compared against the deployed statements before renaming. The deployed `persist_helper_working_hours` statement includes a terminating semicolon after its function body, so the repository copy was corrected to match. The applied `customer_request_listing_and_cancellation` migration was restored to the repository from its tracked SQL statement. The repository now retains source files for the full set of 35 applied migrations.
-
-This reconciliation changed repository files only; it did not execute, replay or modify any database migration. Before creating future migrations, check the live migration history and keep the repository filename version aligned with the migration version recorded by Supabase.
+The audit found `FORCE ROW LEVEL SECURITY` is not enabled on these tables. Service-role and owner contexts can bypass ordinary RLS; server functions must continue to verify the caller identity and authorize each requested resource before using privileged database access. This audit was read-only and made no schema changes.
 
 ## Implemented and deployed
 
