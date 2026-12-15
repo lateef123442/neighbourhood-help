@@ -20,6 +20,7 @@ export interface CustomerEntryProfile {
   area: string;
   address: string;
   howHeardAboutUs: string;
+  accountType: "customer" | "helper";
   latitude: number;
   longitude: number;
 }
@@ -187,6 +188,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   const [area, setArea] = useState("");
   const [address, setAddress] = useState("");
   const [howHeardAboutUs, setHowHeardAboutUs] = useState("");
+  const [selectedAccountType, setSelectedAccountType] = useState<"customer" | "helper">("customer");
   const [locationPoint, setLocationPoint] = useState<{ latitude: number; longitude: number } | null>(null);
   const [locationStatus, setLocationStatus] = useState<"idle" | "loading" | "granted" | "denied" | "error">("idle");
   const [onboardingStep, setOnboardingStep] = useState(0);
@@ -194,7 +196,11 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
 
 
   const [selectedServices, setSelectedServices] = useState<string[]>(["waste", "water"]);
-  const [selectedAreas, setSelectedAreas] = useState<string[]>(["Yaba"]);
+  const [selectedAreas, setSelectedAreas] = useState<string[]>([]);
+  const [helperLocationSearch, setHelperLocationSearch] = useState("");
+  const [helperLocationLoading, setHelperLocationLoading] = useState(false);
+  const [helperLocationAddress, setHelperLocationAddress] = useState("");
+  const [helperLocationMessage, setHelperLocationMessage] = useState("");
   const [helperAvailable, setHelperAvailable] = useState(true);
   const [verificationConsent, setVerificationConsent] = useState(false);
   const [ninNumber, setNinNumber] = useState("");
@@ -305,7 +311,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
       const profile = {
         name: name.trim() || email.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) || "Neighbour",
         email: email.trim().toLowerCase(), phone: nigeriaPhoneE164(phone), area, address: address.trim(),
-        howHeardAboutUs, latitude: locationPoint?.latitude ?? 0, longitude: locationPoint?.longitude ?? 0
+        howHeardAboutUs, accountType: selectedAccountType, latitude: locationPoint?.latitude ?? 0, longitude: locationPoint?.longitude ?? 0
       };
       const result = await onCustomerAccess(profile, password, intent);
       if (result.verificationRequired) {
@@ -321,10 +327,12 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     }
   };
   const startSignup = (initialPhone = "") => {
+    setSelectedAccountType("customer");
     setName(""); setEmail(""); setPhone(initialPhone); setPassword(""); setConfirmPassword("");
     setHowHeardAboutUs(""); setArea(""); setAddress(""); setLocationPoint(null); setLocationStatus("idle");
     setOnboardingStep(0); setRoute("signup");
   };
+  const startHelperSignup = () => { startSignup(); setSelectedAccountType("helper"); };
   const continueWithPhone = () => {
     if (!isValidNigeriaPhone(phone)) {
       Alert.alert("Check your number", "Enter your 10-digit Nigerian phone number after +234.");
@@ -343,6 +351,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
       Alert.alert("Complete your details", "Add your name, valid email, a valid 10-digit Nigerian phone number, how you heard about us and a password with at least 10 characters."); return;
     }
     if (password !== confirmPassword) { Alert.alert("Passwords don't match", "Check both password fields and try again."); return; }
+    if (selectedAccountType === "helper") { void toCustomer("signup"); return; }
     setOnboardingStep(0); setRoute("onboarding");
   };
   const toggleItem = (list: string[], value: string, setter: (next: string[]) => void) => {
@@ -363,8 +372,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
         return;
       }
       const options: ImagePicker.ImagePickerOptions = {
-        mediaTypes: ["images"], allowsEditing: true,
-        aspect: field === "profile" ? [1, 1] : [4, 3], quality: 0.75,
+        mediaTypes: ["images"], allowsEditing: false, quality: 0.85,
       };
       const result = source === "camera"
         ? await ImagePicker.launchCameraAsync(options)
@@ -378,6 +386,30 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
       Alert.alert("Couldn't open images", "Check your device permissions and try again.");
     }
   };
+  const addHelperCoverageLocation = async () => {
+    const query = helperLocationSearch.trim();
+    if (!query) { Alert.alert("Enter a location", "Search for a street, neighbourhood or city you can cover."); return; }
+    setHelperLocationLoading(true); setHelperLocationMessage("");
+    try {
+      const matches = await Location.geocodeAsync(query);
+      if (!matches.length) { setHelperLocationMessage("We couldn't find that place. Try a nearby street or neighbourhood name."); return; }
+      const point = { latitude: matches[0].latitude, longitude: matches[0].longitude };
+      const places = await Location.reverseGeocodeAsync(point).catch(() => []);
+      const place = places[0];
+      const city = place?.city || place?.subregion || place?.region || "";
+      const neighbourhood = place?.district || place?.subregion || place?.name || city || query;
+      const areaLabel = [neighbourhood, city].filter((value, index, values) => Boolean(value) && values.indexOf(value) === index).join(", ") || query;
+      const fullAddress = [place?.name, place?.street, place?.district, place?.subregion, place?.city, place?.region]
+        .filter((value, index, values): value is string => Boolean(value) && values.indexOf(value) === index).join(", ") || query;
+      setSelectedAreas((previous) => previous.includes(areaLabel) ? previous : [...previous, areaLabel]);
+      setHelperLocationAddress(fullAddress);
+      setHelperLocationMessage("Location found and added to your work coverage.");
+      setHelperLocationSearch("");
+    } catch {
+      setHelperLocationMessage("Location search is unavailable right now. Check your connection and try again.");
+    } finally { setHelperLocationLoading(false); }
+  };
+
   const startHelperNinFlow = async (applicationId: string) => {
     setHelperNinLoading(true);
     setHelperNinError("");
@@ -446,7 +478,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     <PrimaryButton label="Continue with phone number" icon="call-outline" onPress={startSignup} />
     <PrimaryButton label="Continue with Google" secondary icon="logo-google" onPress={() => Alert.alert("Google sign-in isn't connected yet", "Use your phone number to begin account setup. Google sign-in will be available after its provider is configured.")} />
     <View style={s.authSwitch}><Text style={s.authSwitchText}>Already have an account?</Text><Pressable accessibilityRole="button" onPress={() => setRoute("login")}><Text style={s.authSwitchAction}>Log in</Text></Pressable></View>
-    <Pressable accessibilityRole="button" onPress={() => { setName(""); setEmail(""); setPhone(""); setNinNumber(""); setHelperStep(0); setRoute("helper-application"); }} style={s.helperLink}><Ionicons name="briefcase-outline" size={17} color={C.primary} /><Text style={s.helperLinkText}>Want to earn? Join as a helper</Text><Ionicons name="chevron-forward" size={16} color={C.primary} /></Pressable>
+    <Pressable accessibilityRole="button" onPress={startHelperSignup} style={s.helperLink}><Ionicons name="briefcase-outline" size={17} color={C.primary} /><Text style={s.helperLinkText}>Want to earn? Join as a helper</Text><Ionicons name="chevron-forward" size={16} color={C.primary} /></Pressable>
     {hasApplication ? <Pressable accessibilityRole="button" onPress={() => setRoute("helper-review")} style={s.reviewLink}><Text style={s.reviewLinkText}>Check my helper application status</Text><Ionicons name="chevron-forward" size={15} color={C.primary} /></Pressable> : null}
     <Pressable accessibilityRole="button" onPress={onExploreDemo} style={s.demoLink}><Text style={s.demoLinkText}>Explore app preview</Text></Pressable>
     <Text style={s.bottomNote}>Phone-first account setup is shown here. SMS OTP and Google authentication still need provider configuration; account creation currently uses email confirmation.</Text>
@@ -462,13 +494,23 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     <Pressable accessibilityRole="button" onPress={() => Alert.alert("Google sign-in isn't connected yet", "Google authentication will be available after its provider is configured.")} style={({ pressed }) => [s.phoneSocialButton, pressed && s.pressed]}><Ionicons name="logo-google" size={23} color="#4285F4" /><Text style={s.phoneSocialText}>Sign in with Google</Text></Pressable>
     <Pressable accessibilityRole="button" onPress={() => Alert.alert("Facebook sign-in isn't connected yet", "Facebook authentication will be available after its provider is configured.")} style={({ pressed }) => [s.phoneSocialButton, pressed && s.pressed]}><Ionicons name="logo-facebook" size={23} color="#1877F2" /><Text style={s.phoneSocialText}>Sign in with Facebook</Text></Pressable>
     <View style={s.authSwitch}><Text style={s.authSwitchText}>New to Neighbourhood Help?</Text><Pressable accessibilityRole="button" onPress={() => startSignup()}><Text style={s.authSwitchAction}>Create account</Text></Pressable></View>
-    <Pressable accessibilityRole="button" onPress={() => { setName(""); setEmail(""); setPhone(""); setNinNumber(""); setHelperStep(0); setRoute("helper-application"); }} style={s.helperLink}><Ionicons name="briefcase-outline" size={16} color={C.primary} /><Text style={s.helperLinkText}>Join as a helper</Text></Pressable>
+    <Pressable accessibilityRole="button" onPress={startHelperSignup} style={s.helperLink}><Ionicons name="briefcase-outline" size={16} color={C.primary} /><Text style={s.helperLinkText}>Join as a helper</Text></Pressable>
     <View style={s.demoNote}><Ionicons name="shield-checkmark-outline" size={17} color={C.primary} /><Text style={s.demoNoteText}>Sign in securely with your email and password.</Text></View>
   </ScrollView></AnimatedKeyboardAvoidingView>;
 
   if (route === "signup") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
     <Logo />
-    <Text style={s.formTitle}>Let's get you started.</Text><Text style={s.formDescription}>Create your customer account in a few steps.</Text>
+    <Text style={s.formTitle}>Let's get you started.</Text><Text style={s.formDescription}>Choose how you want to use Neighbourhood Help. You can use the same account for both.</Text>
+    <Text style={s.fieldLabel}>I want to join as</Text>
+    <View style={s.choiceGrid}>
+      {([{ value: "customer", label: "Customer", detail: "Find trusted help nearby", icon: "home-outline" }, { value: "helper", label: "Helper", detail: "Offer services and earn", icon: "briefcase-outline" }] as const).map((option) => {
+        const selected = selectedAccountType === option.value;
+        return <Pressable key={option.value} accessibilityRole="radio" accessibilityState={{ selected }} onPress={() => setSelectedAccountType(option.value)} style={[s.choiceChip, selected && s.choiceChipActive, { minWidth: "47%", flexGrow: 1, alignItems: "flex-start" }]}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Ionicons name={option.icon} size={19} color={selected ? C.primary : C.secondary} /><Text style={[s.choiceText, selected && s.choiceTextActive]}>{option.label}</Text>{selected ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}</View>
+          <Text style={[s.captureDetail, { marginTop: 4 }]}>{option.detail}</Text>
+        </Pressable>;
+      })}
+    </View>
     <NigeriaPhoneField value={phone} onChangeText={setPhone} />
     <Text style={s.demoNoteText}>Your phone number is collected first. SMS one-time-code sign-in is not active yet, so account setup still uses email confirmation.</Text>
     <Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" />
@@ -483,7 +525,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     <Field label="Password" value={password} onChangeText={setPassword} placeholder="At least 10 characters" secureTextEntry={!showPassword} autoCapitalize="none" />
     <Field label="Confirm password" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Enter your password again" secureTextEntry={!showPassword} autoCapitalize="none" />
     <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? "Hide passwords" : "Show passwords"} onPress={() => setShowPassword(!showPassword)} style={s.passwordToggle}><Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={16} color={C.secondary} /><Text style={s.passwordToggleText}>{showPassword ? "Hide passwords" : "Show passwords"}</Text></Pressable>
-    <PrimaryButton label="Continue" icon="arrow-forward" disabled={authSubmitting} onPress={submitSignup} />
+    <PrimaryButton label={selectedAccountType === "helper" ? "Create helper account" : "Continue"} icon={selectedAccountType === "helper" ? "briefcase-outline" : "arrow-forward"} disabled={authSubmitting} onPress={submitSignup} />
     <View style={s.authSwitch}><Text style={s.authSwitchText}>Already have an account?</Text><Pressable accessibilityRole="button" onPress={() => setRoute("login")}><Text style={s.authSwitchAction}>Sign in</Text></Pressable></View>
     <Text style={s.legalNote}>By continuing, you agree to use this preview responsibly. No payment or real service booking is made.</Text>
   </ScrollView></AnimatedKeyboardAvoidingView>;
@@ -497,7 +539,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   </ScrollView></AnimatedKeyboardAvoidingView>;
 
   if (route === "forgot-sent") return <Animated.View style={[s.centerPage, routeMotionStyle]}><View style={s.successIcon}><Ionicons name="mail-open-outline" size={30} color={C.primary} /></View><Text style={s.formTitle}>Check your inbox.</Text><Text style={s.formDescription}>The password reset flow is ready for backend integration. In this preview, no message has actually been sent.</Text><PrimaryButton label="Back to sign in" onPress={() => setRoute("login")} /></Animated.View>;
-  if (route === "verification-pending") return <Animated.View style={[s.centerPage, routeMotionStyle]}><View style={s.successIcon}><Ionicons name="mail-open-outline" size={30} color={C.primary} /></View><Text style={s.formTitle}>Confirm your email.</Text><Text style={s.formDescription}>We requested a confirmation link for {pendingEmail}. Open that link on this phone to return to Neighbourhood Help and finish signing in. You can also return here and sign in after confirming.</Text><PrimaryButton label="Back to sign in" onPress={() => { setRoute("login"); setPassword(""); }} /></Animated.View>;
+  if (route === "verification-pending") return <Animated.View style={[s.centerPage, routeMotionStyle]}><View style={s.successIcon}><Ionicons name="mail-open-outline" size={30} color={C.primary} /></View><Text style={s.formTitle}>Confirm your email.</Text><Text style={s.formDescription}>We requested a confirmation link for {pendingEmail}. Open it on this phone, then sign in. {selectedAccountType === "helper" ? "Your account will take you straight to helper setup." : "You can continue setting up your customer account after signing in."}</Text><PrimaryButton label="Back to sign in" onPress={() => { setRoute("login"); setPassword(""); }} /></Animated.View>;
 
   if (route === "onboarding") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
     <BackBar onBack={() => onboardingStep === 0 ? setRoute("signup") : setOnboardingStep(0)} label="Previous" />
@@ -555,7 +597,14 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
       <View style={s.mediaNotice}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={s.mediaNoticeText}>After you submit, Smile ID will check your NIN and guide you through a live selfie with liveness detection. Your full NIN is not saved in your Neighbourhood Help profile.</Text></View>
     </> : null}
     {helperStep === 2 ? <><Text style={s.formTitle}>What can you help with?</Text><Text style={s.formDescription}>Choose every service you can confidently provide. You can update these later.</Text><View style={s.serviceChoices}>{SERVICES.map((item) => { const chosen = selectedServices.includes(item.id); return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: chosen }} accessibilityLabel={item.name} key={item.id} onPress={() => toggleItem(selectedServices, item.id, setSelectedServices)} style={[s.serviceChoice, chosen && s.serviceChoiceActive]}><View style={[s.serviceChoiceIcon, { backgroundColor: item.background }]}><Ionicons name={item.icon as keyof typeof Ionicons.glyphMap} size={18} color={item.color} /></View><Text style={[s.serviceChoiceText, chosen && s.choiceTextActive]}>{item.name}</Text><Ionicons name={chosen ? "checkbox" : "square-outline"} size={19} color={chosen ? C.primary : C.subtle} /></Pressable>; })}</View></> : null}
-    {helperStep === 3 ? <><Text style={s.formTitle}>Where do you work?</Text><Text style={s.formDescription}>Start with the neighbourhoods you can reliably cover.</Text><View style={s.choiceGrid}>{SERVICE_AREAS.map((item) => { const chosen = selectedAreas.includes(item); return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: chosen }} accessibilityLabel={item} key={item} onPress={() => toggleItem(selectedAreas, item, setSelectedAreas)} style={[s.choiceChip, chosen && s.choiceChipActive]}><Text style={[s.choiceText, chosen && s.choiceTextActive]}>{item}</Text>{chosen ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}</Pressable>; })}</View><View style={s.availabilityCard}><View style={{ flex: 1 }}><Text style={s.valueTitle}>Ready to receive work</Text><Text style={s.valueDetail}>You can change your availability whenever you need.</Text></View><Switch accessibilityLabel="Available for work" value={helperAvailable} onValueChange={setHelperAvailable} trackColor={{ false: C.line, true: C.primarySoft }} thumbColor={helperAvailable ? C.primary : "#FFFFFF"} /></View><Pressable accessibilityRole="checkbox" accessibilityState={{ checked: verificationConsent }} accessibilityLabel="Agree to helper verification checks" onPress={() => setVerificationConsent(!verificationConsent)} style={s.consentRow}><Ionicons name={verificationConsent ? "checkbox" : "square-outline"} size={22} color={verificationConsent ? C.primary : C.subtle} /><Text style={s.consentText}>I consent to Neighbourhood Help and its identity-verification provider checking my NIN and processing a live selfie for identity and liveness verification. I understand this is required before I can receive real customer requests.</Text></Pressable></> : null}
+    {helperStep === 3 ? <><Text style={s.formTitle}>Where do you work?</Text><Text style={s.formDescription}>Search for any street, neighbourhood or city. We’ll look up its address and add the neighbourhood to your coverage.</Text>
+      <View style={s.fieldWrap}><Text style={s.fieldLabel}>Search work location</Text><TextInput accessibilityLabel="Search work location" value={helperLocationSearch} onChangeText={setHelperLocationSearch} onSubmitEditing={() => { void addHelperCoverageLocation(); }} returnKeyType="search" placeholder="e.g. Ekosodin, Benin City" placeholderTextColor={C.subtle} autoCapitalize="words" style={s.field} /></View>
+      <PrimaryButton label={helperLocationLoading ? "Searching location…" : "Search and add location"} icon="search-outline" disabled={helperLocationLoading || !helperLocationSearch.trim()} onPress={() => { void addHelperCoverageLocation(); }} />
+      {helperLocationAddress ? <View style={s.mediaNotice}><Ionicons name="location" size={18} color={C.primary} /><View style={{ flex: 1 }}><Text style={s.captureTitle}>Address found</Text><Text style={s.mediaNoticeText}>{helperLocationAddress}</Text></View></View> : null}
+      {helperLocationMessage ? <Text style={s.demoNoteText}>{helperLocationMessage}</Text> : null}
+      <Text style={s.fieldLabel}>Popular areas (optional shortcuts)</Text><View style={s.choiceGrid}>{SERVICE_AREAS.map((item) => { const chosen = selectedAreas.includes(item); return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: chosen }} accessibilityLabel={item} key={item} onPress={() => toggleItem(selectedAreas, item, setSelectedAreas)} style={[s.choiceChip, chosen && s.choiceChipActive]}><Text style={[s.choiceText, chosen && s.choiceTextActive]}>{item}</Text>{chosen ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}</Pressable>; })}</View>
+      {selectedAreas.length ? <View style={s.mediaNotice}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={s.mediaNoticeText}>Your work coverage: {selectedAreas.join(" · ")}</Text></View> : null}
+      <View style={s.availabilityCard}><View style={{ flex: 1 }}><Text style={s.valueTitle}>Ready to receive work</Text><Text style={s.valueDetail}>You can change your availability whenever you need.</Text></View><Switch accessibilityLabel="Available for work" value={helperAvailable} onValueChange={setHelperAvailable} trackColor={{ false: C.line, true: C.primarySoft }} thumbColor={helperAvailable ? C.primary : "#FFFFFF"} /></View><Pressable accessibilityRole="checkbox" accessibilityState={{ checked: verificationConsent }} accessibilityLabel="Agree to helper verification checks" onPress={() => setVerificationConsent(!verificationConsent)} style={s.consentRow}><Ionicons name={verificationConsent ? "checkbox" : "square-outline"} size={22} color={verificationConsent ? C.primary : C.subtle} /><Text style={s.consentText}>I consent to Neighbourhood Help and its identity-verification provider checking my NIN and processing a live selfie for identity and liveness verification. I understand this is required before I can receive real customer requests.</Text></Pressable></> : null}
     <PrimaryButton label={authSubmitting ? "Saving application…" : helperStep === 3 ? "Submit application" : "Continue"} icon={helperStep === 3 ? "send-outline" : "arrow-forward"} disabled={authSubmitting} onPress={() => { if (helperStep === 0 && (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || phone.trim().length < 7)) { Alert.alert("Complete your details", "Add your name, valid email and phone number."); return; } if (helperStep === 1 && !/^\d{11}$/.test(ninNumber)) { Alert.alert("Check your NIN", "Enter all 11 digits of your National Identification Number."); return; } if (helperStep === 2 && !selectedServices.length) { Alert.alert("Choose your services", "Select at least one service you can provide."); return; } if (helperStep === 3 && !selectedAreas.length) { Alert.alert("Choose your coverage", "Select at least one neighbourhood you can cover."); return; } if (helperStep === 3 && !verificationConsent) { Alert.alert("Verification consent needed", "Consent to the NIN and live selfie verification before submitting."); return; } if (helperStep < 3) setHelperStep(helperStep + 1); else submitHelperApplication(); }} />
   </ScrollView></AnimatedKeyboardAvoidingView>;
 

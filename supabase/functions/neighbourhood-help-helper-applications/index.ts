@@ -89,6 +89,42 @@ Deno.serve(async (request: Request) => {
     return json({ error: { code: "INVALID_APPLICATION_INPUT", message: "Check your name, international phone number, selected services and areas, and verification consent." } }, 400);
   }
 
+  // A helper can now add a location found by the app's geocoder. Keep the
+  // shared area catalogue authoritative: existing inactive areas stay blocked,
+  // while new, validated neighbourhood labels are added once by the server.
+  const requestedAreaNames = (input.areas as string[]).map((value) => value.trim());
+  const { data: areaCatalogue, error: areaCatalogueError } = await admin
+    .from("areas").select("name,active").limit(1000);
+  if (areaCatalogueError) {
+    console.error("Area catalogue lookup failed", { code: areaCatalogueError.code });
+    return json({ error: { code: "AREA_LOOKUP_FAILED", message: "We could not verify the selected work locations. Please try again." } }, 503);
+  }
+  const areaByNormalizedName = new Map((areaCatalogue ?? []).map((row: { name: string; active: boolean }) => [row.name.trim().toLowerCase(), row]));
+  const inactiveArea = requestedAreaNames.find((name) => areaByNormalizedName.get(name.toLowerCase())?.active === false);
+  if (inactiveArea) {
+    return json({ error: { code: "INVALID_AREAS", message: "One of the selected areas is no longer available. Remove it and choose another location." } }, 400);
+  }
+  const newAreaNames = requestedAreaNames.filter((name) => !areaByNormalizedName.has(name.toLowerCase()));
+  if (newAreaNames.length) {
+    const { error: insertAreaError } = await admin.from("areas")
+      .insert(newAreaNames.map((name) => ({ name, active: true })));
+    if (insertAreaError && insertAreaError.code !== "23505") {
+      console.error("Searched work locations could not be saved", { code: insertAreaError.code });
+      return json({ error: { code: "AREA_SAVE_FAILED", message: "We could not save the searched work locations. Please try again." } }, 503);
+    }
+    // A concurrent submission may have inserted the same name. Confirm every
+    // requested location is now present and active before invoking the RPC.
+    const { data: refreshedAreas, error: refreshedAreaError } = await admin
+      .from("areas").select("name,active").limit(1000);
+    if (refreshedAreaError) {
+      return json({ error: { code: "AREA_LOOKUP_FAILED", message: "We could not confirm the selected work locations. Please try again." } }, 503);
+    }
+    const savedNames = new Map((refreshedAreas ?? []).map((row: { name: string; active: boolean }) => [row.name.trim().toLowerCase(), row.active]));
+    if (requestedAreaNames.some((name) => savedNames.get(name.toLowerCase()) !== true)) {
+      return json({ error: { code: "AREA_SAVE_FAILED", message: "One or more searched locations could not be saved. Please try another name." } }, 503);
+    }
+  }
+
   const { data, error } = await admin.rpc("submit_helper_application", {
     p_user_id: userId,
     p_full_name: fullName,

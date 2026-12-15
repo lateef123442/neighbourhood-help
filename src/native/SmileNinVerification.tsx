@@ -28,7 +28,7 @@ export function SmileNinVerification({ session, applicationId, ninNumber, fullNa
     const nameParts = fullName.trim().split(/\s+/).filter(Boolean);
     const givenNames = nameParts.length > 1 ? nameParts.slice(0, -1).join(" ") : (nameParts[0] ?? fullName.trim());
     const lastName = nameParts.length > 1 ? nameParts[nameParts.length - 1] : (nameParts[0] ?? fullName.trim());
-    builder.biometricKYCParams = { country: "NG", idType: "NIN_V2", idNumber: ninNumber };
+    builder.biometricKYCParams = { country: "NG", idType: "NIN_V2", idNumber: ninNumber, useEnrolledImage: false };
     builder.userDetails = { givenNames, lastName, email: email.trim().toLowerCase() };
     builder.network((network) => network.config((config) => {
       config.jobType = JobType.biometricKyc;

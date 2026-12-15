@@ -4,8 +4,8 @@ import { AppState, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient, type User } from "@supabase/supabase-js";
 
-export interface CustomerAuthInput { name: string; email: string; phone: string; area: string; address: string; howHeardAboutUs?: string; latitude?: number; longitude?: number; }
-export interface AuthenticatedProfile { id: string; name: string; email: string; phone: string; area: string; address: string; }
+export interface CustomerAuthInput { name: string; email: string; phone: string; area: string; address: string; howHeardAboutUs?: string; accountType?: "customer" | "helper"; latitude?: number; longitude?: number; }
+export interface AuthenticatedProfile { id: string; name: string; email: string; phone: string; area: string; address: string; accountType: "customer" | "helper"; }
 
 const SUPABASE_URL = "https://czfkfufhpigdxgaooaua.supabase.co";
 // Publishable keys are designed for mobile clients. Never place a service-role key here.
@@ -38,6 +38,7 @@ function mapAuthUser(user: User): AuthenticatedProfile {
     phone: typeof metadata.phone_e164 === "string" ? metadata.phone_e164 : "",
     area: typeof metadata.default_area === "string" ? metadata.default_area : "Yaba",
     address: typeof metadata.address_line === "string" ? metadata.address_line : "",
+    accountType: metadata.account_type === "helper" ? "helper" : "customer",
   };
 }
 
@@ -48,6 +49,7 @@ export async function signUpCustomer(profile: CustomerAuthInput, password: strin
       display_name: profile.name.trim(), phone_e164: profile.phone.trim(),
       default_area: profile.area, address_line: profile.address.trim(),
       how_heard_about_us: profile.howHeardAboutUs ?? "",
+      account_type: profile.accountType === "helper" ? "helper" : "customer",
       signup_latitude: profile.latitude ?? null, signup_longitude: profile.longitude ?? null,
     } },
   });

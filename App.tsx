@@ -842,6 +842,10 @@ function NativeApp() {
         const profile = await handleAuthRedirect(url);
         if (!mounted || !profile) return;
         activateCustomerAccount(profile);
+        if (profile.accountType === "helper") {
+          setReturnTab("you");
+          setView("helper-application-edit");
+        }
       } catch (error) {
         if (mounted) Alert.alert("Email confirmation failed", error instanceof Error ? error.message : "Please try signing in again.");
       }
@@ -972,14 +976,21 @@ function NativeApp() {
     })();
   }
   const completeCustomerAccess = async (profile: CustomerEntryProfile, password: string, intent: "login" | "signup") => {
+    const enterAccount = (authenticated: Awaited<ReturnType<typeof signInCustomer>>) => {
+      activateCustomerAccount(authenticated);
+      if (authenticated.accountType === "helper") {
+        setReturnTab("you");
+        setView("helper-application-edit");
+      }
+    };
     if (intent === "signup") {
       const result = await signUpCustomer(profile, password);
       if (result.verificationRequired || !result.profile) return { verificationRequired: true };
-      activateCustomerAccount(result.profile);
+      enterAccount(result.profile);
       return { verificationRequired: false };
     }
     const authenticated = await signInCustomer(profile.email, password);
-    activateCustomerAccount(authenticated);
+    enterAccount(authenticated);
     return { verificationRequired: false };
   };
   const exploreCustomerDemo = () => {
@@ -2668,9 +2679,36 @@ function HelperApplicationEditScreen({ application, onBack, onSubmit, initialNin
   const [consent, setConsent] = useState(application.verificationConsent);
   const [ninNumber, setNinNumber] = useState(initialNinNumber ?? "");
   const [submitting, setSubmitting] = useState(false);
+  const [areaSearch, setAreaSearch] = useState("");
+  const [areaSearchBusy, setAreaSearchBusy] = useState(false);
+  const [resolvedAreaAddress, setResolvedAreaAddress] = useState("");
+  const [areaSearchMessage, setAreaSearchMessage] = useState("");
   const applicationDetailsLocked = ["submitted", "under_review"].includes(application.remoteStatus ?? "");
   const toggle = (values: string[], value: string, setter: (items: string[]) => void) => {
     setter(values.includes(value) ? values.filter((item) => item !== value) : [...values, value]);
+  };
+  const addSearchedWorkLocation = async () => {
+    const query = areaSearch.trim();
+    if (!query) { Alert.alert("Enter a location", "Search for a street, neighbourhood or city you can cover."); return; }
+    setAreaSearchBusy(true); setAreaSearchMessage("");
+    try {
+      const matches = await Location.geocodeAsync(query);
+      if (!matches.length) { setAreaSearchMessage("We couldn't find that place. Try a nearby street or neighbourhood name."); return; }
+      const point = { latitude: matches[0].latitude, longitude: matches[0].longitude };
+      const places = await Location.reverseGeocodeAsync(point).catch(() => []);
+      const place = places[0];
+      const city = place?.city || place?.subregion || place?.region || "";
+      const neighbourhood = place?.district || place?.subregion || place?.name || city || query;
+      const areaLabel = [neighbourhood, city].filter((value, index, values) => Boolean(value) && values.indexOf(value) === index).join(", ") || query;
+      const fullAddress = [place?.name, place?.street, place?.district, place?.subregion, place?.city, place?.region]
+        .filter((value, index, values): value is string => Boolean(value) && values.indexOf(value) === index).join(", ") || query;
+      setAreas((previous) => previous.includes(areaLabel) ? previous : [...previous, areaLabel]);
+      setResolvedAreaAddress(fullAddress);
+      setAreaSearchMessage("Location found and added to your work coverage.");
+      setAreaSearch("");
+    } catch {
+      setAreaSearchMessage("Location search is unavailable right now. Check your connection and try again.");
+    } finally { setAreaSearchBusy(false); }
   };
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
     <BackHeader title="Edit helper application" onBack={onBack} />
@@ -2695,7 +2733,13 @@ function HelperApplicationEditScreen({ application, onBack, onSubmit, initialNin
           <Ionicons name={selected ? "checkbox" : "square-outline"} size={19} color={selected ? C.primary : C.subtle} />
         </Pressable>;
       })}</View>
-      <Text style={styles.inputLabel}>Neighbourhoods you can cover</Text>
+      <Text style={styles.inputLabel}>Search your work location</Text>
+      <Text style={styles.smallMuted}>Enter a street, neighbourhood or city. We’ll look up the address and add its neighbourhood to your coverage.</Text>
+      <TextInput accessibilityLabel="Search work location" value={areaSearch} editable={!applicationDetailsLocked} onChangeText={setAreaSearch} onSubmitEditing={() => { void addSearchedWorkLocation(); }} returnKeyType="search" autoCapitalize="words" style={styles.textInput} placeholder="e.g. Ekosodin, Benin City" placeholderTextColor={C.subtle} />
+      <AppButton label={areaSearchBusy ? "Searching location…" : "Search and add location"} icon="search-outline" variant="secondary" disabled={applicationDetailsLocked || areaSearchBusy || !areaSearch.trim()} onPress={() => { void addSearchedWorkLocation(); }} />
+      {resolvedAreaAddress ? <View style={styles.noticeBox}><Ionicons name="location-outline" size={18} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>Address found</Text><Text style={styles.smallMuted}>{resolvedAreaAddress}</Text></View></View> : null}
+      {areaSearchMessage ? <Text style={styles.smallMuted}>{areaSearchMessage}</Text> : null}
+      <Text style={styles.inputLabel}>Popular areas (optional shortcuts)</Text>
       <View style={styles.helperAreaGrid}>{SERVICE_AREAS.map((area) => {
         const selected = areas.includes(area);
         return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected, disabled: applicationDetailsLocked }} accessibilityLabel={area} key={area} disabled={applicationDetailsLocked} onPress={() => toggle(areas, area, setAreas)} style={[styles.helperAreaChip, selected && styles.helperAreaChipActive]}>
