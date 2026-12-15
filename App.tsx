@@ -156,12 +156,68 @@ function displayPersonName(raw?: string, fallback = "Neighbour"): string {
 function displayPersonInitials(raw?: string, fallback = "N"): string {
   return displayPersonName(raw, fallback).split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
 }
+function requestDetailValue(request: ServiceRequest, label: string): string {
+  const source = `${request.description ?? ""}. ${request.taskTitle ?? ""}`;
+  const match = source.match(new RegExp(`(?:^|[.\\n])\\s*${label}:\\s*([\\s\\S]*?)(?=\\.\\s*[A-Z][A-Za-z /]*:|$)`, "i"));
+  return match?.[1]?.trim() ?? "";
+}
 function displayRequestTitle(request: ServiceRequest): string {
-  const service = serviceFor(request.serviceId).shortName;
-  const title = (request.taskTitle ?? "").trim();
-  const internalId = /^[0-9a-f-]{20,}$/i.test(title) || /^NH[-_]/i.test(title);
-  if (!title || title.includes("@") || internalId || title.toLowerCase() === service.toLowerCase()) return service;
-  return title.toLowerCase().includes(service.toLowerCase()) ? title : service + " · " + title;
+  const service = serviceFor(request.serviceId).name;
+  const read = (label: string) => requestDetailValue(request, label);
+  if (request.serviceId === "gas") {
+    const size = read("Cylinder size");
+    const quantity = read("Quantity").match(/\d+/)?.[0];
+    if (size) return `${service} · ${size}${quantity ? ` × ${quantity}` : ""}`;
+  }
+  if (request.serviceId === "water") {
+    const waterType = read("Water type");
+    const container = read("Container").replace(/^Dispenser bottle\s*[·-]\s*/i, "");
+    const quantity = read("Quantity").match(/\d+/)?.[0];
+    const details = [waterType, container ? `${container}${quantity ? ` × ${quantity}` : ""}` : ""].filter(Boolean);
+    if (details.length) return `${service} · ${details.join(" · ")}`;
+  }
+  if (request.serviceId === "laundry") {
+    const laundry = read("Laundry service");
+    const size = read("Bag size");
+    if (laundry || size) return `${service}${laundry ? ` · ${laundry}` : ""}${size ? ` · ${size} bag` : ""}`;
+  }
+  if (request.serviceId === "cleaning") {
+    const place = read("Place type");
+    const clean = read("Clean type");
+    if (place || clean) return `${service}${place ? ` · ${place}` : ""}${clean ? ` · ${clean}` : ""}`;
+  }
+  if (request.serviceId === "waste") {
+    const type = read("Waste type");
+    const count = read("Number of bags/items").match(/\d+/)?.[0];
+    if (type || count) return `${service}${type ? ` · ${type}` : ""}${count ? ` × ${count}` : ""}`;
+  }
+  if (request.serviceId === "market") {
+    const list = read("Shopping list");
+    const firstItem = list.split(";")[0]?.replace(/\s*\([^)]*\)\s*$/, "").trim();
+    if (firstItem) return `${service} · ${firstItem}${list.includes(";") ? " + more" : ""}`;
+  }
+  // taskTitle is historically populated from the free-text description; never surface it as a heading.
+  return service;
+}
+function displayRequestAddress(request: ServiceRequest): string {
+  const raw = (request.address ?? "").trim();
+  const plusCodePattern = /\b[23456789CFGHJMPQRVWX]{2,8}\+[23456789CFGHJMPQRVWX]{2,3}\b/gi;
+  const readable = raw.replace(plusCodePattern, "").split(",").map((part) => part.trim()).filter(Boolean).join(", ").trim();
+  return readable || (request.area ?? "").trim() || "Location not available";
+}
+function requestScheduleLabel(request: ServiceRequest): string {
+  const scheduled = request.scheduledAt ? new Date(request.scheduledAt) : null;
+  if (scheduled && Number.isFinite(scheduled.getTime())) {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const target = new Date(scheduled); target.setHours(0, 0, 0, 0);
+    const dayOffset = Math.round((target.getTime() - today.getTime()) / 86400000);
+    const dayLabel = dayOffset === 0 ? "Today" : dayOffset === 1 ? "Tomorrow" : scheduled.toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short" });
+    return `${dayLabel} · ${scheduled.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit", hour12: true }).toUpperCase()}`;
+  }
+  const preferred = (request.preferredWindow ?? "").trim();
+  if (!preferred || /as soon as available|as soon as possible|\basap\b/i.test(preferred)) return "Today · As soon as possible";
+  if (/^(today|tomorrow)\s*[·-]/i.test(preferred)) return preferred.replace("-", "·");
+  return `Today · ${preferred}`;
 }
 function ScreenHeading(props: { title: string; subtitle?: string; right?: React.ReactNode }) {
   return <View style={styles.screenHeading}><View style={{ flex: 1 }}><Text style={styles.screenTitle}>{props.title}</Text>{props.subtitle ? <Text style={styles.screenSubtitle}>{props.subtitle}</Text> : null}</View>{props.right}</View>;
@@ -3235,23 +3291,35 @@ function MatchingPulse({ area }: { area: string }) {
   }, [pulse]);
   const scale = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1.55] });
   const opacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.55, 0] });
-  return <View style={{ flexDirection: "row", alignItems: "center", gap: 13, marginTop: 12, padding: 13, borderRadius: 16, backgroundColor: C.primarySoft }}>
-    <View style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}>
-      <Animated.View style={{ position: "absolute", width: 34, height: 34, borderRadius: 17, backgroundColor: C.primary, opacity, transform: [{ scale }] }} />
-      <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" }}><Ionicons name="location" size={18} color="#FFFFFF" /></View>
+  return <View style={styles.matchingSummaryCard}>
+    <View style={styles.matchingSummaryIcon}>
+      <Animated.View style={{ position: "absolute", width: 38, height: 38, borderRadius: 19, backgroundColor: C.primary, opacity, transform: [{ scale }] }} />
+      <View style={styles.matchingSummaryPin}><Ionicons name="location" size={19} color="#FFFFFF" /></View>
     </View>
     <View style={{ flex: 1, gap: 3 }}>
-      <Text style={styles.cardTitle}>Finding a nearby helper</Text>
-      <Text style={styles.cardSub}>Checking approved helpers near {area || "your current location"}.</Text>
+      <Text style={styles.matchingSummaryTitle}>Finding your helper</Text>
+      <Text style={styles.matchingSummaryText}>Usually under 5 minutes. Checking approved helpers near {area || "your area"}.</Text>
     </View>
     <ActivityIndicator color={C.primary} />
   </View>;
 }
 
-function ProgressSteps({ status }: { status: RequestStatus }) {
-  const steps = ["Received", "Helper assigned", "On the way", "In progress", "Ready to confirm", "Completed"];
-  const current = status === "matching" ? 0 : status === "assigned" ? 1 : status === "on_the_way" ? 2 : status === "in_progress" ? 3 : status === "awaiting_confirmation" ? 4 : status === "completed" ? 5 : -1;
-  return <View style={styles.progressSteps}>{steps.map((step, index) => <View key={step} style={styles.progressStep}><View style={[styles.progressStepDot, index <= current && styles.progressStepDone]}>{index < current ? <Ionicons name="checkmark" size={11} color="#FFFFFF" /> : null}</View>{index < steps.length - 1 ? <View style={[styles.progressStepLine, index < current && styles.progressStepLineDone]} /> : null}<Text style={[styles.progressStepText, index <= current && styles.progressStepTextDone]}>{step}</Text></View>)}</View>;
+function CustomerRequestProgress({ status }: { status: RequestStatus }) {
+  const steps = ["Sent", "Matched", "On the way", "Working", "Done"];
+  const current = status === "matching" ? 1 : status === "assigned" ? 1 : status === "on_the_way" ? 2 : status === "in_progress" ? 3 : status === "awaiting_confirmation" ? 4 : status === "completed" ? 5 : -1;
+  return <View style={styles.requestProgressRow}>{steps.map((step, index) => <View key={step} style={styles.requestProgressItem}>
+    <View style={styles.requestProgressNodeRow}>
+      <View style={[styles.requestProgressDot, index < current && styles.requestProgressDotDone, index === current && styles.requestProgressDotCurrent]}>{index < current ? <Ionicons name="checkmark" size={10} color="#FFFFFF" /> : null}</View>
+      {index < steps.length - 1 ? <View style={[styles.requestProgressConnector, index < current && styles.requestProgressConnectorDone]} /> : null}
+    </View>
+    <Text numberOfLines={2} style={[styles.requestProgressLabel, index <= current && styles.requestProgressLabelActive]}>{step}</Text>
+  </View>)}</View>;
+}
+function RequestDetailStatusPill({ status, label }: { status: RequestStatus; label?: string }) {
+  const tone = status === "matching" && label !== "Offers received" ? "amber" : status === "cancelled" ? "danger" : ["assigned", "on_the_way", "in_progress"].includes(status) ? "blue" : "mint";
+  const backgroundColor = tone === "amber" ? C.amberSoft : tone === "danger" ? C.dangerSoft : tone === "blue" ? C.blueSoft : C.primarySoft;
+  const color = tone === "amber" ? C.amber : tone === "danger" ? C.danger : tone === "blue" ? C.blue : C.primary;
+  return <View style={[styles.statusPill, { backgroundColor }]}><View style={[styles.statusDot, { backgroundColor: color }]} /><Text style={[styles.statusText, { color }]}>{label ?? statusLabel(status)}</Text></View>;
 }
 function DetailRow({ label, value }: { label: string; value: string }) {
   return <View style={styles.detailRow}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>;
@@ -3445,13 +3513,40 @@ function CustomerPriceNegotiationPanel(props: {
 
 function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; supportCase?: SupportCase; remote?: boolean; negotiation?: RemotePriceNegotiation | null; negotiationLoading?: boolean; onRefreshNegotiation: () => void; onOpenChat: (requestOfferId: string) => void; onAcceptPrice: (requestOfferId: string) => Promise<void>; onCounterPrice: (requestOfferId: string, amountMinor: number) => Promise<void>; chatOfferId?: string; completionCode?: string; completionCodeExpiresAt?: string; completionCodeLoading?: boolean; onIssueCompletionCode: () => void; onRefreshStatus: () => void; onReportIssue: () => void; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void; onPay: () => void; onCallHelper: () => void; onSafety: () => void; onMakeRoutine: () => void }) {
   const request = props.request;
+  const [detailsExpanded, setDetailsExpanded] = useState(false);
+  const readableAddress = displayRequestAddress(request);
+  const readableTitle = displayRequestTitle(request);
+  const detailTitle = readableTitle.startsWith(serviceFor(request.serviceId).name + " · ") ? readableTitle.slice(serviceFor(request.serviceId).name.length + 3) : readableTitle;
+  const canCancel = request.status === "matching" || request.status === "assigned";
   return (
     <View style={styles.flex}>
       <BackHeader title="Request details" onBack={props.onBack} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
-        <View style={styles.detailIntro}><ServiceIcon service={serviceFor(request.serviceId)} size={25} /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{displayRequestTitle(request)}</Text><Text style={styles.smallMuted}>{request.requestedOn}</Text></View><StatusPill status={request.status} /></View>
-        <View style={styles.detailCard}>{request.status === "matching" ? <Text style={styles.requestStepEyebrow}>STEP 3 OF 3 · MATCHING</Text> : null}<Text style={styles.sectionTitle}>{request.status === "cancelled" ? "Request cancelled" : request.status === "matching" ? "Finding your nearby helper" : "Request progress"}</Text><Text style={styles.cardSub}>{request.status === "cancelled" ? "This request was cancelled before helper travel began. No further matching or job updates will happen for this request." : request.status === "matching" ? "We're checking approved helpers by service and current distance from your location." : "Follow each update here. We'll keep the status current."}</Text>{request.status === "matching" ? <MatchingPulse area={request.area} /> : null}{request.status !== "cancelled" ? <ProgressSteps status={request.status} /> : null}</View>
-        <View style={styles.detailCard}><Text style={styles.sectionTitle}>Service details</Text><DetailRow label="Service" value={serviceFor(request.serviceId).name} /><DetailRow label="Address" value={request.address} /><DetailRow label="Preferred time" value={request.preferredWindow} /><DetailRow label="Instructions" value={request.description} /></View>
+        <View style={styles.requestHeaderSummary}>
+          <ServiceIcon service={serviceFor(request.serviceId)} size={27} />
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={styles.requestHeaderTitle}>{readableTitle}</Text>
+            <Text style={styles.requestHeaderMeta}>{requestScheduleLabel(request)}</Text>
+          </View>
+          <RequestDetailStatusPill status={request.status} label={request.status === "matching" && props.negotiation?.offers.length ? "Offers received" : undefined} />
+        </View>
+        {request.status === "matching" ? <MatchingPulse area={request.area} /> : request.status === "cancelled" ? <View style={styles.cancelledSummaryCard}><Text style={styles.sectionTitle}>Request cancelled</Text><Text style={styles.cardSub}>This request was cancelled before helper travel began. No further matching or job updates will happen for this request.</Text></View> : null}
+        {request.status !== "cancelled" ? <View style={styles.detailCard}><CustomerRequestProgress status={request.status} /></View> : null}
+        <View style={styles.requestDetailsAccordion}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: detailsExpanded }} onPress={() => setDetailsExpanded((value) => !value)} style={styles.requestDetailsAccordionToggle}>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={styles.requestDetailsAccordionTitle}>Request details</Text>
+              <Text style={styles.requestDetailsAccordionSummary} numberOfLines={2}>{detailTitle} · {readableAddress}</Text>
+            </View>
+            <Ionicons name={detailsExpanded ? "chevron-up" : "chevron-down"} size={19} color={C.secondary} />
+          </Pressable>
+          {detailsExpanded ? <View style={styles.requestDetailsAccordionBody}>
+            <DetailRow label="Service" value={serviceFor(request.serviceId).name} />
+            <DetailRow label="Address" value={readableAddress} />
+            <DetailRow label="Preferred time" value={requestScheduleLabel(request)} />
+            {request.description ? <DetailRow label="Instructions" value={request.description} /> : null}
+          </View> : null}
+        </View>
         {request.agreedPriceMinor != null ? <View style={styles.detailCard}><Text style={styles.smallMuted}>AGREED SERVICE PRICE</Text><Text style={{ fontSize: 23, fontWeight: "800", color: C.primary }}>{formatNaira(request.agreedPriceMinor)}</Text><Text style={styles.formFootnote}>Agreed by you and the helper. No payment is due until the work is completed and you confirm it.</Text></View> : request.status === "matching" && props.remote ? <CustomerPriceNegotiationPanel negotiation={props.negotiation} loading={props.negotiationLoading} onRefresh={props.onRefreshNegotiation} onOpenChat={props.onOpenChat} onAcceptPrice={props.onAcceptPrice} onCounterPrice={props.onCounterPrice} /> : null}
         {request.helperId && request.helperName && ["assigned", "on_the_way", "in_progress", "awaiting_confirmation", "completed"].includes(request.status) ? <View style={styles.detailCard}>
           <Text style={styles.sectionTitle}>Your assigned helper</Text>
@@ -3469,7 +3564,7 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
           <Pressable accessibilityRole="button" onPress={props.onSafety} style={styles.safetyShortcut}><Ionicons name="shield-checkmark-outline" size={16} color={C.primary} /><Text style={styles.safetyShortcutText}>Safety and support</Text><Ionicons name="chevron-forward" size={15} color={C.primary} /></Pressable>
         </View> : null}
         {request.paymentState === "unpaid" && request.status === "completed" ? <View style={styles.detailCard}><View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Complete your payment</Text><View style={styles.pendingBadge}><Text style={styles.pendingBadgeText}>PAYMENT DUE</Text></View></View><Text style={styles.cardSub}>The service is complete. Review the final amount and pay securely through Paystack.</Text><AppButton label="Pay for completed service" icon="card-outline" onPress={props.onPay} /></View> : null}
-        {request.paymentState === "unpaid" && request.status !== "completed" && request.status !== "cancelled" ? <View style={styles.noticeBox}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>No payment is due now. You will be asked to pay only after the helper completes the work and you confirm it.</Text></View> : null}
+        {request.paymentState === "unpaid" && request.status !== "completed" && request.status !== "cancelled" && !(request.status === "matching" && props.remote) ? <View style={styles.noticeBox}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>No payment is due now. You will be asked to pay only after the helper completes the work and you confirm it.</Text></View> : null}
         {request.paymentState === "paid" ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={styles.noticeText}>Payment confirmed for this completed service. Thank you.</Text></View> : null}
         {request.paymentState === "refund_pending" ? <View style={styles.noticeBox}><Ionicons name="alert-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Payment received, but this request could not proceed. A refund has been queued for review.</Text></View> : null}
         {props.helper && !request.helperId ? <View style={styles.detailCard}><Text style={styles.sectionTitle}>Your helper</Text><View style={styles.helperIdentity}><Avatar initials={props.helper.initials} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{displayPersonName(props.helper.name, "Your helper")}</Text><Text style={styles.rowSub}>{props.helper.specialty}</Text><Text style={styles.ratingLine}>★ {props.helper.rating.toFixed(1)} · {props.helper.completedJobs} completed jobs</Text></View><View style={styles.verifiedMark}><Ionicons name="shield-checkmark" size={16} color={C.primary} /></View></View></View> : null}
@@ -3518,12 +3613,19 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
           <AppButton label={props.review ? "Edit your review" : "Rate this service"} icon="star-outline" variant="secondary" onPress={props.onReview} />
           <AppButton label="Make it a routine" icon="repeat-outline" onPress={props.onMakeRoutine} />
         </View> : null}
-        {["matching", "assigned"].includes(request.status) ? <AppButton label="Cancel request" variant="danger" icon="close-circle-outline" onPress={props.onCancel} /> : null}
-        <View style={styles.issueReportCard}>
-          <View style={{ flex: 1 }}><Text style={styles.issueReportTitle}>{props.supportCase ? "Issue report recorded" : "Something not right?"}</Text><Text style={styles.issueReportDetail}>{props.supportCase ? props.supportCase.category + " · " + props.supportCase.status.toUpperCase() : "Record a problem about this specific service request."}</Text></View>
-          <AppButton label={props.supportCase ? "View report" : "Report issue"} compact variant="secondary" icon="flag-outline" onPress={props.onReportIssue} />
+        <View style={styles.requestQuietActions}>
+          <Pressable accessibilityRole="button" onPress={props.onSupport} style={styles.requestQuietAction}>
+            <Ionicons name="chatbubble-ellipses-outline" size={16} color={C.primary} />
+            <Text style={styles.requestQuietActionText}>Contact support</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={props.onReportIssue} style={styles.requestQuietAction}>
+            <Ionicons name="flag-outline" size={15} color={C.danger} />
+            <Text style={styles.requestQuietDangerText}>{props.supportCase ? "View report" : "Report a problem"}</Text>
+          </Pressable>
         </View>
-        {request.status !== "completed" && request.status !== "cancelled" ? <AppButton label="Contact support" variant="secondary" icon="chatbubble-ellipses-outline" onPress={props.onSupport} /> : null}
+        {canCancel ? <Pressable accessibilityRole="button" onPress={props.onCancel} style={styles.requestCancelLink}>
+          <Text style={styles.requestQuietDangerText}>Cancel request</Text>
+        </Pressable> : null}
       </ScrollView>
     </View>
   );
@@ -4252,6 +4354,35 @@ const styles = StyleSheet.create({
   noticeBox: { flexDirection: "row", gap: 9, padding: 13, borderRadius: 14, backgroundColor: C.primarySoft, marginTop: 15, marginBottom: 9 },
   noticeText: { color: C.primaryDark, fontSize: 11, lineHeight: 17, flex: 1 },
   formFootnote: { color: C.subtle, fontSize: 11, lineHeight: 16, textAlign: "center", marginTop: 11 },
+  requestHeaderSummary: { flexDirection: "row", alignItems: "center", gap: 11, paddingTop: 8, paddingBottom: 13, marginBottom: 5 },
+  requestHeaderTitle: { color: C.ink, fontSize: 15, lineHeight: 21, fontWeight: "800", flexShrink: 1 },
+  requestHeaderMeta: { color: C.secondary, fontSize: 11, lineHeight: 16, fontWeight: "500" },
+  matchingSummaryCard: { flexDirection: "row", alignItems: "center", gap: 12, padding: 15, borderRadius: 20, backgroundColor: C.primarySoft, marginBottom: 11 },
+  matchingSummaryIcon: { width: 52, height: 52, alignItems: "center", justifyContent: "center" },
+  matchingSummaryPin: { width: 36, height: 36, borderRadius: 18, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" },
+  matchingSummaryTitle: { color: C.ink, fontSize: 14, fontWeight: "800" },
+  matchingSummaryText: { color: C.secondary, fontSize: 11, lineHeight: 16 },
+  cancelledSummaryCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 20, padding: 15, marginBottom: 11 },
+  requestProgressRow: { flexDirection: "row", alignItems: "flex-start", paddingVertical: 4, paddingHorizontal: 1 },
+  requestProgressItem: { flex: 1, minWidth: 0, alignItems: "center" },
+  requestProgressNodeRow: { width: "100%", height: 18, alignItems: "center", justifyContent: "center" },
+  requestProgressDot: { width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", zIndex: 1 },
+  requestProgressDotDone: { backgroundColor: C.primary, borderColor: C.primary },
+  requestProgressDotCurrent: { borderColor: C.primary, borderWidth: 2.2, backgroundColor: C.surface },
+  requestProgressConnector: { position: "absolute", left: "50%", right: "-50%", top: 8, height: 2, backgroundColor: C.line, zIndex: 0 },
+  requestProgressConnectorDone: { backgroundColor: C.primary },
+  requestProgressLabel: { color: C.subtle, fontSize: 9, lineHeight: 12, textAlign: "center", marginTop: 6, minHeight: 24 },
+  requestProgressLabelActive: { color: C.ink, fontWeight: "700" },
+  requestDetailsAccordion: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 20, marginBottom: 11, overflow: "hidden" },
+  requestDetailsAccordionToggle: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 11 },
+  requestDetailsAccordionTitle: { color: C.ink, fontSize: 13, fontWeight: "800" },
+  requestDetailsAccordionSummary: { color: C.secondary, fontSize: 10, lineHeight: 15 },
+  requestDetailsAccordionBody: { borderTopWidth: 1, borderTopColor: C.line, paddingHorizontal: 14, paddingVertical: 8 },
+  requestQuietActions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: 52, marginTop: 3, marginBottom: 10, borderTopWidth: 1, borderTopColor: C.line },
+  requestQuietAction: { flex: 1, minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 5 },
+  requestCancelLink: { minHeight: 48, alignItems: "center", justifyContent: "center", marginTop: -8, marginBottom: 4 },
+  requestQuietActionText: { color: C.primary, fontSize: 11, fontWeight: "700" },
+  requestQuietDangerText: { color: C.danger, fontSize: 11, fontWeight: "700" },
   detailIntro: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, marginBottom: 8 },
   detailCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 17, padding: 15, marginBottom: 11 },
   progressSteps: { marginTop: 17, paddingLeft: 2 },
