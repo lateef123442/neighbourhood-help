@@ -162,12 +162,7 @@ function formatNaira(amountMinor: number): string {
 }
 function servicePriceLabel(_service: Service): string { return "Set your own budget"; }
 const QUOTE_FIRST_SERVICE_IDS = new Set(["electrical", "plumbing", "moving"]);
-const SERVICE_ARRIVAL_GUIDES: Record<string, string> = {
-  gas: "~30 min", water: "~40 min", laundry: "Next day", cleaning: "Same day",
-  electrical: "~1 hr", plumbing: "~1 hr", market: "~1 hr", parcel: "~45 min",
-  moving: "Book ahead", waste: "Same day",
-};
-const SERVICE_PRICE_GUIDES: Record<string, { min: number; max: number; sampleLabel?: string }> = {
+> = {
   gas: { min: 16000, max: 19000, sampleLabel: "12.5 kg" },
   water: { min: 2000, max: 3000, sampleLabel: "2 bottles" },
   waste: { min: 1200, max: 3000 },
@@ -265,10 +260,15 @@ function LiveHelperWorkspaceScreen(props: {
         <Text style={styles.cardTitle}>{offer.task_title}</Text><Text style={styles.cardSub}>{offerLabel(offer)}</Text><Text style={styles.cardSub}>{offer.description}</Text><Text style={styles.smallMuted}>{offer.preferred_window}{offer.scheduled_at ? ` · ${new Date(offer.scheduled_at).toLocaleString()}` : ""}</Text>
         <AppButton label="Chat with customer" icon="chatbubble-ellipses-outline" variant="secondary" compact onPress={() => props.onOpenChat(offer.offer_id)} />
         <View style={{ marginTop: 12, padding: 13, borderRadius: 14, backgroundColor: C.primarySoft, gap: 5 }}>
-          <Text style={styles.sectionTitle}>{offer.current_offer_by === "helper" ? "Your counteroffer" : "Customer's opening offer"}</Text>
-          <Text style={{ color: C.primary, fontSize: 22, fontWeight: "800" }}>{formatNaira(offer.current_offer_minor ?? offer.customer_budget_minor ?? 0)}</Text>
-          {offer.current_offer_message ? <Text style={styles.cardSub}>{offer.current_offer_message}</Text> : null}
-          {offer.current_offer_by === "helper" ? <Text style={styles.formFootnote}>Your price has been sent. The customer must accept or send a counteroffer.</Text> : <Text style={styles.formFootnote}>Accept this amount or enter the amount you would like to charge. The customer decides whether to accept.</Text>}
+          {offer.current_offer_minor == null && offer.customer_budget_minor == null ? <>
+            <Text style={styles.sectionTitle}>Quote requested — no opening amount</Text>
+            <Text style={styles.formFootnote}>Review the job details, then send your price in the private chat. The customer must agree before the job is assigned.</Text>
+          </> : <>
+            <Text style={styles.sectionTitle}>{offer.current_offer_by === "helper" ? "Your counteroffer" : "Customer's opening offer"}</Text>
+            <Text style={{ color: C.primary, fontSize: 22, fontWeight: "800" }}>{formatNaira(offer.current_offer_minor ?? offer.customer_budget_minor ?? 0)}</Text>
+            {offer.current_offer_message ? <Text style={styles.cardSub}>{offer.current_offer_message}</Text> : null}
+            {offer.current_offer_by === "helper" ? <Text style={styles.formFootnote}>Your price has been sent. The customer must accept or send a counteroffer.</Text> : <Text style={styles.formFootnote}>Discuss the job and submit your price in the private chat. The customer decides whether to accept.</Text>}
+          </>}
         </View>
         <Text style={styles.formFootnote}>{offer.current_offer_by === "helper" ? "Your counteroffer is waiting for the customer." : "Discuss the job and send a different price in the private chat."}</Text>
         <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
@@ -1265,7 +1265,7 @@ function NativeApp() {
   const patchRequest = (id: string, patch: Partial<ServiceRequest>) => {
     setState((previous) => ({ ...previous, requests: previous.requests.map((item) => item.id === id ? { ...item, ...patch } : item) }));
   };
-  const createRequest = async (input: { serviceId: string; description: string; area: string; address: string; preferredWindow: string; scheduledAt?: string; budgetMinor: number; location: GeoPoint }) => {
+  const createRequest = async (input: { serviceId: string; description: string; area: string; address: string; preferredWindow: string; scheduledAt?: string; budgetMinor?: number; location: GeoPoint }) => {
     if (!input.location) throw new Error("Allow location access to submit a service request.");
     const authProfile = await getCurrentAuthProfile();
     let request: ServiceRequest;
@@ -1275,7 +1275,7 @@ function NativeApp() {
         id: saved.id, serviceId: saved.service_id, taskTitle: saved.task_title, description: saved.description,
         area: saved.area, address: saved.address_snapshot.address, preferredWindow: saved.preferred_window,
         scheduledAt: saved.scheduled_at ?? undefined, requestedOn: "Just now", status: saved.status, paymentState: saved.payment_state ?? "unpaid",
-        helperId: null, completionCode: null, customerBudgetMinor: saved.customer_budget_minor ?? input.budgetMinor, agreedPriceMinor: null, agreedCurrency: "NGN", customerLocation: input.location, trackingProgress: 0,
+        helperId: null, completionCode: null, customerBudgetMinor: saved.customer_budget_minor ?? input.budgetMinor ?? null, agreedPriceMinor: null, agreedCurrency: "NGN", customerLocation: input.location, trackingProgress: 0,
       };
     } else {
       const service = serviceFor(input.serviceId);
@@ -1285,7 +1285,7 @@ function NativeApp() {
         taskTitle: input.description.trim() ? input.description.trim().slice(0, 54) : service.name,
         description: input.description.trim() || service.description, area: state.area, address: input.address.trim(),
         preferredWindow: input.preferredWindow, scheduledAt: input.scheduledAt, requestedOn: "Just now", status: "matching",
-        helperId: null, completionCode: String(Math.floor(100000 + Math.random() * 900000)), customerBudgetMinor: input.budgetMinor, agreedPriceMinor: null, agreedCurrency: "NGN",
+        helperId: null, completionCode: String(Math.floor(100000 + Math.random() * 900000)), customerBudgetMinor: input.budgetMinor ?? null, agreedPriceMinor: null, agreedCurrency: "NGN",
         customerLocation: input.location, trackingProgress: 0,
       };
       Alert.alert("Demo request", "This request is saved only on this device. Sign in with a verified account to submit it to the live service.");
@@ -1691,7 +1691,6 @@ function NativeApp() {
         <View style={styles.catalogueGrid}>
           {filtered.map((service) => {
             const quoteFirst = QUOTE_FIRST_SERVICE_IDS.has(service.id);
-            const arrival = SERVICE_ARRIVAL_GUIDES[service.id] ?? "Check availability";
             return <Pressable accessibilityRole="button" key={service.id} onPress={() => startCompose(service.id)} style={({ pressed }) => [styles.catalogueCard, pressed && styles.pressed]}>
               <View style={styles.catalogueCardTop}>
                 <ServiceIcon service={service} size={19} />
@@ -1704,13 +1703,12 @@ function NativeApp() {
                 <View style={[styles.catalogueModeBadge, quoteFirst ? styles.catalogueModeQuote : styles.catalogueModeOffer]}>
                   <Text style={[styles.catalogueModeText, quoteFirst ? styles.catalogueModeTextQuote : styles.catalogueModeTextOffer]}>{quoteFirst ? "Quote first" : "Offer price"}</Text>
                 </View>
-                <Text style={styles.catalogueArrival}>{arrival}</Text>
               </View>
             </Pressable>;
           })}
         </View>
         {!filtered.length ? <EmptyState icon="search-outline" title="No services found" detail="Try a different search or choose another category." action="Clear search" onAction={() => { setCatalogueQuery(""); setCatalogueCategory("All"); }} /> : null}
-        <Text style={styles.catalogueFootnote}>Arrival times are typical guides, not confirmed ETAs. Your final price is agreed with the helper before payment.</Text>
+        <Text style={styles.catalogueFootnote}>Your helper will confirm availability and arrival timing after responding to your request.</Text>
       </ScrollView>
     </View>;
   };
@@ -2966,11 +2964,10 @@ function SupportComposer({ onSend, initialMessage = "", onMessageConsumed }: { o
   return <View style={styles.composerRow}><TextInput accessibilityLabel="Write a support message" value={message} onChangeText={updateMessage} placeholder="Write a message..." placeholderTextColor={C.subtle} style={styles.composerInput} multiline /><Pressable accessibilityRole="button" accessibilityLabel="Send support message" accessibilityState={{ disabled: !message.trim() || sending }} disabled={!message.trim() || sending} onPress={sendMessage} style={[styles.sendButton, (!message.trim() || sending) && styles.buttonDisabled]}><Ionicons name="arrow-up" size={19} color="#FFFFFF" /></Pressable></View>;
 }
 
-function ComposeScreen(props: { initialServiceId: string | null; addresses: string[]; area: string; liveAccount?: boolean; onBack: () => void; onCreate: (input: { serviceId: string; description: string; area: string; address: string; preferredWindow: string; scheduledAt?: string; budgetMinor: number; location: GeoPoint }) => void | Promise<void> }) {
+function ComposeScreen(props: { initialServiceId: string | null; addresses: string[]; area: string; liveAccount?: boolean; onBack: () => void; onCreate: (input: { serviceId: string; description: string; area: string; address: string; preferredWindow: string; scheduledAt?: string; budgetMinor?: number; location: GeoPoint }) => void | Promise<void> }) {
   const serviceId = props.initialServiceId ?? SERVICES[0].id;
   const selectedService = serviceFor(serviceId);
   const quoteFirst = QUOTE_FIRST_SERVICE_IDS.has(serviceId);
-  const priceGuide = SERVICE_PRICE_GUIDES[serviceId];
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [description, setDescription] = useState("");
   const [budgetInput, setBudgetInput] = useState("");
@@ -3024,21 +3021,10 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
   const scheduledAt = scheduleMode === "asap" ? undefined : (scheduleMode === "today-5pm" ? todayAtFive().toISOString() : scheduledDate.toISOString());
   const parsedBudget = Number(budgetInput.replace(/[\s,]/g, "").trim());
   const budgetMinor = Number.isFinite(parsedBudget) && parsedBudget > 0 ? Math.round(parsedBudget * 100) : 0;
-  const priceMidpoint = priceGuide ? Math.round(((priceGuide.min + priceGuide.max) / 2) / 500) * 500 : null;
-  const quickPriceOptions = priceGuide ? [...new Set([priceGuide.min, priceMidpoint ?? priceGuide.min, priceGuide.max])] : [];
-  const enteredOfferNaira = budgetMinor / 100;
-  const priceGaugePosition = priceGuide && budgetMinor > 0
-    ? Math.max(0, Math.min(100, ((enteredOfferNaira - priceGuide.min) / Math.max(1, priceGuide.max - priceGuide.min)) * 100))
-    : 50;
 
   const submitRequest = async () => {
-    // TODO(backend): Add a quote-request contract that does not require customerBudgetMinor.
-    if (quoteFirst) {
-      Alert.alert("Quote request not available yet", "The current request API requires an opening offer of at least ₦100. The quote-first screen is ready, but the backend needs a quote request path before it can submit without a price. No request has been sent.");
-      return;
-    }
     if (submitLock.current) return;
-    if (budgetMinor < 10000) {
+    if (!quoteFirst && budgetMinor < 10000) {
       Alert.alert("Enter your opening offer", "Set an opening offer of at least ₦100. A helper can accept it or suggest another amount.");
       return;
     }
@@ -3054,7 +3040,7 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
     submitLock.current = true;
     setSubmitting(true);
     try {
-      await props.onCreate({ serviceId, description: finalDescription, area: locationArea || props.area || "Current location", address: address.trim(), preferredWindow, scheduledAt, budgetMinor, location });
+      await props.onCreate({ serviceId, description: finalDescription, area: locationArea || props.area || "Current location", address: address.trim(), preferredWindow, scheduledAt, budgetMinor: quoteFirst ? undefined : budgetMinor, location });
     } catch (error) {
       submitLock.current = false;
       setSubmitting(false);
@@ -3163,13 +3149,7 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
         <Text style={styles.sectionTitle}>Your offer</Text>
         <Text style={styles.cardSub}>Set an opening price. A helper can accept it or suggest another amount.</Text>
         <View style={styles.offerInputRow}><Text style={styles.offerCurrency}>₦</Text><TextInput accessibilityLabel="Your opening offer in naira" value={budgetInput} onChangeText={(value) => setBudgetInput(value.replace(/[^0-9.,]/g, ""))} keyboardType="decimal-pad" placeholder="4,000" placeholderTextColor={C.subtle} style={styles.offerInput} /><Text style={styles.offerInputSuffix}>NGN</Text></View>
-        {priceGuide ? <>
-          <Text style={styles.priceGuideText}>Typical in {locationArea || props.area || "your area"}: {formatNaira(priceGuide.min * 100)} – {formatNaira(priceGuide.max * 100)}{priceGuide.sampleLabel ? ` · ${priceGuide.sampleLabel}` : ""}</Text>
-          <View style={styles.priceGaugeTrack}><View style={[styles.priceGaugeFill, { width: `${priceGaugePosition}%` }]} /><View style={[styles.priceGaugeMarker, { left: `${priceGaugePosition}%` }]} /></View>
-          <View style={styles.priceGaugeLabels}><Text style={styles.smallMuted}>May be slow</Text><Text style={styles.priceGaugeFair}>Fair</Text><Text style={styles.smallMuted}>Quick</Text></View>
-          <View style={styles.quickPriceWrap}>{quickPriceOptions.map((value) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: budgetInput.replace(/[,\s]/g, "") === String(value) }} onPress={() => setBudgetInput(String(value))} style={[styles.quickPriceChip, budgetInput.replace(/[,\s]/g, "") === String(value) && styles.quickPriceChipActive]}><Text style={[styles.quickPriceText, budgetInput.replace(/[,\s]/g, "") === String(value) && styles.quickPriceTextActive]}>{formatNaira(value * 100)}</Text></Pressable>)}</View>
-          <Text style={styles.formFootnote}>Sample guide from the service playbook. Replace with verified local price data before launch.</Text>
-        </> : <Text style={styles.formFootnote}>For market shopping, agree the helper's service fee separately from your shopping spending limit.</Text>}
+        <Text style={styles.formFootnote}>Your helper will review the details and suggest a price. You can discuss and agree it before any work begins.</Text>
       </View>}
       <View style={styles.detailCard}>
         <Text style={styles.sectionTitle}>Summary</Text>
@@ -3181,7 +3161,7 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
       </View>
       {!location ? <View style={styles.backendDependencyNote}><Ionicons name="information-circle-outline" size={18} color={C.amber} /><Text style={styles.backendDependencyText}>The saved address is ready, but the current request API still requires device GPS coordinates to send. Use “Use my current location” on the previous step for now.</Text></View> : null}
       <View style={styles.priceTrustNote}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.sectionTitle}>No payment is due now</Text><Text style={styles.noticeText}>You agree the final price with the helper. Payment is requested only after the service is completed and you confirm it.</Text></View></View>
-      {quoteFirst ? <AppButton label="Request a quote" icon="arrow-forward" onPress={() => { void submitRequest(); }} /> : <AppButton label={submitting ? "Sending request…" : "Send request"} icon="arrow-forward" loading={submitting} disabled={submitting || !location || !address.trim() || budgetMinor < 10000} onPress={() => { void submitRequest(); }} />}
+      {quoteFirst ? <AppButton label={submitting ? "Sending request…" : "Request a quote"} icon="arrow-forward" loading={submitting} disabled={submitting || !location || !address.trim()} onPress={() => { void submitRequest(); }} /> : <AppButton label={submitting ? "Sending request…" : "Send request"} icon="arrow-forward" loading={submitting} disabled={submitting || !location || !address.trim() || budgetMinor < 10000} onPress={() => { void submitRequest(); }} />}
       <Text style={styles.formFootnote}>{props.liveAccount ? "Your request will be sent to nearby approved helpers after submission." : "Local preview only. No helper will receive this request on another device."}</Text>
     </ScrollView>
   </KeyboardAvoidingView>;
@@ -3498,7 +3478,7 @@ function CustomerPriceNegotiationPanel(props: {
   return <View style={styles.detailCard}>
     <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Agree on the price</Text><Pressable accessibilityRole="button" accessibilityLabel="Refresh price offers" onPress={props.onRefresh} style={styles.iconButton}><Ionicons name="refresh-outline" size={18} color={C.primary} /></Pressable></View>
     {negotiation?.customer_budget_minor ? <View style={styles.priceOfferCard}><Text style={styles.smallMuted}>YOUR OPENING OFFER</Text><Text style={styles.priceOfferAmount}>{formatNaira(negotiation.customer_budget_minor)}</Text></View> : null}
-    {props.loading || !negotiation ? <View style={styles.negotiationLoading}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading helper price offers…</Text></View> : negotiation.offers.length === 0 ? <Text style={styles.cardSub}>We're finding approved nearby helpers. They can accept your offer or suggest another amount.</Text> : negotiation.offers.map((offer) => {
+    {props.loading || !negotiation ? <View style={styles.negotiationLoading}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading helper price offers…</Text></View> : negotiation.offers.length === 0 ? <Text style={styles.cardSub}>We're finding approved nearby helpers. They'll review your request and send a price for you to discuss before work begins.</Text> : negotiation.offers.map((offer) => {
       const proposal = offer.current_proposal;
       const helperHasCountered = proposal?.sender_role === "helper" && proposal.status === "pending";
       const customerWaiting = proposal?.sender_role === "customer" && proposal.status === "pending";
@@ -3518,8 +3498,8 @@ function CustomerPriceNegotiationPanel(props: {
           </View> : <View style={styles.counterSuggestedPrice}><Text style={styles.counterComparisonLabel}>SUGGESTED PRICE</Text><Text style={styles.counterComparisonValue}>{formatNaira(proposal.amount_minor)}</Text></View>}
           {difference != null ? <Text style={styles.counterDifference}>{difference > 0 ? "+" : difference < 0 ? "−" : ""}{formatNaira(Math.abs(difference))} compared with your offer</Text> : null}
           {proposal.message ? <Text style={styles.counterHelperReason}>“{proposal.message}”</Text> : null}
-        </> : <Text style={styles.cardSub}>The helper can accept your offer or suggest another amount.</Text>}
-        {helperHasCountered ? <Text style={styles.formFootnote}>Review the suggestion and accept it or send a counteroffer in the private chat.</Text> : customerWaiting ? <Text style={styles.formFootnote}>Your counteroffer has been sent. Continue the discussion in the private chat.</Text> : <Text style={styles.formFootnote}>You can discuss the details here before agreeing on the price.</Text>}
+        </> : <Text style={styles.cardSub}>{negotiation.customer_budget_minor == null ? "The helper is reviewing your request. They can send a quote in the private chat for you to review." : "The helper can accept your offer or suggest another amount."}</Text>}
+        {helperHasCountered ? <Text style={styles.formFootnote}>Review the suggestion and accept it or send a counteroffer in the private chat.</Text> : customerWaiting ? <Text style={styles.formFootnote}>Your counteroffer has been sent. Continue the discussion in the private chat.</Text> : <Text style={styles.formFootnote}>{negotiation.customer_budget_minor == null ? "No price has been set. Wait for the helper's quote, then accept or discuss a different amount." : "You can discuss the details here before agreeing on the price."}</Text>}
         <AppButton label="Open private chat" icon="chatbubble-ellipses-outline" variant="secondary" compact onPress={() => props.onOpenChat(offer.request_offer_id)} />
         <View style={styles.counterOfferNotice}><Ionicons name="shield-checkmark-outline" size={15} color={C.primary} /><Text style={styles.counterOfferNoticeText}>Other helpers can still accept your first offer while you decide.</Text></View>
       </View>;

@@ -23,9 +23,12 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.5.6
-      - name: Type-check helper and NIN verification functions
+      - name: Type-check request, helper-job and verification functions
         run: >-
           deno check --node-modules-dir=auto
+          supabase/functions/neighbourhood-help-requests/index.ts
+          supabase/functions/neighbourhood-help-helper-jobs/index.ts
+          supabase/functions/neighbourhood-help-price-negotiation/index.ts
           supabase/functions/neighbourhood-help-helper-applications/index.ts
           supabase/functions/neighbourhood-help-verification-review/index.ts
           supabase/functions/neighbourhood-help-nin-verification/index.ts

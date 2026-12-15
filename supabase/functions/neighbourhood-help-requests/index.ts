@@ -155,8 +155,10 @@ Deno.serve(async (request: Request) => {
   const latitude = input.latitude;
   const longitude = input.longitude;
   const customerBudgetMinor = input.customerBudgetMinor;
-  if (typeof customerBudgetMinor !== "number" || !Number.isSafeInteger(customerBudgetMinor) || customerBudgetMinor < 10000 || customerBudgetMinor > 100000000000) {
-    return json({ error: { code: "INVALID_CUSTOMER_BUDGET", message: "Enter a service budget of at least ₦100. No payment is taken at this stage." } }, 400);
+  if (customerBudgetMinor !== undefined && customerBudgetMinor !== null
+      && (typeof customerBudgetMinor !== "number" || !Number.isSafeInteger(customerBudgetMinor)
+        || customerBudgetMinor < 10000 || customerBudgetMinor > 100000000000)) {
+    return json({ error: { code: "INVALID_CUSTOMER_BUDGET", message: "Enter a valid opening offer of at least ₦100, or leave it blank to request a quote." } }, 400);
   }
   if (!serviceId || !area || !address || address.length < 5 || !preferredWindow || description.length > 2000) return json({ error: { code: "INVALID_REQUEST_INPUT", message: "Check the service, neighbourhood, address and preferred time." } }, 400);
   if (typeof latitude !== "number" || typeof longitude !== "number" || !Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
@@ -181,7 +183,7 @@ Deno.serve(async (request: Request) => {
     }
   }
   if (areaLookupError || !areaRow?.active) return json({ error: { code: "LOCATION_NOT_SUPPORTED", message: "We could not use this neighbourhood yet. Refresh your location and try again." } }, 409);
-  const { data, error } = await admin.rpc("create_customer_service_request", { p_customer_id: authData.user.id, p_service_id: serviceId, p_area_name: area, p_description: description, p_address: address, p_preferred_window: preferredWindow, p_scheduled_at: scheduledAt, p_idempotency_key: idempotencyKey, p_customer_budget_minor: customerBudgetMinor });
+  const { data, error } = await admin.rpc("create_customer_service_request", { p_customer_id: authData.user.id, p_service_id: serviceId, p_area_name: area, p_description: description, p_address: address, p_preferred_window: preferredWindow, p_scheduled_at: scheduledAt, p_idempotency_key: idempotencyKey, p_customer_budget_minor: customerBudgetMinor ?? null });
   if (error) {
     console.error("Request creation failed", { code: error.code, message: error.message }); const message = error.message ?? "";
     if (message.includes("IDEMPOTENCY_KEY_REUSED")) return json({ error: { code: "IDEMPOTENCY_KEY_REUSED", message: "This request key was already used with different details." } }, 409);
@@ -197,7 +199,7 @@ Deno.serve(async (request: Request) => {
   const createdRequestId = createdBody?.data?.id;
   if (typeof createdRequestId === "string") {
     const { error: locationSaveError } = await admin.from("service_requests")
-      .update({ customer_latitude: latitude, customer_longitude: longitude, location_updated_at: new Date().toISOString(), customer_budget_minor: customerBudgetMinor })
+      .update({ customer_latitude: latitude, customer_longitude: longitude, location_updated_at: new Date().toISOString(), customer_budget_minor: customerBudgetMinor ?? null })
       .eq("id", createdRequestId).eq("customer_id", authData.user.id);
     if (locationSaveError) {
       console.error("Customer request location could not be saved", { requestId: createdRequestId, code: locationSaveError.code, message: locationSaveError.message });
@@ -212,7 +214,7 @@ Deno.serve(async (request: Request) => {
       const responseBody = result.body as { data?: Record<string, unknown> };
       if (responseBody.data) {
         responseBody.data.payment_state = paymentRow.payment_state;
-        responseBody.data.customer_budget_minor = customerBudgetMinor;
+        responseBody.data.customer_budget_minor = customerBudgetMinor ?? null;
         responseBody.data.agreed_price_minor = null;
         responseBody.data.agreed_currency = "NGN";
       }
