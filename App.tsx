@@ -156,68 +156,12 @@ function displayPersonName(raw?: string, fallback = "Neighbour"): string {
 function displayPersonInitials(raw?: string, fallback = "N"): string {
   return displayPersonName(raw, fallback).split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
 }
-function requestDetailValue(request: ServiceRequest, label: string): string {
-  const source = `${request.description ?? ""}. ${request.taskTitle ?? ""}`;
-  const match = source.match(new RegExp(`(?:^|[.\\n])\\s*${label}:\\s*([\\s\\S]*?)(?=\\.\\s*[A-Z][A-Za-z /]*:|$)`, "i"));
-  return match?.[1]?.trim() ?? "";
-}
 function displayRequestTitle(request: ServiceRequest): string {
-  const service = serviceFor(request.serviceId).name;
-  const read = (label: string) => requestDetailValue(request, label);
-  if (request.serviceId === "gas") {
-    const size = read("Cylinder size");
-    const quantity = read("Quantity").match(/\d+/)?.[0];
-    if (size) return `${service} · ${size}${quantity ? ` × ${quantity}` : ""}`;
-  }
-  if (request.serviceId === "water") {
-    const waterType = read("Water type");
-    const container = read("Container").replace(/^Dispenser bottle\s*[·-]\s*/i, "");
-    const quantity = read("Quantity").match(/\d+/)?.[0];
-    const details = [waterType, container ? `${container}${quantity ? ` × ${quantity}` : ""}` : ""].filter(Boolean);
-    if (details.length) return `${service} · ${details.join(" · ")}`;
-  }
-  if (request.serviceId === "laundry") {
-    const laundry = read("Laundry service");
-    const size = read("Bag size");
-    if (laundry || size) return `${service}${laundry ? ` · ${laundry}` : ""}${size ? ` · ${size} bag` : ""}`;
-  }
-  if (request.serviceId === "cleaning") {
-    const place = read("Place type");
-    const clean = read("Clean type");
-    if (place || clean) return `${service}${place ? ` · ${place}` : ""}${clean ? ` · ${clean}` : ""}`;
-  }
-  if (request.serviceId === "waste") {
-    const type = read("Waste type");
-    const count = read("Number of bags/items").match(/\d+/)?.[0];
-    if (type || count) return `${service}${type ? ` · ${type}` : ""}${count ? ` × ${count}` : ""}`;
-  }
-  if (request.serviceId === "market") {
-    const list = read("Shopping list");
-    const firstItem = list.split(";")[0]?.replace(/\s*\([^)]*\)\s*$/, "").trim();
-    if (firstItem) return `${service} · ${firstItem}${list.includes(";") ? " + more" : ""}`;
-  }
-  // taskTitle is historically populated from the free-text description; never surface it as a heading.
-  return service;
-}
-function displayRequestAddress(request: ServiceRequest): string {
-  const raw = (request.address ?? "").trim();
-  const plusCodePattern = /\b[23456789CFGHJMPQRVWX]{2,8}\+[23456789CFGHJMPQRVWX]{2,3}\b/gi;
-  const readable = raw.replace(plusCodePattern, "").split(",").map((part) => part.trim()).filter(Boolean).join(", ").trim();
-  return readable || (request.area ?? "").trim() || "Location not available";
-}
-function requestScheduleLabel(request: ServiceRequest): string {
-  const scheduled = request.scheduledAt ? new Date(request.scheduledAt) : null;
-  if (scheduled && Number.isFinite(scheduled.getTime())) {
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    const target = new Date(scheduled); target.setHours(0, 0, 0, 0);
-    const dayOffset = Math.round((target.getTime() - today.getTime()) / 86400000);
-    const dayLabel = dayOffset === 0 ? "Today" : dayOffset === 1 ? "Tomorrow" : scheduled.toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short" });
-    return `${dayLabel} · ${scheduled.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit", hour12: true }).toUpperCase()}`;
-  }
-  const preferred = (request.preferredWindow ?? "").trim();
-  if (!preferred || /as soon as available|as soon as possible|\basap\b/i.test(preferred)) return "Today · As soon as possible";
-  if (/^(today|tomorrow)\s*[·-]/i.test(preferred)) return preferred.replace("-", "·");
-  return `Today · ${preferred}`;
+  const service = serviceFor(request.serviceId).shortName;
+  const title = (request.taskTitle ?? "").trim();
+  const internalId = /^[0-9a-f-]{20,}$/i.test(title) || /^NH[-_]/i.test(title);
+  if (!title || title.includes("@") || internalId || title.toLowerCase() === service.toLowerCase()) return service;
+  return title.toLowerCase().includes(service.toLowerCase()) ? title : service + " · " + title;
 }
 function ScreenHeading(props: { title: string; subtitle?: string; right?: React.ReactNode }) {
   return <View style={styles.screenHeading}><View style={{ flex: 1 }}><Text style={styles.screenTitle}>{props.title}</Text>{props.subtitle ? <Text style={styles.screenSubtitle}>{props.subtitle}</Text> : null}</View>{props.right}</View>;
@@ -766,20 +710,6 @@ function NativeApp() {
       void refreshRequestChats();
     } catch (error) { Alert.alert("Message not sent", error instanceof Error ? error.message : "Please try again."); throw error; }
     finally { setRequestChatSending(false); }
-  };
-  const acceptPriceForCustomerRequest = async (requestId: string, requestOfferId: string) => {
-    await acceptNegotiatedPrice(requestOfferId);
-    const rows = await getCustomerRequests();
-    const latest = rows.find((row) => row.id === requestId);
-    if (latest) patchRequest(latest.id, mapRemoteCustomerRequest(latest));
-    await refreshPriceNegotiation(requestId);
-    void refreshRequestChats();
-    Alert.alert("Price agreed", "The agreed price is now locked. No payment is due until the service is completed and you confirm it.");
-  };
-  const counterPriceForCustomerRequest = async (requestId: string, requestOfferId: string, amountMinor: number) => {
-    await sendPriceCounterOffer(requestOfferId, amountMinor);
-    await refreshPriceNegotiation(requestId);
-    void refreshRequestChats();
   };
   const acceptPriceInChat = async () => {
     if (!activeRequestChat) return;
@@ -1838,32 +1768,98 @@ function NativeApp() {
     const topicOptions = ["Payment issue", "Change my request", "Report a helper", "Something else"];
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <ScreenHeading title="Messages" subtitle="Stay in touch about your services and get support." />
-        <View style={styles.messageSegments}>
-          {(["all", "chats", "support"] as const).map((filter) => <Pressable accessibilityRole="button" accessibilityState={{ selected: messageFilter === filter }} key={filter} onPress={() => setMessageFilter(filter)} style={[styles.messageSegment, messageFilter === filter && styles.messageSegmentActive]}><Text style={[styles.messageSegmentText, messageFilter === filter && styles.messageSegmentTextActive]}>{filter === "all" ? "All" : filter === "chats" ? "Helpers" : "Support"}</Text></Pressable>)}
+        <View style={{ paddingTop: 4, gap: 6 }}>
+          <Text style={{ color: C.ink, fontSize: 27, fontWeight: "800" }}>Your inbox</Text>
+          <Text style={{ color: C.secondary, fontSize: 13, lineHeight: 20 }}>Private conversations with helpers and messages from support, all in one place.</Text>
+          <View style={{ flexDirection: "row", gap: 9, marginTop: 10 }}>
+            <View style={{ flex: 1, borderRadius: 15, padding: 13, backgroundColor: C.primarySoft, gap: 3 }}>
+              <Text style={{ color: C.primary, fontSize: 21, fontWeight: "800" }}>{requestChats.length}</Text>
+              <Text style={{ color: C.secondary, fontSize: 11, fontWeight: "700" }}>HELPER CHATS</Text>
+            </View>
+            <View style={{ flex: 1, borderRadius: 15, padding: 13, backgroundColor: C.surfaceMuted, gap: 3 }}>
+              <Text style={{ color: C.ink, fontSize: 21, fontWeight: "800" }}>{remoteCases.length}</Text>
+              <Text style={{ color: C.secondary, fontSize: 11, fontWeight: "700" }}>SUPPORT CASES</Text>
+            </View>
+          </View>
         </View>
-        {messageFilter !== "support" ? <RequestChatsList chats={requestChats} loading={requestChatsLoading} onRefresh={() => { void refreshRequestChats(); }} onOpen={(offerId) => { void openRequestChat(offerId); }} /> : null}
-        {messageFilter !== "chats" ? <>
-          <SectionHeading title="Support" />
-          <Text style={styles.messageSectionSub}>Support is separate from your private chats with helpers.</Text>
-          <View style={styles.supportTopicsGrid}>{topicOptions.map((topic) => <Pressable accessibilityRole="button" key={topic} onPress={() => { setSupportTopicDraft(topic + ": "); setMessageFilter("support"); }} style={styles.supportTopicChip}><Text style={styles.supportTopicText}>{topic}</Text><Ionicons name="chevron-forward" size={13} color={C.primary} /></Pressable>)}</View>
-          {remoteCases.length ? <>
-            <SectionHeading title="Your support cases" />
-            {remoteCases.map((item) => {
-              const request = state.requests.find((candidate) => candidate.id === item.requestId);
-              const selected = item.id === selectedCaseId;
-              return <Pressable accessibilityRole="button" key={item.id} onPress={() => setActiveSupportCaseId(item.id)} style={({ pressed }) => [styles.supportCaseCard, pressed && styles.pressed, selected && styles.supportCaseSelected]}>
-                <View style={{ flex: 1 }}><Text style={styles.cardTitle}>{item.category.replaceAll("_", " ")}</Text><Text style={styles.cardSub}>{request?.taskTitle ?? (item.requestId || "General support")}</Text><Text style={styles.smallMuted}>Created {formatTime(item.createdAt)} · {item.status.replaceAll("_", " ")}</Text></View>
-                <Ionicons name={selected ? "chevron-down" : "chevron-forward"} size={17} color={C.subtle} />
-              </Pressable>;
-            })}
-          </> : null}
-          <View style={styles.supportConversationHeader}><Text style={styles.sectionTitle}>{selectedCaseId ? "Support conversation" : "Start a support conversation"}</Text><View style={styles.supportOnlinePill}><View style={styles.supportOnlineDot} /><Text style={styles.supportOnlineText}>Support</Text></View></View>
-          {liveMessages.map((message) => <View key={message.id} style={[styles.supportMessageBubble, message.author_id === currentAuthUserId && styles.supportMessageMine]}><Text style={styles.supportMessageAuthor}>{message.author_id === currentAuthUserId ? "You" : "Support"} · {new Date(message.created_at).toLocaleString()}</Text><Text style={styles.supportMessageText}>{message.body}</Text></View>)}
-          {!liveMessages.length ? <Text style={styles.messageSectionSub}>{selectedCaseId ? "No messages in this case yet. Send the support team a message below." : "Send your first message to create a support case."}</Text> : null}
-          <SupportComposer initialMessage={supportTopicDraft} onMessageConsumed={() => setSupportTopicDraft("")} onSend={(message) => { void sendSupportInboxMessage(message); }} />
-          <Text style={styles.formFootnote}>Helper conversations stay inside the app. Support messages are handled separately by the Neighbourhood Help support team.</Text>
-        </> : null}
+        <View style={[styles.messageSegments, { marginTop: 18, marginBottom: 16 }]}>
+          {(["all", "chats", "support"] as const).map((filter) => (
+            <Pressable accessibilityRole="button" accessibilityState={{ selected: messageFilter === filter }} key={filter} onPress={() => setMessageFilter(filter)}
+              style={[styles.messageSegment, { flex: 1, alignItems: "center" }, messageFilter === filter && styles.messageSegmentActive]}>
+              <Text style={[styles.messageSegmentText, messageFilter === filter && styles.messageSegmentTextActive]}>{filter === "all" ? "All messages" : filter === "chats" ? "Helpers" : "Support"}</Text>
+            </Pressable>
+          ))}
+        </View>
+        {messageFilter !== "support" ? (
+          <View style={{ gap: 10 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+              <View><Text style={styles.sectionTitle}>Helper conversations</Text><Text style={styles.messageSectionSub}>Discuss the service and agreed price privately.</Text></View>
+              <Pressable accessibilityRole="button" accessibilityLabel="Refresh helper conversations" onPress={() => { void refreshRequestChats(); }} style={{ padding: 8 }}><Ionicons name="refresh-outline" size={19} color={C.primary} /></Pressable>
+            </View>
+            <RequestChatsList chats={requestChats} loading={requestChatsLoading} onRefresh={() => { void refreshRequestChats(); }} onOpen={(offerId) => { void openRequestChat(offerId); }} />
+          </View>
+        ) : null}
+        {messageFilter !== "chats" ? (
+          <View style={{ gap: 11, marginTop: messageFilter === "all" ? 22 : 0 }}>
+            <View style={{ gap: 5 }}>
+              <Text style={styles.sectionTitle}>Neighbourhood Help support</Text>
+              <Text style={styles.messageSectionSub}>For payment questions, service problems, safety concerns or account help.</Text>
+            </View>
+            <View style={styles.supportTopicsGrid}>
+              {topicOptions.map((topic) => (
+                <Pressable accessibilityRole="button" key={topic} onPress={() => { setSupportTopicDraft(topic + ": "); setMessageFilter("support"); }}
+                  style={[styles.supportTopicChip, { minHeight: 42, borderRadius: 13 }]}>
+                  <Text style={styles.supportTopicText}>{topic}</Text><Ionicons name="chevron-forward" size={13} color={C.primary} />
+                </Pressable>
+              ))}
+            </View>
+            {remoteCases.length ? (
+              <View style={{ gap: 9 }}>
+                <SectionHeading title="Your support cases" />
+                {remoteCases.map((item) => {
+                  const request = state.requests.find((candidate) => candidate.id === item.requestId);
+                  const selected = item.id === selectedCaseId;
+                  return <Pressable accessibilityRole="button" key={item.id} onPress={() => setActiveSupportCaseId(item.id)}
+                    style={({ pressed }) => [styles.supportCaseCard, { borderRadius: 16, padding: 14, borderColor: selected ? C.primary : C.line, backgroundColor: selected ? C.primarySoft : C.surface }, pressed && styles.pressed]}>
+                    <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: selected ? "#FFFFFF" : C.surfaceMuted, alignItems: "center", justifyContent: "center" }}>
+                      <Ionicons name="headset-outline" size={19} color={C.primary} />
+                    </View>
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <Text style={styles.cardTitle}>{item.category.replaceAll("_", " ")}</Text>
+                      <Text style={styles.cardSub} numberOfLines={1}>{request?.taskTitle ?? (item.requestId || "General support")}</Text>
+                      <Text style={styles.smallMuted}>Opened {formatTime(item.createdAt)} · {item.status.replaceAll("_", " ")}</Text>
+                    </View>
+                    <Ionicons name={selected ? "chevron-down" : "chevron-forward"} size={17} color={C.subtle} />
+                  </Pressable>;
+                })}
+              </View>
+            ) : null}
+            <View style={{ backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 18, padding: 14, gap: 12 }}>
+              <View style={styles.supportConversationHeader}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.sectionTitle}>{selectedCaseId ? "Support conversation" : "Start a support conversation"}</Text>
+                  <Text style={styles.messageSectionSub}>{selectedCaseId ? "Continue your existing case." : "Send a message to open a support case."}</Text>
+                </View>
+                <View style={styles.supportOnlinePill}><View style={styles.supportOnlineDot} /><Text style={styles.supportOnlineText}>Support</Text></View>
+              </View>
+              {liveMessages.map((message) => (
+                <View key={message.id} style={[styles.supportMessageBubble, { maxWidth: "88%", padding: 12, borderRadius: 16 }, message.author_id === currentAuthUserId && styles.supportMessageMine]}>
+                  <Text style={styles.supportMessageAuthor}>{message.author_id === currentAuthUserId ? "You" : "Neighbourhood Help"} · {new Date(message.created_at).toLocaleString()}</Text>
+                  <Text style={styles.supportMessageText}>{message.body}</Text>
+                </View>
+              ))}
+              {!liveMessages.length ? (
+                <View style={{ alignItems: "center", paddingVertical: 14, gap: 7 }}>
+                  <View style={{ width: 44, height: 44, borderRadius: 15, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" }}><Ionicons name="chatbubble-ellipses-outline" size={21} color={C.primary} /></View>
+                  <Text style={styles.cardTitle}>{selectedCaseId ? "No replies yet" : "We’re here to help"}</Text>
+                  <Text style={[styles.cardSub, { textAlign: "center" }]}>{selectedCaseId ? "Send a follow-up message below." : "Choose a topic above or write your first message below."}</Text>
+                </View>
+              ) : null}
+              <SupportComposer initialMessage={supportTopicDraft} onMessageConsumed={() => setSupportTopicDraft("")} onSend={(message) => { void sendSupportInboxMessage(message); }} />
+            </View>
+            <Text style={styles.formFootnote}>Helper conversations stay private to the request. Support cases are handled separately by the Neighbourhood Help team.</Text>
+          </View>
+        ) : null}
       </ScrollView>
     );
   };
@@ -2021,7 +2017,7 @@ function NativeApp() {
   else if (view === "operations-preview") body = <OperationsPreviewScreen section={operationsSection} onSectionChange={setOperationsSection} requests={state.requests} application={state.helperApplication} supportCases={state.supportCases} onBack={() => { setState((previous) => ({ ...previous, entryCompleted: false })); setView("home"); }} />;
   else if (view === "privacy-data") body = <PrivacyDataScreen authenticated={Boolean(currentAuthUserId)} onBack={goBack} onClear={() => Alert.alert("Reset to sample data?", "This resets only the local demo profile and its sample activity. It does not delete a signed-in online account.", [{ text: "Keep my changes", style: "cancel" }, { text: "Reset preview", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setTrackingRequestId(null); setSelectedRequestId(null); } }])} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
-    ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={() => { void refreshCustomerRequestStatus(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} negotiation={priceNegotiations[selectedRequest.id] ?? null} negotiationLoading={priceNegotiationLoading} onRefreshNegotiation={() => { void refreshPriceNegotiation(selectedRequest.id); }} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAcceptPrice={(offerId) => acceptPriceForCustomerRequest(selectedRequest.id, offerId)} onCounterPrice={(offerId, amountMinor) => counterPriceForCustomerRequest(selectedRequest.id, offerId, amountMinor)} chatOfferId={requestChats.find((chat) => chat.request_id === selectedRequest.id)?.request_offer_id} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} onPay={() => { setReturnTab("requests"); setView("payments"); }} onCallHelper={() => { const phone = selectedRequest.helperPhone; if (!phone) return; void Linking.openURL(`tel:${phone}`).catch(() => Alert.alert("Call unavailable", "Your device could not open the phone dialler.")); }} onSafety={() => { setReturnTab("request-detail"); setView("trust-safety"); }} onMakeRoutine={() => { const title = "Weekly " + serviceFor(selectedRequest.serviceId).shortName.toLowerCase(); startRoutineTemplate(selectedRequest.serviceId, title, "Weekly", selectedRequest.address); }} />
+    ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={() => { void refreshCustomerRequestStatus(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} negotiation={priceNegotiations[selectedRequest.id] ?? null} negotiationLoading={priceNegotiationLoading} onRefreshNegotiation={() => { void refreshPriceNegotiation(selectedRequest.id); }} onOpenChat={(offerId) => { void openRequestChat(offerId); }} chatOfferId={requestChats.find((chat) => chat.request_id === selectedRequest.id)?.request_offer_id} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} onPay={() => { setReturnTab("requests"); setView("payments"); }} onCallHelper={() => { const phone = selectedRequest.helperPhone; if (!phone) return; void Linking.openURL(`tel:${phone}`).catch(() => Alert.alert("Call unavailable", "Your device could not open the phone dialler.")); }} onSafety={() => { setReturnTab("request-detail"); setView("trust-safety"); }} onMakeRoutine={() => { const title = "Weekly " + serviceFor(selectedRequest.serviceId).shortName.toLowerCase(); startRoutineTemplate(selectedRequest.serviceId, title, "Weekly", selectedRequest.address); }} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onStopLocation={() => stopLocationSharing(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} onSupport={openSupport} />;
   else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onPreferences={() => { setReturnTab("notifications"); setView("notification-settings"); }} onOpenRequest={(request) => openDetail(request, "notifications")} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} remoteNotifications={remoteNotifications} loadingRemote={notificationsLoading} onOpenRemote={(notification) => { void openRemoteNotification(notification); }} onMarkAllRead={() => { void markAllRemoteNotificationsRead(); }} />;
   else if (view === "addresses") body = <AddressesScreen addresses={state.savedAddresses} onBack={goBack} onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))} onUpdate={(oldAddress, nextAddress) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.map((item) => item === oldAddress ? nextAddress : item) }))} onSetDefault={(address) => setState((previous) => ({ ...previous, savedAddresses: [address, ...previous.savedAddresses.filter((item) => item !== address)] }))} onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))} />;
@@ -2805,7 +2801,7 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
   const serviceId = props.initialServiceId ?? SERVICES[0].id;
   const selectedService = serviceFor(serviceId);
   const quoteFirst = QUOTE_FIRST_SERVICE_IDS.has(serviceId);
-  const basePriceGuide = SERVICE_PRICE_GUIDES[serviceId];
+  const priceGuide = SERVICE_PRICE_GUIDES[serviceId];
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [description, setDescription] = useState("");
   const [budgetInput, setBudgetInput] = useState("");
@@ -2817,51 +2813,14 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
-  const [quantity, setQuantity] = useState(serviceId === "water" ? 2 : serviceId === "waste" ? 4 : 1);
+  const [quantity, setQuantity] = useState(1);
   const [emptyCylinderSwap, setEmptyCylinderSwap] = useState(false);
-  const [gasAccess, setGasAccess] = useState("Ground floor");
-  const [waterType, setWaterType] = useState("Drinking water");
-  const [waterContainer, setWaterContainer] = useState("Dispenser bottle · 19 L");
-  const [waterAccess, setWaterAccess] = useState("Ground floor");
-  const [laundryService, setLaundryService] = useState("Wash & fold");
-  const [laundryBagSize, setLaundryBagSize] = useState("Medium");
-  const [laundryAddOns, setLaundryAddOns] = useState<string[]>([]);
-  const [laundryReturn, setLaundryReturn] = useState("24 hours");
-  const [cleaningPlaceType, setCleaningPlaceType] = useState("Flat");
-  const [cleaningBedrooms, setCleaningBedrooms] = useState(2);
-  const [cleaningBathrooms, setCleaningBathrooms] = useState(1);
-  const [cleaningType, setCleaningType] = useState("Standard");
-  const [cleaningExtras, setCleaningExtras] = useState<string[]>(["Windows"]);
-  const [cleaningSupplies, setCleaningSupplies] = useState(false);
-  const [cleaningWeekly, setCleaningWeekly] = useState(false);
-  const [wasteType, setWasteType] = useState("Household bags");
-  const [wasteReason, setWasteReason] = useState("Regular rubbish");
-  const [wasteBagSize, setWasteBagSize] = useState("Standard");
-  const [wasteCollectionPoint, setWasteCollectionPoint] = useState("At the gate");
-  const [wasteWeekly, setWasteWeekly] = useState(false);
-  const [wastePhotoUri, setWastePhotoUri] = useState<string | null>(null);
-  const [marketItems, setMarketItems] = useState<Array<{ name: string; quantity: string }>>([]);
-  const [marketItemName, setMarketItemName] = useState("");
-  const [marketItemQuantity, setMarketItemQuantity] = useState("1");
-  const [marketSpendingCap, setMarketSpendingCap] = useState("");
-  const [marketAllowSubstitutions, setMarketAllowSubstitutions] = useState(true);
-  const [marketShopAt, setMarketShopAt] = useState("Nearest market");
   const [submitting, setSubmitting] = useState(false);
   const submitLock = useRef(false);
   const [location, setLocation] = useState<GeoPoint | undefined>();
   const [locationArea, setLocationArea] = useState(props.area || "");
   const [locating, setLocating] = useState(false);
   const [locationPermissionDenied, setLocationPermissionDenied] = useState(false);
-  const gasPriceGuides: Record<string, { min: number; max: number; sampleLabel: string }> = {
-    "3 kg": { min: 4000, max: 5000, sampleLabel: "3 kg cylinder · sample guide" },
-    "6 kg": { min: 8000, max: 9500, sampleLabel: "6 kg cylinder · sample guide" },
-    "12.5 kg": { min: 16000, max: 19000, sampleLabel: "12.5 kg cylinder · sample guide" },
-    "25 kg": { min: 32000, max: 38000, sampleLabel: "25 kg cylinder · sample guide" },
-  };
-  const priceGuide = serviceId === "gas" ? gasPriceGuides[selectedOptions[0] ?? "12.5 kg"]
-    : serviceId === "water" && (waterType !== "Drinking water" || waterContainer !== "Dispenser bottle · 19 L" || quantity !== 2) ? undefined
-      : serviceId === "laundry" && laundryBagSize !== "Medium" ? undefined
-        : basePriceGuide;
 
   const quickOptionsByService: Record<string, string[]> = {
     laundry: ["Wash & fold", "Wash & iron", "Iron only", "Pickup & delivery"],
@@ -2877,53 +2836,14 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
   };
   const quickOptions = quickOptionsByService[serviceId] ?? ["One-time service", "Regular service"];
   const toggleQuickOption = (option: string) => setSelectedOptions((previous) => previous.includes(option) ? previous.filter((item) => item !== option) : [...previous, option]);
-  const toggleCleaningExtra = (option: string) => setCleaningExtras((previous) => previous.includes(option) ? previous.filter((item) => item !== option) : [...previous, option]);
-  const addMarketItem = () => {
-    const name = marketItemName.trim();
-    const itemQuantity = marketItemQuantity.trim() || "1";
-    if (!name) { Alert.alert("Add an item", "Enter the name of the item you want the shopper to buy."); return; }
-    setMarketItems((previous) => [...previous, { name, quantity: itemQuantity }]);
-    setMarketItemName("");
-    setMarketItemQuantity("1");
-  };
-  const pickWastePhoto = async () => {
-    try {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) { Alert.alert("Photo access needed", "Allow photo-library access to choose a reference photo of the bulky items."); return; }
-      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, quality: 0.8 });
-      if (!result.canceled && result.assets?.[0]?.uri) setWastePhotoUri(result.assets[0].uri);
-    } catch { Alert.alert("Couldn't open images", "Check your device permissions and try again."); }
-  };
-  const continueFromDetails = () => {
-    if (serviceId === "market") {
-      const cap = Number(marketSpendingCap.replace(/[\s,]/g, "").trim());
-      if (!marketItems.length) { Alert.alert("Add your shopping list", "Add at least one item before continuing."); return; }
-      if (!Number.isFinite(cap) || cap <= 0) { Alert.alert("Set a spending cap", "Enter the maximum amount the shopper may spend on the items."); return; }
-    }
-    setStep(2);
-  };
   const todayAtFive = () => { const value = new Date(); value.setHours(17, 0, 0, 0); if (value.getTime() <= Date.now()) value.setDate(value.getDate() + 1); return value; };
   const preferredWindow = scheduleMode === "asap" ? "As soon as available"
     : scheduleMode === "today-5pm" ? (scheduledDate.toDateString() === new Date().toDateString() ? "Today · 5 PM" : "Tomorrow · 5 PM")
       : scheduledDate.toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
-  const hasDedicatedServiceForm = ["gas", "water", "laundry", "cleaning", "waste", "market"].includes(serviceId);
-  const serviceSpecificDetailText = serviceId === "gas"
-    ? [`Cylinder size: ${selectedOptions[0] ?? "12.5 kg"}`, `Quantity: ${quantity} cylinder${quantity === 1 ? "" : "s"}`, emptyCylinderSwap ? "Empty cylinder swap requested" : "No empty-cylinder swap", `Delivery access: ${gasAccess}`].join(". ")
-    : serviceId === "water"
-      ? [`Water type: ${waterType}`, `Container: ${waterContainer}`, `Quantity: ${quantity}`, `Delivery access: ${waterAccess}`].join(". ")
-      : serviceId === "laundry"
-        ? [`Laundry service: ${laundryService}`, `Bag size: ${laundryBagSize}`, `Add-ons: ${laundryAddOns.length ? laundryAddOns.join(", ") : "None"}`, `Return time: ${laundryReturn}`].join(". ")
-        : serviceId === "cleaning"
-          ? [`Place type: ${cleaningPlaceType}`, `Bedrooms: ${cleaningBedrooms}`, `Bathrooms: ${cleaningBathrooms}`, `Clean type: ${cleaningType}`, `Extras: ${cleaningExtras.length ? cleaningExtras.join(", ") : "None"}`, cleaningSupplies ? "Helper brings supplies" : "Customer supplies cleaning materials", cleaningWeekly ? "Customer would prefer weekly cleaning" : "One-off cleaning requested"].join(". ")
-          : serviceId === "waste"
-            ? [`Waste type: ${wasteType}`, `Collection need: ${wasteReason}`, `Bag size: ${wasteBagSize}`, `Number of bags/items: ${quantity}`, `Collection point: ${wasteCollectionPoint}`, wasteWeekly ? "Customer would prefer weekly collection" : "One-time collection requested"].join(". ")
-            : serviceId === "market"
-              ? [`Shopping list: ${marketItems.map((item) => `${item.name} (${item.quantity})`).join("; ")}`, `Shopping spending cap: ₦${marketSpendingCap || "Not set"}`, `Substitutions: ${marketAllowSubstitutions ? "Allowed; ask customer if unsure" : "Not allowed"}`, `Shop at: ${marketShopAt}`, "Helper service fee is separate from the shopping spending cap"].join(". ")
-              : "";
   const selectedDetailText = [
-    serviceSpecificDetailText,
-    !hasDedicatedServiceForm ? selectedOptions.join(", ") : "",
-    !hasDedicatedServiceForm ? `Quantity: ${quantity}` : "",
+    selectedOptions.join(", "),
+    `Quantity: ${quantity}`,
+    serviceId === "gas" && emptyCylinderSwap ? "Empty cylinder swap requested" : "",
     description.trim(),
   ].filter(Boolean).join(". ");
   const finalDescription = [
@@ -2931,7 +2851,7 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
     gateNote.trim() ? `Access details: ${gateNote.trim()}` : "",
     `Pickup window: ${pickupWindow}`,
   ].filter(Boolean).join(". ");
-  const showQuantity = ["parcel"].includes(serviceId);
+  const showQuantity = ["gas", "water", "market", "parcel", "waste", "laundry"].includes(serviceId);
   const scheduledAt = scheduleMode === "asap" ? undefined : (scheduleMode === "today-5pm" ? todayAtFive().toISOString() : scheduledDate.toISOString());
   const parsedBudget = Number(budgetInput.replace(/[\s,]/g, "").trim());
   const budgetMinor = Number.isFinite(parsedBudget) && parsedBudget > 0 ? Math.round(parsedBudget * 100) : 0;
@@ -3080,11 +3000,11 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
           <View style={styles.priceGaugeLabels}><Text style={styles.smallMuted}>May be slow</Text><Text style={styles.priceGaugeFair}>Fair</Text><Text style={styles.smallMuted}>Quick</Text></View>
           <View style={styles.quickPriceWrap}>{quickPriceOptions.map((value) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: budgetInput.replace(/[,\s]/g, "") === String(value) }} onPress={() => setBudgetInput(String(value))} style={[styles.quickPriceChip, budgetInput.replace(/[,\s]/g, "") === String(value) && styles.quickPriceChipActive]}><Text style={[styles.quickPriceText, budgetInput.replace(/[,\s]/g, "") === String(value) && styles.quickPriceTextActive]}>{formatNaira(value * 100)}</Text></Pressable>)}</View>
           <Text style={styles.formFootnote}>Sample guide from the service playbook. Replace with verified local price data before launch.</Text>
-        </> : <Text style={styles.formFootnote}>{serviceId === "market" ? "For market shopping, agree the helper's service fee separately from your shopping spending limit." : serviceId === "water" ? "The playbook sample only covers two 19 L drinking-water dispensers. Set an offer for this selection and confirm it with the helper." : serviceId === "laundry" ? "The playbook sample only covers a medium bag. Set an offer for this bag size and confirm it with the helper." : "No sample price guide is available for this selection. Agree the amount with the helper."}</Text>}
+        </> : <Text style={styles.formFootnote}>For market shopping, agree the helper's service fee separately from your shopping spending limit.</Text>}
       </View>}
       <View style={styles.detailCard}>
         <Text style={styles.sectionTitle}>Summary</Text>
-        <DetailRow label="Service" value={`${selectedService.shortName} · ${serviceId === "gas" ? selectedOptions[0] ?? "12.5 kg" : serviceId === "water" ? waterType : serviceId === "laundry" ? laundryService : serviceId === "cleaning" ? cleaningPlaceType : serviceId === "waste" ? wasteType : serviceId === "market" ? `${marketItems.length} list item${marketItems.length === 1 ? "" : "s"}` : selectedOptions[0] ?? "Service details"}`} />
+        <DetailRow label="Service" value={`${selectedService.shortName} · ${selectedOptions[0] ?? "Service details"}`} />
         <DetailRow label="Details" value={finalDescription} />
         <DetailRow label="Address" value={address} />
         <DetailRow label="When" value={preferredWindow} />
@@ -3103,86 +3023,15 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
       {stepTrack(1)}
       <Text style={styles.requestStepEyebrow}>STEP 1 OF 3 · DETAILS</Text>
       <View style={styles.selectedServiceSummary}><ServiceIcon service={selectedService} size={22} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{selectedService.name}</Text><Text style={styles.rowSub}>{selectedService.description}</Text></View><Text style={styles.reviewPriceLabel}>{quoteFirst ? "Quote first" : "Offer price"}</Text></View>
-      <Text style={styles.formTitle}>{serviceId === "gas" ? "Tell us about your gas delivery" : serviceId === "water" ? "Tell us about your water delivery" : serviceId === "laundry" ? "What do you need washed?" : serviceId === "cleaning" ? "Tell us about your space" : serviceId === "waste" ? "What needs collecting?" : serviceId === "market" ? "What should we shop for?" : `What do you need for ${selectedService.shortName.toLowerCase()}?`}</Text>
-      <Text style={styles.formSubtitle}>{serviceId === "market" ? "Build your list and set the most the shopper may spend. The helper's service fee is separate." : "Choose the options that fit. You can add more detail below."}</Text>
-      {serviceId === "gas" ? <View style={styles.detailCard}>
-        <Text style={styles.inputLabel}>Cylinder size</Text>
-        <View style={styles.quickOptionWrap}>{["3 kg", "6 kg", "12.5 kg", "25 kg"].map((size) => {
-          const guide = ({ "3 kg": "₦4,000–5,000", "6 kg": "₦8,000–9,500", "12.5 kg": "₦16,000–19,000", "25 kg": "₦32,000–38,000" } as Record<string, string>)[size];
-          const selected = (selectedOptions[0] ?? "12.5 kg") === size;
-          return <Pressable key={size} accessibilityRole="radio" accessibilityState={{ selected }} onPress={() => setSelectedOptions([size])} style={[styles.quickOptionChip, selected && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, selected && styles.quickOptionTextSelected]}>{size}</Text><Text style={[styles.smallMuted, selected && { color: "#EAF4ED" }]}>{guide}</Text></Pressable>;
-        })}</View>
-        <Text style={styles.formFootnote}>Sample price guide shown in the playbook for Yaba. Confirm the current price with your helper.</Text>
-        <View style={styles.quantityRow}><View style={{ flex: 1 }}><Text style={styles.inputLabel}>How many cylinders?</Text></View><View style={styles.quantityStepper}><Pressable accessibilityRole="button" accessibilityLabel="Decrease cylinder quantity" disabled={quantity <= 1} onPress={() => setQuantity((value) => Math.max(1, value - 1))} style={[styles.quantityButton, quantity <= 1 && { opacity: 0.45 }]}><Ionicons name="remove" size={17} color={C.primary} /></Pressable><Text style={styles.quantityValue}>{quantity}</Text><Pressable accessibilityRole="button" accessibilityLabel="Increase cylinder quantity" onPress={() => setQuantity((value) => value + 1)} style={styles.quantityButton}><Ionicons name="add" size={17} color={C.primary} /></Pressable></View></View>
-        <Text style={styles.inputLabel}>Delivery access</Text>
-        <View style={styles.quickOptionWrap}>{["Ground floor", "Upstairs", "Gate delivery"].map((option) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: gasAccess === option }} onPress={() => setGasAccess(option)} style={[styles.quickOptionChip, gasAccess === option && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, gasAccess === option && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
-        <Pressable accessibilityRole="switch" accessibilityState={{ checked: emptyCylinderSwap }} onPress={() => setEmptyCylinderSwap((value) => !value)} style={styles.swapOptionRow}><View style={{ flex: 1 }}><Text style={styles.rowTitle}>I have an empty cylinder to swap</Text><Text style={styles.rowSub}>The helper takes the empty one back. It may cost less.</Text></View><View style={[styles.toggleTrack, emptyCylinderSwap && styles.toggleTrackActive]}><View style={[styles.toggleThumb, emptyCylinderSwap && styles.toggleThumbActive]} /></View></Pressable>
-      </View> : null}
-      {serviceId === "water" ? <View style={styles.detailCard}>
-        <Text style={styles.inputLabel}>What kind of water?</Text>
-        <View style={styles.quickOptionWrap}>{["Drinking water", "Tank / borehole"].map((option) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: waterType === option }} onPress={() => setWaterType(option)} style={[styles.quickOptionChip, waterType === option && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, waterType === option && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
-        <Text style={styles.inputLabel}>Choose a container</Text>
-        <View style={styles.quickOptionWrap}>{["Dispenser bottle · 19 L", "Jerrycan · 25 L", "Tank refill · 1,000 L", "Tanker · 5,000 L"].map((option) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: waterContainer === option }} onPress={() => setWaterContainer(option)} style={[styles.quickOptionChip, waterContainer === option && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, waterContainer === option && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
-        <View style={styles.quantityRow}><View style={{ flex: 1 }}><Text style={styles.inputLabel}>How many?</Text></View><View style={styles.quantityStepper}><Pressable accessibilityRole="button" accessibilityLabel="Decrease water quantity" disabled={quantity <= 1} onPress={() => setQuantity((value) => Math.max(1, value - 1))} style={[styles.quantityButton, quantity <= 1 && { opacity: 0.45 }]}><Ionicons name="remove" size={17} color={C.primary} /></Pressable><Text style={styles.quantityValue}>{quantity}</Text><Pressable accessibilityRole="button" accessibilityLabel="Increase water quantity" onPress={() => setQuantity((value) => value + 1)} style={styles.quantityButton}><Ionicons name="add" size={17} color={C.primary} /></Pressable></View></View>
-        <Text style={styles.inputLabel}>Delivery access</Text>
-        <View style={styles.quickOptionWrap}>{["Ground floor", "Upstairs", "Needs long hose"].map((option) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: waterAccess === option }} onPress={() => setWaterAccess(option)} style={[styles.quickOptionChip, waterAccess === option && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, waterAccess === option && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
-        <Text style={styles.formFootnote}>Playbook sample: 2 dispenser bottles typically ₦2,000–₦3,000. Actual local prices may differ.</Text>
-      </View> : null}
-      {serviceId === "laundry" ? <View style={styles.detailCard}>
-        <Text style={styles.inputLabel}>What do you need?</Text>
-        <View style={styles.quickOptionWrap}>{["Wash & fold", "Wash & iron", "Iron only"].map((option) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: laundryService === option }} onPress={() => setLaundryService(option)} style={[styles.quickOptionChip, laundryService === option && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, laundryService === option && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
-        <Text style={styles.inputLabel}>Pick a bag size</Text>
-        <View style={styles.quickOptionWrap}>{[{label:"Small",hint:"~8 items"},{label:"Medium",hint:"~15 items"},{label:"Large",hint:"~25 items"}].map((option) => <Pressable key={option.label} accessibilityRole="radio" accessibilityState={{ selected: laundryBagSize === option.label }} onPress={() => setLaundryBagSize(option.label)} style={[styles.quickOptionChip, laundryBagSize === option.label && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, laundryBagSize === option.label && styles.quickOptionTextSelected]}>{option.label}</Text><Text style={[styles.smallMuted, laundryBagSize === option.label && { color: "#EAF4ED" }]}>{option.hint}</Text></Pressable>)}</View>
-        <Text style={styles.inputLabel}>Add-ons</Text>
-        <View style={styles.quickOptionWrap}>{["Starch", "Hang dry", "Stain care"].map((option) => { const selected = laundryAddOns.includes(option); return <Pressable key={option} accessibilityRole="checkbox" accessibilityState={{ checked: selected }} onPress={() => setLaundryAddOns((previous) => selected ? previous.filter((item) => item !== option) : [...previous, option])} style={[styles.quickOptionChip, selected && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, selected && styles.quickOptionTextSelected]}>{option}</Text></Pressable>; })}</View>
-        <Text style={styles.inputLabel}>Return in</Text>
-        <View style={styles.quickOptionWrap}>{["48 hours", "24 hours", "Same day"].map((option) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: laundryReturn === option }} onPress={() => setLaundryReturn(option)} style={[styles.quickOptionChip, laundryReturn === option && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, laundryReturn === option && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
-        <Text style={styles.formFootnote}>Sample playbook guide: ₦3,500–₦4,500 for a medium bag. Final offer is set on the next step.</Text>
-      </View> : null}
-      {serviceId === "cleaning" ? <View style={styles.detailCard}>
-        <Text style={styles.inputLabel}>Type of place</Text>
-        <View style={styles.quickOptionWrap}>{["Flat", "Duplex", "Office", "Shop"].map((option) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: cleaningPlaceType === option }} onPress={() => setCleaningPlaceType(option)} style={[styles.quickOptionChip, cleaningPlaceType === option && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, cleaningPlaceType === option && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
-        <View style={styles.quantityRow}><View style={{ flex: 1 }}><Text style={styles.inputLabel}>Bedrooms</Text></View><View style={styles.quantityStepper}><Pressable accessibilityRole="button" accessibilityLabel="Decrease bedrooms" disabled={cleaningBedrooms <= 0} onPress={() => setCleaningBedrooms((value) => Math.max(0, value - 1))} style={[styles.quantityButton, cleaningBedrooms <= 0 && { opacity: 0.45 }]}><Ionicons name="remove" size={17} color={C.primary} /></Pressable><Text style={styles.quantityValue}>{cleaningBedrooms}</Text><Pressable accessibilityRole="button" accessibilityLabel="Increase bedrooms" onPress={() => setCleaningBedrooms((value) => Math.min(30, value + 1))} style={styles.quantityButton}><Ionicons name="add" size={17} color={C.primary} /></Pressable></View></View>
-        <View style={styles.quantityRow}><View style={{ flex: 1 }}><Text style={styles.inputLabel}>Bathrooms</Text></View><View style={styles.quantityStepper}><Pressable accessibilityRole="button" accessibilityLabel="Decrease bathrooms" disabled={cleaningBathrooms <= 0} onPress={() => setCleaningBathrooms((value) => Math.max(0, value - 1))} style={[styles.quantityButton, cleaningBathrooms <= 0 && { opacity: 0.45 }]}><Ionicons name="remove" size={17} color={C.primary} /></Pressable><Text style={styles.quantityValue}>{cleaningBathrooms}</Text><Pressable accessibilityRole="button" accessibilityLabel="Increase bathrooms" onPress={() => setCleaningBathrooms((value) => Math.min(30, value + 1))} style={styles.quantityButton}><Ionicons name="add" size={17} color={C.primary} /></Pressable></View></View>
-        <Text style={styles.inputLabel}>Clean type</Text>
-        <View style={{ gap: 8 }}>{[{label:"Standard",hint:"Dust, floors and kitchen"},{label:"Deep clean",hint:"Inside cupboards and detailed scrubbing"},{label:"Move in / out",hint:"Cleaning an empty property"}].map((option) => <Pressable key={option.label} accessibilityRole="radio" accessibilityState={{ selected: cleaningType === option.label }} onPress={() => setCleaningType(option.label)} style={[styles.swapOptionRow, cleaningType === option.label && { borderColor: C.primary, backgroundColor: C.primarySoft }]}><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{option.label}</Text><Text style={styles.rowSub}>{option.hint}</Text></View><Ionicons name={cleaningType === option.label ? "radio-button-on" : "radio-button-off"} size={19} color={cleaningType === option.label ? C.primary : C.subtle} /></Pressable>)}</View>
-        <Text style={styles.inputLabel}>Extras</Text>
-        <View style={styles.quickOptionWrap}>{["Inside fridge", "Windows", "Balcony"].map((option) => { const selected = cleaningExtras.includes(option); return <Pressable key={option} accessibilityRole="checkbox" accessibilityState={{ checked: selected }} onPress={() => toggleCleaningExtra(option)} style={[styles.quickOptionChip, selected && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, selected && styles.quickOptionTextSelected]}>{option}</Text></Pressable>; })}</View>
-        <View style={styles.preferenceGroup}><View style={styles.preferenceRow}><View style={{ flex: 1 }}><Text style={styles.preferenceTitle}>Helper brings supplies</Text><Text style={styles.preferenceDetail}>Ask the helper to bring cleaning products.</Text></View><Switch accessibilityLabel="Helper brings cleaning supplies" value={cleaningSupplies} onValueChange={setCleaningSupplies} trackColor={{ false: "#D8DED9", true: "#9DCBB0" }} thumbColor={cleaningSupplies ? C.primary : "#FFFFFF"} /></View><View style={styles.preferenceRow}><View style={{ flex: 1 }}><Text style={styles.preferenceTitle}>Would you prefer weekly cleaning?</Text><Text style={styles.preferenceDetail}>This records your preference; it does not create a recurring booking.</Text></View><Switch accessibilityLabel="Prefer weekly cleaning" value={cleaningWeekly} onValueChange={setCleaningWeekly} trackColor={{ false: "#D8DED9", true: "#9DCBB0" }} thumbColor={cleaningWeekly ? C.primary : "#FFFFFF"} /></View></View>
-      </View> : null}
-      {serviceId === "waste" ? <View style={styles.detailCard}>
-        <Text style={styles.inputLabel}>What needs collecting?</Text>
-        <View style={styles.quickOptionWrap}>{["Household bags", "Bulky waste"].map((option) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: wasteType === option }} onPress={() => setWasteType(option)} style={[styles.quickOptionChip, wasteType === option && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, wasteType === option && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
-        <Text style={styles.inputLabel}>Collection need</Text>
-        <View style={styles.quickOptionWrap}>{["Regular rubbish", "One-time clear-out", "After a move or repair", "Regular pickup"].map((option) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: wasteReason === option }} onPress={() => { setWasteReason(option); if (option === "Regular pickup") setWasteWeekly(true); }} style={[styles.quickOptionChip, wasteReason === option && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, wasteReason === option && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
-        <Text style={styles.inputLabel}>Bag size</Text>
-        <View style={styles.quickOptionWrap}>{["Small", "Standard", "Large"].map((option) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: wasteBagSize === option }} onPress={() => setWasteBagSize(option)} style={[styles.quickOptionChip, wasteBagSize === option && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, wasteBagSize === option && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
-        <View style={styles.quantityRow}><View style={{ flex: 1 }}><Text style={styles.inputLabel}>{wasteType === "Bulky waste" ? "Number of bulky items" : "Number of bags"}</Text></View><View style={styles.quantityStepper}><Pressable accessibilityRole="button" accessibilityLabel="Decrease waste quantity" disabled={quantity <= 1} onPress={() => setQuantity((value) => Math.max(1, value - 1))} style={[styles.quantityButton, quantity <= 1 && { opacity: 0.45 }]}><Ionicons name="remove" size={17} color={C.primary} /></Pressable><Text style={styles.quantityValue}>{quantity}</Text><Pressable accessibilityRole="button" accessibilityLabel="Increase waste quantity" onPress={() => setQuantity((value) => Math.min(100, value + 1))} style={styles.quantityButton}><Ionicons name="add" size={17} color={C.primary} /></Pressable></View></View>
-        <Text style={styles.inputLabel}>Where should we collect from?</Text>
-        <View style={styles.quickOptionWrap}>{["At the gate", "Inside compound", "Bin area"].map((option) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: wasteCollectionPoint === option }} onPress={() => setWasteCollectionPoint(option)} style={[styles.quickOptionChip, wasteCollectionPoint === option && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, wasteCollectionPoint === option && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
-        <View style={styles.preferenceGroup}><View style={styles.preferenceRow}><View style={{ flex: 1 }}><Text style={styles.preferenceTitle}>Make it weekly</Text><Text style={styles.preferenceDetail}>Records a weekly collection preference only; it does not schedule future visits.</Text></View><Switch accessibilityLabel="Prefer weekly waste collection" value={wasteWeekly} onValueChange={setWasteWeekly} trackColor={{ false: "#D8DED9", true: "#9DCBB0" }} thumbColor={wasteWeekly ? C.primary : "#FFFFFF"} /></View></View>
-        {wasteType === "Bulky waste" ? <View style={{ marginTop: 12, gap: 8 }}><AppButton label={wastePhotoUri ? "Change bulky-item photo" : "Add photo of bulky items"} icon="camera-outline" variant="secondary" onPress={() => { void pickWastePhoto(); }} />{wastePhotoUri ? <><Image source={{ uri: wastePhotoUri }} style={{ width: 112, height: 112, borderRadius: 14 }} /><AppButton label="Remove photo" icon="trash-outline" variant="quiet" compact onPress={() => setWastePhotoUri(null)} /></> : null}<Text style={styles.formFootnote}>Photo preview only: request photo uploads are not connected yet, so this image will stay on your phone and will not be sent to the helper.</Text></View> : null}
-      </View> : null}
-      {serviceId === "market" ? <View style={styles.detailCard}>
-        <Text style={styles.inputLabel}>Shopping list</Text>
-        {marketItems.length ? <View style={{ gap: 8, marginBottom: 10 }}>{marketItems.map((item, index) => <View key={`${item.name}-${index}`} style={{ flexDirection: "row", alignItems: "center", gap: 8, borderBottomWidth: 1, borderBottomColor: C.line, paddingVertical: 7 }}><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{item.name}</Text><Text style={styles.rowSub}>{item.quantity}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={`Remove ${item.name}`} onPress={() => setMarketItems((previous) => previous.filter((_, itemIndex) => itemIndex !== index))} hitSlop={8}><Ionicons name="trash-outline" size={17} color={C.danger} /></Pressable></View>)}</View> : <Text style={styles.cardSub}>Add each item and the amount you need.</Text>}
-        <TextInput accessibilityLabel="Shopping item" value={marketItemName} onChangeText={setMarketItemName} placeholder="e.g. Tomatoes" placeholderTextColor={C.subtle} style={styles.textInput} />
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}><View style={{ flex: 1 }}><TextInput accessibilityLabel="Shopping item quantity" value={marketItemQuantity} onChangeText={setMarketItemQuantity} placeholder="Quantity e.g. 1 basket" placeholderTextColor={C.subtle} style={styles.textInput} /></View><AppButton label="Add item" icon="add" compact variant="secondary" onPress={addMarketItem} /></View>
-        <Text style={styles.inputLabel}>Spending cap</Text>
-        <TextInput accessibilityLabel="Shopping spending cap in naira" value={marketSpendingCap} onChangeText={(value) => setMarketSpendingCap(value.replace(/[^0-9,]/g, ""))} keyboardType="number-pad" placeholder="₦ 15,000" placeholderTextColor={C.subtle} style={styles.textInput} />
-        <Text style={styles.formFootnote}>The shopper must not spend above this amount. Set the helper's service fee separately on the next step.</Text>
-        <View style={styles.preferenceGroup}><View style={styles.preferenceRow}><View style={{ flex: 1 }}><Text style={styles.preferenceTitle}>Allow substitutions</Text><Text style={styles.preferenceDetail}>{marketAllowSubstitutions ? "The helper should ask you first if unsure." : "Do not replace items on this list."}</Text></View><Switch accessibilityLabel="Allow shopping substitutions" value={marketAllowSubstitutions} onValueChange={setMarketAllowSubstitutions} trackColor={{ false: "#D8DED9", true: "#9DCBB0" }} thumbColor={marketAllowSubstitutions ? C.primary : "#FFFFFF"} /></View></View>
-        <Text style={styles.inputLabel}>Shop at</Text>
-        <View style={styles.quickOptionWrap}>{["Nearest market", "Supermarket"].map((option) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: marketShopAt === option }} onPress={() => setMarketShopAt(option)} style={[styles.quickOptionChip, marketShopAt === option && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, marketShopAt === option && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
-      </View> : null}
-      {!hasDedicatedServiceForm ? <>
-        <Text style={styles.inputLabel}>Choose the options that fit</Text>
-        <View style={styles.quickOptionWrap}>{quickOptions.map((option) => <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selectedOptions.includes(option) }} key={option} onPress={() => toggleQuickOption(option)} style={[styles.quickOptionChip, selectedOptions.includes(option) && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, selectedOptions.includes(option) && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
-        {showQuantity ? <View style={styles.quantityRow}><View style={{ flex: 1 }}><Text style={styles.inputLabel}>Quantity</Text><Text style={styles.rowSub}>How many items?</Text></View><View style={styles.quantityStepper}><Pressable accessibilityRole="button" accessibilityLabel="Decrease quantity" disabled={quantity <= 1} onPress={() => setQuantity((value) => Math.max(1, value - 1))} style={[styles.quantityButton, quantity <= 1 && { opacity: 0.45 }]}><Ionicons name="remove" size={17} color={C.primary} /></Pressable><Text style={styles.quantityValue}>{quantity}</Text><Pressable accessibilityRole="button" accessibilityLabel="Increase quantity" onPress={() => setQuantity((value) => value + 1)} style={styles.quantityButton}><Ionicons name="add" size={17} color={C.primary} /></Pressable></View></View> : null}
-      </> : null}
+      <Text style={styles.formTitle}>{serviceId === "gas" ? "Tell us about your gas delivery" : serviceId === "laundry" ? "What do you need washed?" : serviceId === "cleaning" ? "Tell us about your space" : `What do you need for ${selectedService.shortName.toLowerCase()}?`}</Text>
+      <Text style={styles.formSubtitle}>Choose the options that fit. You can add more detail below.</Text>
+      <Text style={styles.inputLabel}>{serviceId === "gas" ? "Cylinder size" : serviceId === "laundry" ? "Service type" : serviceId === "cleaning" ? "Place or clean type" : "Choose the options that fit"}</Text>
+      <View style={styles.quickOptionWrap}>{quickOptions.map((option) => <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selectedOptions.includes(option) }} key={option} onPress={() => toggleQuickOption(option)} style={[styles.quickOptionChip, selectedOptions.includes(option) && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, selectedOptions.includes(option) && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
+      {serviceId === "gas" ? <Pressable accessibilityRole="switch" accessibilityState={{ checked: emptyCylinderSwap }} onPress={() => setEmptyCylinderSwap((value) => !value)} style={styles.swapOptionRow}><View style={{ flex: 1 }}><Text style={styles.rowTitle}>I have an empty cylinder to swap</Text><Text style={styles.rowSub}>The helper takes the empty one back.</Text></View><View style={[styles.toggleTrack, emptyCylinderSwap && styles.toggleTrackActive]}><View style={[styles.toggleThumb, emptyCylinderSwap && styles.toggleThumbActive]} /></View></Pressable> : null}
+      {showQuantity ? <View style={styles.quantityRow}><View style={{ flex: 1 }}><Text style={styles.inputLabel}>Quantity</Text><Text style={styles.rowSub}>How many {serviceId === "gas" ? "cylinders" : serviceId === "water" ? "dispensers" : "items"}?</Text></View><View style={styles.quantityStepper}><Pressable accessibilityRole="button" accessibilityLabel="Decrease quantity" disabled={quantity <= 1} onPress={() => setQuantity((value) => Math.max(1, value - 1))} style={[styles.quantityButton, quantity <= 1 && { opacity: 0.45 }]}><Ionicons name="remove" size={17} color={C.primary} /></Pressable><Text style={styles.quantityValue}>{quantity}</Text><Pressable accessibilityRole="button" accessibilityLabel="Increase quantity" onPress={() => setQuantity((value) => value + 1)} style={styles.quantityButton}><Ionicons name="add" size={17} color={C.primary} /></Pressable></View></View> : null}
       <Text style={styles.inputLabel}>Anything else the helper should know? <Text style={styles.smallMuted}>(optional)</Text></Text>
       <TextInput accessibilityLabel="Describe the service you need" value={description} onChangeText={setDescription} placeholder="Add special instructions or preferences…" placeholderTextColor={C.subtle} multiline style={[styles.textInput, styles.multilineInput]} textAlignVertical="top" />
-      <AppButton label="Continue" icon="arrow-forward" onPress={continueFromDetails} />
+      <AppButton label="Continue" icon="arrow-forward" onPress={() => setStep(2)} />
     </ScrollView>
   </KeyboardAvoidingView>;
 }
@@ -3291,14 +3140,14 @@ function MatchingPulse({ area }: { area: string }) {
   }, [pulse]);
   const scale = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1.55] });
   const opacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.55, 0] });
-  return <View style={styles.matchingSummaryCard}>
-    <View style={styles.matchingSummaryIcon}>
-      <Animated.View style={{ position: "absolute", width: 38, height: 38, borderRadius: 19, backgroundColor: C.primary, opacity, transform: [{ scale }] }} />
-      <View style={styles.matchingSummaryPin}><Ionicons name="location" size={19} color="#FFFFFF" /></View>
+  return <View style={{ flexDirection: "row", alignItems: "center", gap: 13, marginTop: 12, padding: 13, borderRadius: 16, backgroundColor: C.primarySoft }}>
+    <View style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}>
+      <Animated.View style={{ position: "absolute", width: 34, height: 34, borderRadius: 17, backgroundColor: C.primary, opacity, transform: [{ scale }] }} />
+      <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" }}><Ionicons name="location" size={18} color="#FFFFFF" /></View>
     </View>
     <View style={{ flex: 1, gap: 3 }}>
-      <Text style={styles.matchingSummaryTitle}>Finding your helper</Text>
-      <Text style={styles.matchingSummaryText}>Usually under 5 minutes. Checking approved helpers near {area || "your area"}.</Text>
+      <Text style={styles.cardTitle}>Finding a nearby helper</Text>
+      <Text style={styles.cardSub}>Checking approved helpers near {area || "your current location"}.</Text>
     </View>
     <ActivityIndicator color={C.primary} />
   </View>;
@@ -3309,25 +3158,6 @@ function ProgressSteps({ status }: { status: RequestStatus }) {
   const current = status === "matching" ? 0 : status === "assigned" ? 1 : status === "on_the_way" ? 2 : status === "in_progress" ? 3 : status === "awaiting_confirmation" ? 4 : status === "completed" ? 5 : -1;
   return <View style={styles.progressSteps}>{steps.map((step, index) => <View key={step} style={styles.progressStep}><View style={[styles.progressStepDot, index <= current && styles.progressStepDone]}>{index < current ? <Ionicons name="checkmark" size={11} color="#FFFFFF" /> : null}</View>{index < steps.length - 1 ? <View style={[styles.progressStepLine, index < current && styles.progressStepLineDone]} /> : null}<Text style={[styles.progressStepText, index <= current && styles.progressStepTextDone]}>{step}</Text></View>)}</View>;
 }
-
-function CustomerRequestProgress({ status }: { status: RequestStatus }) {
-  const steps = ["Sent", "Matched", "On the way", "Working", "Done"];
-  const current = status === "matching" ? 1 : status === "assigned" ? 1 : status === "on_the_way" ? 2 : status === "in_progress" ? 3 : status === "awaiting_confirmation" ? 4 : status === "completed" ? 5 : -1;
-  return <View style={styles.requestProgressRow}>{steps.map((step, index) => <View key={step} style={styles.requestProgressItem}>
-    <View style={styles.requestProgressNodeRow}>
-      <View style={[styles.requestProgressDot, index < current && styles.requestProgressDotDone, index === current && styles.requestProgressDotCurrent]}>{index < current ? <Ionicons name="checkmark" size={10} color="#FFFFFF" /> : null}</View>
-      {index < steps.length - 1 ? <View style={[styles.requestProgressConnector, index < current && styles.requestProgressConnectorDone]} /> : null}
-    </View>
-    <Text numberOfLines={2} style={[styles.requestProgressLabel, index <= current && styles.requestProgressLabelActive]}>{step}</Text>
-  </View>)}</View>;
-}
-function RequestDetailStatusPill({ status, label }: { status: RequestStatus; label?: string }) {
-  const hasOffers = Boolean(label?.toLowerCase().includes("offer"));
-  const tone = status === "matching" && !hasOffers ? "amber" : status === "cancelled" ? "danger" : ["assigned", "on_the_way", "in_progress"].includes(status) ? "blue" : "mint";
-  const backgroundColor = tone === "amber" ? C.amberSoft : tone === "danger" ? C.dangerSoft : tone === "blue" ? C.blueSoft : C.primarySoft;
-  const color = tone === "amber" ? C.amber : tone === "danger" ? C.danger : tone === "blue" ? C.blue : C.primary;
-  return <View style={[styles.statusPill, { backgroundColor }]}><View style={[styles.statusDot, { backgroundColor: color }]} /><Text style={[styles.statusText, { color }]}>{label ?? statusLabel(status)}</Text></View>;
-}
 function DetailRow({ label, value }: { label: string; value: string }) {
   return <View style={styles.detailRow}><Text style={styles.detailLabel}>{label}</Text><Text style={styles.detailValue}>{value}</Text></View>;
 }
@@ -3336,22 +3166,33 @@ function RequestChatsList(props: {
   chats: RemoteRequestChat[]; loading: boolean; onRefresh: () => void; onOpen: (requestOfferId: string) => void;
 }) {
   return <View style={{ gap: 10 }}>
-    <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Helpers</Text><Pressable accessibilityRole="button" accessibilityLabel="Refresh chats" onPress={props.onRefresh}><Ionicons name="refresh-outline" size={19} color={C.primary} /></Pressable></View>
-    {props.loading && !props.chats.length ? <View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading your conversations…</Text></View>
-      : props.chats.length ? props.chats.map((chat) => <Pressable key={chat.chat_id} accessibilityRole="button" onPress={() => props.onOpen(chat.request_offer_id)} style={({ pressed }) => [styles.supportCaseCard, pressed && styles.pressed]}>
-        <Avatar initials={(chat.counterpart_name || "NH").split(" ").map((part) => part[0]).slice(0,2).join("").toUpperCase()} />
-        <View style={{ flex: 1, gap: 3 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <Text style={styles.cardTitle} numberOfLines={1}>{chat.counterpart_name}</Text>
-            <Text style={styles.smallMuted}>{formatTime(chat.last_message_at)}</Text>
+    {props.loading && !props.chats.length ? <View style={[styles.loadingStage, { paddingVertical: 26 }]}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading your conversations…</Text></View>
+      : props.chats.length ? props.chats.map((chat) => {
+        const initials = (chat.counterpart_name || "NH").split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase();
+        const unreadCount = Number((chat as RemoteRequestChat & { unread_count?: number }).unread_count ?? 0);
+        return <Pressable key={chat.chat_id} accessibilityRole="button" onPress={() => props.onOpen(chat.request_offer_id)}
+          style={({ pressed }) => [styles.supportCaseCard, { padding: 14, borderRadius: 17, alignItems: "center", backgroundColor: C.surface, borderColor: C.line }, pressed && styles.pressed]}>
+          <View style={{ position: "relative" }}>
+            <Avatar initials={initials} />
+            {unreadCount > 0 ? <View style={{ position: "absolute", top: -3, right: -3, minWidth: 19, height: 19, borderRadius: 10, paddingHorizontal: 4, backgroundColor: C.primary, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: C.surface }}><Text style={{ color: "#FFFFFF", fontSize: 10, fontWeight: "800" }}>{unreadCount > 9 ? "9+" : unreadCount}</Text></View> : null}
           </View>
-          <Text style={styles.cardSub} numberOfLines={1}>{chat.task_title}</Text>
-          <Text style={styles.cardSub} numberOfLines={2}>{chat.last_message_type === "price_offer" ? "Price offer · " : ""}{chat.last_message}</Text>
-          {chat.agreed_price_minor != null ? <Text style={{ color: C.primary, fontSize: 12, fontWeight: "700" }}>Agreed · {formatNaira(chat.agreed_price_minor)}</Text> : null}
-        </View>
-        <Ionicons name="chevron-forward" size={17} color={C.subtle} />
-      </Pressable>)
-      : <View style={styles.messageEmptyCard}><View style={styles.messageEmptyIcon}><Ionicons name="chatbubbles-outline" size={24} color={C.primary} /></View><Text style={styles.cardTitle}>No chats yet</Text><Text style={styles.cardSub}>Open Chat on a request offer to start a private conversation. Your messages and price offers will stay together here.</Text></View>}
+          <View style={{ flex: 1, gap: 4 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Text style={[styles.cardTitle, { flex: 1 }]} numberOfLines={1}>{chat.counterpart_name}</Text>
+              <Text style={styles.smallMuted}>{formatTime(chat.last_message_at)}</Text>
+            </View>
+            <Text style={[styles.cardSub, { color: C.primary, fontWeight: "700" }]} numberOfLines={1}>{chat.task_title}</Text>
+            <Text style={styles.cardSub} numberOfLines={2}>{chat.last_message_type === "price_offer" ? "Price offer · " : ""}{chat.last_message}</Text>
+            {chat.agreed_price_minor != null ? <Text style={{ color: C.primary, fontSize: 12, fontWeight: "700" }}>Agreed price · {formatNaira(chat.agreed_price_minor)}</Text> : <Text style={styles.smallMuted}>Private request conversation</Text>}
+          </View>
+          <View style={{ width: 28, height: 28, borderRadius: 10, backgroundColor: C.surfaceMuted, alignItems: "center", justifyContent: "center" }}><Ionicons name="chevron-forward" size={16} color={C.primary} /></View>
+        </Pressable>;
+      })
+      : <View style={[styles.messageEmptyCard, { borderRadius: 18, paddingVertical: 24 }]}>
+        <View style={styles.messageEmptyIcon}><Ionicons name="chatbubbles-outline" size={24} color={C.primary} /></View>
+        <Text style={styles.cardTitle}>No helper chats yet</Text>
+        <Text style={[styles.cardSub, { textAlign: "center" }]}>When you open a chat from a helper’s offer, the conversation and price discussion will appear here.</Text>
+      </View>}
   </View>;
 }
 
@@ -3372,7 +3213,7 @@ function RequestChatScreen(props: {
     const message = draft.trim();
     if (!message || props.sending || !props.chat?.can_send) return;
     try { await props.onSend(message); setDraft(""); }
-    catch { /* The parent reports a failed send and keeps the draft available. */ }
+    catch { /* Keep the draft when the parent reports a failed send. */ }
   };
   const accept = async () => {
     if (actionBusy) return;
@@ -3391,49 +3232,83 @@ function RequestChatScreen(props: {
     catch (error) { Alert.alert("Counteroffer not sent", error instanceof Error ? error.message : "Refresh the conversation and try again."); }
     finally { setActionBusy(false); }
   };
+  const counterpartInitials = (props.chat?.counterpart_name || "NH").split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase();
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-    <BackHeader title="Chat" onBack={props.onBack} />
-    {props.chat ? <View style={{ paddingHorizontal: 18, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line, backgroundColor: C.surface }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <Avatar initials={(props.chat.counterpart_name || "NH").split(" ").map((part) => part[0]).slice(0,2).join("").toUpperCase()} />
-        <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{props.chat.counterpart_name}</Text><Text style={styles.rowSub}>{props.chat.task_title} · Private request chat</Text></View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Refresh conversation" onPress={props.onRefresh}><Ionicons name="refresh-outline" size={19} color={C.primary} /></Pressable>
+    <BackHeader title="Conversation" onBack={props.onBack} />
+    {props.chat ? <View style={{ paddingHorizontal: 16, paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: C.line, backgroundColor: C.surface, gap: 10 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 11 }}>
+        <Avatar initials={counterpartInitials} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={styles.rowTitle}>{props.chat.counterpart_name}</Text>
+          <Text style={styles.rowSub}>{props.chat.counterpart_role === "helper" ? "Neighbourhood Help helper" : "Customer"} · Private chat</Text>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Refresh conversation" onPress={props.onRefresh} style={{ width: 36, height: 36, borderRadius: 12, backgroundColor: C.surfaceMuted, alignItems: "center", justifyContent: "center" }}><Ionicons name="refresh-outline" size={18} color={C.primary} /></Pressable>
       </View>
-      {props.chat.agreed_price_minor != null ? <Text style={{ color: C.primary, fontSize: 13, fontWeight: "700", marginTop: 9 }}>Agreed price · {formatNaira(props.chat.agreed_price_minor)}</Text> : <Text style={styles.formFootnote}>Discuss the service and agree on the price here. Your address and phone number are not exposed in this chat.</Text>}
+      <View style={{ backgroundColor: C.surfaceMuted, borderRadius: 12, padding: 11, flexDirection: "row", alignItems: "center", gap: 9 }}>
+        <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" }}><Ionicons name="briefcase-outline" size={16} color={C.primary} /></View>
+        <View style={{ flex: 1, gap: 2 }}><Text style={{ color: C.secondary, fontSize: 10, fontWeight: "700" }}>THIS CONVERSATION IS ABOUT</Text><Text style={{ color: C.ink, fontSize: 12, fontWeight: "700" }}>{props.chat.task_title}</Text></View>
+        {props.chat.agreed_price_minor != null ? <View style={{ alignItems: "flex-end" }}><Text style={{ color: C.secondary, fontSize: 9, fontWeight: "700" }}>AGREED</Text><Text style={{ color: C.primary, fontSize: 12, fontWeight: "800" }}>{formatNaira(props.chat.agreed_price_minor)}</Text></View> : null}
+      </View>
+      <Text style={styles.formFootnote}>Keep your discussion here. Your private address and phone number are not shown in this chat.</Text>
     </View> : null}
-    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, gap: 10, flexGrow: 1 }}>
+    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 15, paddingTop: 16, paddingBottom: 20, gap: 11, flexGrow: 1, backgroundColor: C.background }}>
       {props.loading ? <View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Opening your private conversation…</Text></View> : !props.chat ? <EmptyState icon="chatbubble-ellipses-outline" title="Chat unavailable" detail="Go back to Messages and open a request conversation again." /> : null}
-      {props.chat && props.messages.length === 0 ? <View style={{ alignItems: "center", paddingVertical: 28, gap: 8 }}><Ionicons name="chatbubbles-outline" size={31} color={C.primary} /><Text style={styles.cardTitle}>Start the conversation</Text><Text style={styles.cardSub}>Ask questions, clarify the job and discuss the price before agreeing.</Text></View> : null}
-      {props.messages.map((message) => {
+      {props.chat && props.messages.length === 0 ? <View style={{ alignItems: "center", paddingVertical: 35, paddingHorizontal: 20, gap: 8 }}>
+        <View style={{ width: 58, height: 58, borderRadius: 20, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" }}><Ionicons name="chatbubbles-outline" size={27} color={C.primary} /></View>
+        <Text style={styles.cardTitle}>Start the conversation</Text>
+        <Text style={[styles.cardSub, { textAlign: "center" }]}>Ask questions, clarify the job and agree on a price before anyone begins the work.</Text>
+      </View> : null}
+      {props.messages.map((message, index) => {
         const own = message.sender_id != null && message.sender_id === props.currentUserId;
         const meta = message.metadata ?? {};
         const senderRole = String(meta.sender_role ?? "");
         const proposalStatus = String(meta.status ?? "");
         const amountMinor = Number(meta.amount_minor ?? 0);
         const actionable = message.message_type === "price_offer" && proposalStatus === "pending" && senderRole !== props.chat?.actor_role && props.chat?.can_send && amountMinor >= 10000;
-        if (message.message_type === "system") return <View key={message.id} style={{ alignSelf: "center", paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, backgroundColor: C.primarySoft, maxWidth: "92%" }}><Text style={{ color: C.primary, fontSize: 12, textAlign: "center", fontWeight: "600" }}>{message.body}{amountMinor > 0 ? ` · ${formatNaira(amountMinor)}` : ""}</Text></View>;
-        if (message.message_type === "price_offer") return <View key={message.id} style={{ alignSelf: own ? "flex-end" : "flex-start", width: "88%", borderRadius: 16, backgroundColor: own ? C.primarySoft : C.surface, borderWidth: 1, borderColor: C.line, padding: 13, gap: 7 }}>
-          <Text style={{ color: C.secondary, fontSize: 11, fontWeight: "700" }}>{meta.origin === "customer_budget" ? (own ? "YOUR OPENING BUDGET" : "CUSTOMER'S OPENING BUDGET") : (own ? "YOUR PRICE OFFER" : (senderRole === "helper" ? "HELPER'S PRICE OFFER" : "CUSTOMER'S COUNTEROFFER"))}</Text>
-          <Text style={{ fontSize: 22, fontWeight: "800", color: C.primary }}>{formatNaira(amountMinor)}</Text>
-          <Text style={{ color: C.secondary, fontSize: 12 }}>{message.body} · {formatTime(message.created_at)}</Text>
-          {actionable ? <>
-            <AppButton label="Accept this price" icon="checkmark-circle-outline" loading={actionBusy} disabled={actionBusy} onPress={() => { void accept(); }} />
-            <Text style={styles.inputLabel}>Or make a counteroffer (₦)</Text>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <TextInput accessibilityLabel="Counteroffer amount in naira" value={counterInput} onChangeText={(value) => setCounterInput(value.replace(/[^0-9.,]/g,""))} keyboardType="decimal-pad" placeholder="Enter amount" placeholderTextColor={C.subtle} style={[styles.textInput,{flex:1}]} />
-              <AppButton label="Send" icon="send" compact loading={actionBusy} disabled={actionBusy || !counterInput} onPress={() => { void counter(); }} />
-            </View>
-          </> : <Text style={{ color: C.secondary, fontSize: 12, fontWeight: "600" }}>{proposalStatus === "accepted" ? "Price accepted" : proposalStatus === "countered" ? "A newer offer has been sent" : proposalStatus === "rejected" ? "Offer declined" : proposalStatus === "pending" ? "Waiting for the other person" : "Price offer"}</Text>}
+        const previousMessage = props.messages[index - 1];
+        const currentDay = new Date(message.created_at).toLocaleDateString();
+        const previousDay = previousMessage ? new Date(previousMessage.created_at).toLocaleDateString() : "";
+        const dayLabel = !previousMessage || currentDay !== previousDay;
+        if (message.message_type === "system") return <View key={message.id} style={{ alignItems: "center", gap: 7 }}>
+          {dayLabel ? <Text style={{ color: C.subtle, fontSize: 10, fontWeight: "700" }}>{currentDay}</Text> : null}
+          <View style={{ paddingHorizontal: 13, paddingVertical: 8, borderRadius: 18, backgroundColor: C.primarySoft, maxWidth: "92%" }}><Text style={{ color: C.primary, fontSize: 12, textAlign: "center", fontWeight: "600" }}>{message.body}{amountMinor > 0 ? " · " + formatNaira(amountMinor) : ""}</Text></View>
         </View>;
-        return <View key={message.id} style={{ alignSelf: own ? "flex-end" : "flex-start", maxWidth: "84%", backgroundColor: own ? C.primary : C.surfaceMuted, paddingHorizontal: 13, paddingVertical: 10, borderRadius: 16, borderBottomRightRadius: own ? 5 : 16, borderBottomLeftRadius: own ? 16 : 5 }}>
-          <Text style={{ color: own ? "#FFFFFF" : C.ink, fontSize: 14 }}>{message.body}</Text>
-          <Text style={{ color: own ? "#DDEDE5" : C.secondary, fontSize: 10, marginTop: 5, textAlign: "right" }}>{formatTime(message.created_at)}</Text>
+        if (message.message_type === "price_offer") return <View key={message.id} style={{ width: "100%", alignItems: own ? "flex-end" : "flex-start", gap: 7 }}>
+          {dayLabel ? <Text style={{ color: C.subtle, fontSize: 10, fontWeight: "700", alignSelf: "center" }}>{currentDay}</Text> : null}
+          <View style={{ width: "88%", borderRadius: 17, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, padding: 14, gap: 8 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+              <Text style={{ color: C.secondary, fontSize: 10, fontWeight: "800" }}>{meta.origin === "customer_budget" ? (own ? "YOUR OPENING BUDGET" : "CUSTOMER'S OPENING BUDGET") : (own ? "YOUR PRICE OFFER" : (senderRole === "helper" ? "HELPER'S PRICE OFFER" : "CUSTOMER'S COUNTEROFFER"))}</Text>
+              <Ionicons name="pricetag-outline" size={15} color={C.primary} />
+            </View>
+            <Text style={{ fontSize: 24, fontWeight: "800", color: C.primary }}>{formatNaira(amountMinor)}</Text>
+            <Text style={{ color: C.secondary, fontSize: 12, lineHeight: 18 }}>{message.body} · {formatTime(message.created_at)}</Text>
+            {actionable ? <>
+              <AppButton label="Accept this price" icon="checkmark-circle-outline" loading={actionBusy} disabled={actionBusy} onPress={() => { void accept(); }} />
+              <Text style={styles.inputLabel}>Or make a counteroffer (₦)</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <TextInput accessibilityLabel="Counteroffer amount in naira" value={counterInput} onChangeText={(value) => setCounterInput(value.replace(/[^0-9.,]/g, ""))} keyboardType="decimal-pad" placeholder="Enter amount" placeholderTextColor={C.subtle} style={[styles.textInput, { flex: 1 }]} />
+                <AppButton label="Send" icon="send" compact loading={actionBusy} disabled={actionBusy || !counterInput} onPress={() => { void counter(); }} />
+              </View>
+            </> : <Text style={{ color: C.secondary, fontSize: 12, fontWeight: "600" }}>{proposalStatus === "accepted" ? "Price accepted" : proposalStatus === "countered" ? "A newer offer has been sent" : proposalStatus === "rejected" ? "Offer declined" : proposalStatus === "pending" ? "Waiting for the other person" : "Price offer"}</Text>}
+          </View>
+        </View>;
+        return <View key={message.id} style={{ width: "100%", alignItems: own ? "flex-end" : "flex-start", gap: 7 }}>
+          {dayLabel ? <Text style={{ color: C.subtle, fontSize: 10, fontWeight: "700", alignSelf: "center" }}>{currentDay}</Text> : null}
+          <View style={{ maxWidth: "84%", backgroundColor: own ? C.primary : C.surface, borderColor: own ? C.primary : C.line, borderWidth: own ? 0 : 1, paddingHorizontal: 13, paddingVertical: 10, borderRadius: 17, borderBottomRightRadius: own ? 5 : 17, borderBottomLeftRadius: own ? 17 : 5 }}>
+            <Text style={{ color: own ? "#FFFFFF" : C.ink, fontSize: 14, lineHeight: 20 }}>{message.body}</Text>
+            <Text style={{ color: own ? "#DDEDE5" : C.secondary, fontSize: 10, marginTop: 5, textAlign: "right" }}>{formatTime(message.created_at)}</Text>
+          </View>
         </View>;
       })}
     </ScrollView>
-    {props.chat?.can_send ? <View style={[styles.composerRow,{paddingHorizontal:12,paddingVertical:10,borderTopWidth:1,borderTopColor:C.line,backgroundColor:C.surface}]}>
-      <TextInput accessibilityLabel="Write a chat message" value={draft} onChangeText={setDraft} placeholder="Message your neighbour…" placeholderTextColor={C.subtle} style={[styles.composerInput,{maxHeight:110}]} multiline />
-      <Pressable accessibilityRole="button" accessibilityLabel="Send chat message" accessibilityState={{disabled:!draft.trim() || props.sending}} disabled={!draft.trim() || props.sending} onPress={() => { void send(); }} style={[styles.sendButton,(!draft.trim() || props.sending) && styles.buttonDisabled]}><Ionicons name="arrow-up" size={19} color="#FFFFFF" /></Pressable>
+    {props.chat?.can_send ? <View style={{ paddingHorizontal: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.surface }}>
+      <View style={[styles.composerRow, { paddingHorizontal: 0, paddingVertical: 0, borderTopWidth: 0, backgroundColor: "transparent" }]}>
+        <TextInput accessibilityLabel="Write a chat message" value={draft} onChangeText={setDraft} placeholder="Write a message…" placeholderTextColor={C.subtle} style={[styles.composerInput, { maxHeight: 110, borderRadius: 18, backgroundColor: C.surfaceMuted }]} multiline />
+        <Pressable accessibilityRole="button" accessibilityLabel="Send chat message" accessibilityState={{ disabled: !draft.trim() || props.sending, busy: props.sending }} disabled={!draft.trim() || props.sending} onPress={() => { void send(); }}
+          style={[styles.sendButton, { width: 46, height: 46, borderRadius: 16 }, (!draft.trim() || props.sending) && styles.buttonDisabled]}>
+          {props.sending ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Ionicons name="arrow-up" size={20} color="#FFFFFF" />}
+        </Pressable>
+      </View>
     </View> : <View style={{ padding: 13, backgroundColor: C.surfaceMuted, alignItems: "center" }}><Text style={styles.cardSub}>This request has ended. You can still read your chat history.</Text></View>}
   </KeyboardAvoidingView>;
 }
@@ -3444,235 +3319,203 @@ function CustomerPriceNegotiationPanel(props: {
   loading?: boolean;
   onRefresh: () => void;
   onOpenChat: (requestOfferId: string) => void;
-  onAcceptPrice: (requestOfferId: string) => Promise<void>;
-  onCounterPrice: (requestOfferId: string, amountMinor: number) => Promise<void>;
 }) {
   const negotiation = props.negotiation;
   const [now, setNow] = useState(Date.now());
-  const [counterInputs, setCounterInputs] = useState<Record<string, string>>({});
-  const [counterExpanded, setCounterExpanded] = useState<string | null>(null);
-  const [actionBusy, setActionBusy] = useState<string | null>(null);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  const accept = async (offerId: string) => {
-    if (actionBusy) return;
-    setActionBusy(offerId);
-    try { await props.onAcceptPrice(offerId); }
-    catch (error) { Alert.alert("Price not accepted", error instanceof Error ? error.message : "Refresh the request and try again."); }
-    finally { setActionBusy(null); }
-  };
-  const sendCounter = async (offerId: string) => {
-    const amount = Number((counterInputs[offerId] ?? "").replace(/[\s,]/g, ""));
-    const amountMinor = Math.round(amount * 100);
-    if (!Number.isFinite(amountMinor) || amountMinor < 10000) {
-      Alert.alert("Check your counteroffer", "Enter an amount of at least ₦100.");
-      return;
-    }
-    if (actionBusy) return;
-    setActionBusy(offerId);
-    try {
-      await props.onCounterPrice(offerId, amountMinor);
-      setCounterInputs((previous) => ({ ...previous, [offerId]: "" }));
-      setCounterExpanded(null);
-    } catch (error) { Alert.alert("Counteroffer not sent", error instanceof Error ? error.message : "Refresh the request and try again."); }
-    finally { setActionBusy(null); }
-  };
-  const offers = negotiation?.offers ?? [];
-  const expiryValues = offers.map((offer) => Date.parse(offer.expires_at)).filter(Number.isFinite);
-  const activeExpiryValues = expiryValues.filter((value) => value > now);
-  const nextExpiry = activeExpiryValues.length ? Math.min(...activeExpiryValues) : null;
-  const nextRemaining = nextExpiry == null ? 0 : Math.max(0, nextExpiry - now);
-  const nextMinutes = Math.floor(nextRemaining / 60000);
-  const nextSeconds = Math.floor((nextRemaining % 60000) / 1000);
-  const allOffersExpired = expiryValues.length > 0 && activeExpiryValues.length === 0;
-  const openingOffer = negotiation?.customer_budget_minor ?? null;
-
-  return <View style={styles.offersPanel}>
-    <View style={styles.offersPanelHeader}>
-      <View style={{ flex: 1, gap: 3 }}>
-        <Text style={styles.offersPanelTitle}>{offers.length > 0 ? "Offers for you" : "Your offer"}</Text>
-        {offers.length > 0 ? <Text style={styles.offersPanelSubtitle}>{offers.length} {offers.length === 1 ? "helper has" : "helpers have"} responded to your request</Text> : <Text style={styles.offersPanelSubtitle}>Your request is being matched with nearby helpers.</Text>}
-      </View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Refresh price offers" onPress={props.onRefresh} style={styles.iconButton}><Ionicons name="refresh-outline" size={18} color={C.primary} /></Pressable>
-    </View>
-    {activeExpiryValues.length > 0 ? <View style={styles.offersExpiryNotice}><Ionicons name="time-outline" size={14} color={C.amber} /><Text style={styles.offersExpiryText}>Expires in {String(nextMinutes).padStart(2, "0")}:{String(nextSeconds).padStart(2, "0")}</Text></View> : allOffersExpired ? <View style={styles.offersExpiredNotice}><Ionicons name="time-outline" size={14} color={C.danger} /><Text style={styles.offersExpiredText}>These offers have expired. Refresh to check for new offers.</Text></View> : null}
-    {openingOffer != null && offers.length === 0 ? <View style={styles.offersOpeningPrice}><Text style={styles.offersOpeningLabel}>YOUR OPENING OFFER</Text><Text style={styles.offersOpeningValue}>{formatNaira(openingOffer)}</Text></View> : null}
-    {props.loading || !negotiation ? <View style={styles.negotiationLoading}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading helper price offers…</Text></View> : offers.length === 0 ? <View style={styles.offersEmptyState}><Text style={styles.cardSub}>No helper offers yet. We’ll show each response here as soon as it arrives.</Text></View> : offers.map((offer) => {
+  return <View style={styles.detailCard}>
+    <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Agree on the price</Text><Pressable accessibilityRole="button" accessibilityLabel="Refresh price offers" onPress={props.onRefresh} style={styles.iconButton}><Ionicons name="refresh-outline" size={18} color={C.primary} /></Pressable></View>
+    {negotiation?.customer_budget_minor ? <View style={styles.priceOfferCard}><Text style={styles.smallMuted}>YOUR OPENING OFFER</Text><Text style={styles.priceOfferAmount}>{formatNaira(negotiation.customer_budget_minor)}</Text></View> : null}
+    {props.loading || !negotiation ? <View style={styles.negotiationLoading}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading helper price offers…</Text></View> : negotiation.offers.length === 0 ? <Text style={styles.cardSub}>We're finding approved nearby helpers. They can accept your offer or suggest another amount.</Text> : negotiation.offers.map((offer) => {
       const proposal = offer.current_proposal;
       const helperHasCountered = proposal?.sender_role === "helper" && proposal.status === "pending";
       const customerWaiting = proposal?.sender_role === "customer" && proposal.status === "pending";
-      const proposalAccepted = proposal?.status === "accepted";
-      const proposalRejected = proposal?.status === "rejected";
       const expiresAt = Date.parse(offer.expires_at);
       const hasExpiry = Number.isFinite(expiresAt);
       const remainingMs = hasExpiry ? Math.max(0, expiresAt - now) : 0;
-      const expired = hasExpiry && remainingMs <= 0;
-      const priceMinor = proposal?.amount_minor ?? openingOffer;
-      const priceAvailable = priceMinor != null;
-      const acceptedOpeningPrice = !proposal && openingOffer != null;
-      const knownHelper = HELPERS.find((helper) => helper.id === offer.helper_id && helper.approved && helper.photoChecked);
-      const helperMeta = knownHelper ? [knownHelper.rating > 0 ? `★ ${knownHelper.rating.toFixed(1)}` : "", knownHelper.completedJobs > 0 ? `${knownHelper.completedJobs} jobs` : "", knownHelper.photoChecked ? "Verified" : ""].filter(Boolean).join(" · ") : "";
-      const difference = proposal && openingOffer != null ? proposal.amount_minor - openingOffer : null;
-      const responseLabel = proposalAccepted ? "Price accepted" : proposalRejected ? "Offer unavailable" : customerWaiting ? "Your counteroffer sent" : acceptedOpeningPrice ? "Accepted your exact price" : helperHasCountered ? "Price offer" : proposal ? "Price update" : "Offer received";
-      const canAccept = !expired && priceAvailable && !customerWaiting && !proposalAccepted && !proposalRejected;
-      const canCounter = !expired && helperHasCountered;
-      return <View key={offer.request_offer_id} style={styles.offerListCard}>
-        <View style={styles.offerListIdentityRow}>
-          <Avatar initials={displayPersonInitials(offer.helper_name, "H")} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={styles.offerListHelperName}>{displayPersonName(offer.helper_name, "Verified nearby helper")}</Text>
-            {helperMeta ? <Text style={styles.offerListHelperMeta}>{helperMeta}</Text> : null}
-          </View>
-          <View style={[styles.offerStatePill, (acceptedOpeningPrice || proposalAccepted) && styles.offerStatePillAccepted, (expired || proposalRejected) && styles.offerStatePillExpired]}>
-            <Text style={[styles.offerStateText, (acceptedOpeningPrice || proposalAccepted) && styles.offerStateTextAccepted, (expired || proposalRejected) && styles.offerStateTextExpired]}>{expired ? "Expired" : responseLabel}</Text>
-          </View>
-        </View>
-        {priceAvailable ? <View style={styles.offerListPriceRow}>
-          <View style={{ flex: 1, gap: 3 }}>
-            <Text style={styles.offerListPriceLabel}>{proposal?.sender_role === "customer" ? "YOUR COUNTEROFFER" : acceptedOpeningPrice ? "ACCEPTED PRICE" : "PRICE OFFER"}</Text>
-            <Text style={styles.offerListPrice}>{formatNaira(priceMinor!)}</Text>
-            {openingOffer != null ? <Text style={styles.offerListYourPrice}>Your offer {formatNaira(openingOffer)}</Text> : null}
-          </View>
-          {difference != null ? <View style={styles.offerListDifference}><Text style={styles.offerListDifferenceText}>{difference === 0 ? "Your price" : `${difference > 0 ? "+" : "−"}${formatNaira(Math.abs(difference))}`}</Text></View> : null}
-        </View> : <Text style={styles.cardSub}>The helper has responded. Price details are not available yet.</Text>}
-        {proposal?.message ? <Text style={styles.offerListMessage}>“{proposal.message}”</Text> : null}
-        {helperHasCountered ? <View style={styles.offerListActions}>
-          <View style={{ flex: 1 }}><AppButton label="Accept" icon="checkmark" compact loading={actionBusy === offer.request_offer_id} disabled={Boolean(actionBusy) || !canAccept} onPress={() => { void accept(offer.request_offer_id); }} /></View>
-          <View style={{ flex: 1 }}><AppButton label="Counter" icon="swap-horizontal-outline" variant="secondary" compact disabled={Boolean(actionBusy) || !canCounter} onPress={() => setCounterExpanded(counterExpanded === offer.request_offer_id ? null : offer.request_offer_id)} /></View>
-        </View> : canAccept ? <AppButton label="Accept" icon="checkmark" compact loading={actionBusy === offer.request_offer_id} disabled={Boolean(actionBusy) || !canAccept} onPress={() => { void accept(offer.request_offer_id); }} /> : customerWaiting ? <Text style={styles.offerListWaiting}>Your counteroffer is with the helper. You can continue the conversation below.</Text> : proposalRejected ? <Text style={styles.offerListWaiting}>This offer is no longer available.</Text> : null}
-        {counterExpanded === offer.request_offer_id && canCounter ? <View style={styles.counterInputArea}>
-          <Text style={styles.inputLabel}>Your counteroffer (₦)</Text>
-          <View style={styles.offerInputRow}><Text style={styles.offerCurrency}>₦</Text><TextInput accessibilityLabel="Counteroffer amount in naira" value={counterInputs[offer.request_offer_id] ?? ""} onChangeText={(value) => setCounterInputs((previous) => ({ ...previous, [offer.request_offer_id]: value.replace(/[^0-9.,]/g, "") }))} keyboardType="decimal-pad" placeholder="Enter amount" placeholderTextColor={C.subtle} style={styles.offerInput} /></View>
-          <AppButton label="Send counteroffer" icon="send" loading={actionBusy === offer.request_offer_id} disabled={Boolean(actionBusy) || !(counterInputs[offer.request_offer_id] ?? "").trim()} onPress={() => { void sendCounter(offer.request_offer_id); }} />
-        </View> : null}
-        <Pressable accessibilityRole="button" onPress={() => props.onOpenChat(offer.request_offer_id)} style={styles.offerListChatAction}>
-          <Ionicons name="chatbubble-ellipses-outline" size={15} color={C.primary} />
-          <Text style={styles.offerListChatText}>Chat before you decide</Text>
-          <Ionicons name="chevron-forward" size={14} color={C.primary} />
-        </Pressable>
+      const remainingMinutes = Math.floor(remainingMs / 60000);
+      const remainingSeconds = Math.floor((remainingMs % 60000) / 1000);
+      const expiryLabel = !hasExpiry ? "Expiry not available" : remainingMs <= 0 ? "Offer expired" : `Offer expires in ${String(remainingMinutes).padStart(2, "0")}:${String(remainingSeconds).padStart(2, "0")}`;
+      const difference = proposal && negotiation.customer_budget_minor != null ? proposal.amount_minor - negotiation.customer_budget_minor : null;
+      return <View key={offer.request_offer_id} style={styles.counterOfferCard}>
+        <View style={styles.counterOfferHeader}><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{offer.helper_name || "Verified nearby helper"}</Text><Text style={styles.smallMuted}>{proposal ? proposal.sender_role === "helper" ? "Helper's suggestion" : "Your latest counteroffer" : "Waiting for a response"}</Text></View><View style={[styles.counterExpiry, remainingMs <= 0 && hasExpiry && styles.counterExpiryExpired]}><Ionicons name="time-outline" size={12} color={remainingMs <= 0 && hasExpiry ? C.danger : C.amber} /><Text style={[styles.counterExpiryText, remainingMs <= 0 && hasExpiry && styles.counterExpiryTextExpired]}>{expiryLabel}</Text></View></View>
+        {proposal ? <>
+          {negotiation.customer_budget_minor != null ? <View style={styles.counterComparisonRow}>
+            <View style={styles.counterComparisonCell}><Text style={styles.counterComparisonLabel}>YOUR OFFER</Text><Text style={styles.counterComparisonValue}>{formatNaira(negotiation.customer_budget_minor)}</Text></View>
+            <View style={styles.counterComparisonCell}><Text style={styles.counterComparisonLabel}>{proposal.sender_role === "helper" ? "HELPER OFFER" : "YOUR COUNTER"}</Text><Text style={styles.counterComparisonValue}>{formatNaira(proposal.amount_minor)}</Text></View>
+          </View> : <View style={styles.counterSuggestedPrice}><Text style={styles.counterComparisonLabel}>SUGGESTED PRICE</Text><Text style={styles.counterComparisonValue}>{formatNaira(proposal.amount_minor)}</Text></View>}
+          {difference != null ? <Text style={styles.counterDifference}>{difference > 0 ? "+" : difference < 0 ? "−" : ""}{formatNaira(Math.abs(difference))} compared with your offer</Text> : null}
+          {proposal.message ? <Text style={styles.counterHelperReason}>“{proposal.message}”</Text> : null}
+        </> : <Text style={styles.cardSub}>The helper can accept your offer or suggest another amount.</Text>}
+        {helperHasCountered ? <Text style={styles.formFootnote}>Review the suggestion and accept it or send a counteroffer in the private chat.</Text> : customerWaiting ? <Text style={styles.formFootnote}>Your counteroffer has been sent. Continue the discussion in the private chat.</Text> : <Text style={styles.formFootnote}>You can discuss the details here before agreeing on the price.</Text>}
+        <AppButton label="Open private chat" icon="chatbubble-ellipses-outline" variant="secondary" compact onPress={() => props.onOpenChat(offer.request_offer_id)} />
+        <View style={styles.counterOfferNotice}><Ionicons name="shield-checkmark-outline" size={15} color={C.primary} /><Text style={styles.counterOfferNoticeText}>Other helpers can still accept your first offer while you decide.</Text></View>
       </View>;
     })}
-    <View style={styles.offersPaymentNote}><Ionicons name="shield-checkmark-outline" size={16} color={C.primary} /><Text style={styles.offersPaymentText}>{offers.length > 0 ? "You pay only after the work is done and you confirm it." : "No payment is taken while we find a helper."}</Text></View>
+    <Text style={styles.formFootnote}>No payment is taken while negotiating. Payment is only requested after the service is completed and you confirm it.</Text>
   </View>;
 }
 
-function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; supportCase?: SupportCase; remote?: boolean; negotiation?: RemotePriceNegotiation | null; negotiationLoading?: boolean; onRefreshNegotiation: () => void; onOpenChat: (requestOfferId: string) => void; onAcceptPrice: (requestOfferId: string) => Promise<void>; onCounterPrice: (requestOfferId: string, amountMinor: number) => Promise<void>; chatOfferId?: string; completionCode?: string; completionCodeExpiresAt?: string; completionCodeLoading?: boolean; onIssueCompletionCode: () => void; onRefreshStatus: () => void; onReportIssue: () => void; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void; onPay: () => void; onCallHelper: () => void; onSafety: () => void; onMakeRoutine: () => void }) {
+function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; supportCase?: SupportCase; remote?: boolean; negotiation?: RemotePriceNegotiation | null; negotiationLoading?: boolean; onRefreshNegotiation: () => void; onOpenChat: (requestOfferId: string) => void; chatOfferId?: string; completionCode?: string; completionCodeExpiresAt?: string; completionCodeLoading?: boolean; onIssueCompletionCode: () => void; onRefreshStatus: () => void; onReportIssue: () => void; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void; onPay: () => void; onCallHelper: () => void; onSafety: () => void; onMakeRoutine: () => void }) {
   const request = props.request;
-  const [detailsExpanded, setDetailsExpanded] = useState(false);
-  const readableAddress = displayRequestAddress(request);
-  const readableTitle = displayRequestTitle(request);
-  const detailTitle = readableTitle.startsWith(serviceFor(request.serviceId).name + " · ") ? readableTitle.slice(serviceFor(request.serviceId).name.length + 3) : readableTitle;
-  const canCancel = request.status === "matching" || request.status === "assigned";
+  const service = serviceFor(request.serviceId);
+  const assigned = Boolean(request.helperId && request.helperName);
+  const journeyActive = ["assigned", "on_the_way", "in_progress"].includes(request.status);
+  const statusTitle = request.status === "assigned" ? "Your helper has accepted" : request.status === "on_the_way" ? "Your helper is on the way" : request.status === "in_progress" ? "Your service is in progress" : request.status === "awaiting_confirmation" ? "Review the completed work" : request.status === "completed" ? "Your service is complete" : request.status === "cancelled" ? "Request cancelled" : "Finding your nearby helper";
+  const statusDescription = request.status === "assigned" ? "Your helper is confirmed. You can message them and follow their location when it is shared." : request.status === "on_the_way" ? "Follow the latest location shared by your helper while they travel to your address." : request.status === "in_progress" ? "Your helper has started the service. Contact them or support from this screen." : request.status === "awaiting_confirmation" ? "The helper has marked the work ready. Check the service carefully before sharing your private completion code." : request.status === "completed" ? "The service has been marked complete. Review your total and payment status below." : request.status === "cancelled" ? "This request was cancelled. No further matching or job updates will happen." : "We are checking approved helpers by service, coverage area and availability.";
   return (
     <View style={styles.flex}>
-      <BackHeader title="Request details" onBack={props.onBack} />
+      <BackHeader title={journeyActive || request.status === "awaiting_confirmation" ? "Track your request" : "Request details"} onBack={props.onBack} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
-        <View style={styles.requestHeaderSummary}>
-          <ServiceIcon service={serviceFor(request.serviceId)} size={27} />
-          <View style={{ flex: 1, gap: 3 }}>
-            <Text style={styles.requestHeaderTitle}>{readableTitle}</Text>
-            <Text style={styles.requestHeaderMeta}>{requestScheduleLabel(request)}</Text>
-          </View>
-          <RequestDetailStatusPill status={request.status} label={request.status === "matching" && props.negotiation?.offers.length ? `${props.negotiation.offers.length} ${props.negotiation.offers.length === 1 ? "offer" : "offers"} received` : undefined} />
-        </View>
-        {request.status === "matching" && !props.negotiation?.offers.length ? <MatchingPulse area={request.area} /> : request.status === "cancelled" ? <View style={styles.cancelledSummaryCard}><Text style={styles.sectionTitle}>Request cancelled</Text><Text style={styles.cardSub}>This request was cancelled before helper travel began. No further matching or job updates will happen for this request.</Text></View> : null}
-        {request.status !== "cancelled" ? <View style={styles.detailCard}><CustomerRequestProgress status={request.status} /></View> : null}
-        <View style={styles.requestDetailsAccordion}>
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: detailsExpanded }} onPress={() => setDetailsExpanded((value) => !value)} style={styles.requestDetailsAccordionToggle}>
-            <View style={{ flex: 1, gap: 3 }}>
-              <Text style={styles.requestDetailsAccordionTitle}>Request details</Text>
-              <Text style={styles.requestDetailsAccordionSummary} numberOfLines={2}>{detailTitle} · {readableAddress}</Text>
+        <View style={{ backgroundColor: C.surface, borderColor: C.line, borderWidth: 1, borderRadius: 20, padding: 16, gap: 12 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 11 }}>
+            <ServiceIcon service={service} size={25} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ color: C.secondary, fontSize: 10, fontWeight: "800", letterSpacing: 0.7 }}>{service.shortName.toUpperCase()} · {request.requestedOn}</Text>
+              <Text style={{ color: C.ink, fontSize: 17, fontWeight: "800" }}>{displayRequestTitle(request)}</Text>
             </View>
-            <Ionicons name={detailsExpanded ? "chevron-up" : "chevron-down"} size={19} color={C.secondary} />
-          </Pressable>
-          {detailsExpanded ? <View style={styles.requestDetailsAccordionBody}>
-            <DetailRow label="Service" value={serviceFor(request.serviceId).name} />
-            <DetailRow label="Address" value={readableAddress} />
-            <DetailRow label="Preferred time" value={requestScheduleLabel(request)} />
-            {request.description ? <DetailRow label="Instructions" value={request.description} /> : null}
-          </View> : null}
+            <StatusPill status={request.status} />
+          </View>
+          <View style={{ height: 1, backgroundColor: C.line }} />
+          <View style={{ gap: 5 }}>
+            <Text style={{ color: C.ink, fontSize: 19, fontWeight: "800" }}>{statusTitle}</Text>
+            <Text style={{ color: C.secondary, fontSize: 13, lineHeight: 20 }}>{statusDescription}</Text>
+          </View>
+          {request.status === "matching" ? <MatchingPulse area={request.area} /> : null}
+          {request.status !== "cancelled" ? <ProgressSteps status={request.status} /> : null}
         </View>
-        {request.agreedPriceMinor != null ? <View style={styles.detailCard}><Text style={styles.smallMuted}>AGREED SERVICE PRICE</Text><Text style={{ fontSize: 23, fontWeight: "800", color: C.primary }}>{formatNaira(request.agreedPriceMinor)}</Text><Text style={styles.formFootnote}>Agreed by you and the helper. No payment is due until the work is completed and you confirm it.</Text></View> : request.status === "matching" && props.remote ? <CustomerPriceNegotiationPanel negotiation={props.negotiation} loading={props.negotiationLoading} onRefresh={props.onRefreshNegotiation} onOpenChat={props.onOpenChat} onAcceptPrice={props.onAcceptPrice} onCounterPrice={props.onCounterPrice} /> : null}
-        {request.helperId && request.helperName && ["assigned", "on_the_way", "in_progress", "awaiting_confirmation", "completed"].includes(request.status) ? <View style={styles.detailCard}>
-          <Text style={styles.sectionTitle}>Your assigned helper</Text>
-          {props.chatOfferId ? <AppButton label="Open private chat" icon="chatbubble-ellipses-outline" variant="secondary" onPress={() => props.onOpenChat(props.chatOfferId!)} /> : null}
-          <View style={styles.helperIdentity}>
-            {request.helperPhotoUrl ? <Image source={{ uri: request.helperPhotoUrl }} style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: C.surfaceMuted }} /> : <Avatar initials={displayPersonInitials(request.helperName, "H")} />}
-            <View style={{ flex: 1 }}>
+
+        {request.agreedPriceMinor != null ? <View style={{ backgroundColor: C.primarySoft, borderRadius: 17, padding: 15, gap: 5 }}>
+          <Text style={{ color: C.primary, fontSize: 10, fontWeight: "800", letterSpacing: 0.6 }}>AGREED SERVICE PRICE</Text>
+          <Text style={{ color: C.ink, fontSize: 25, fontWeight: "800" }}>{formatNaira(request.agreedPriceMinor)}</Text>
+          <Text style={{ color: C.secondary, fontSize: 12, lineHeight: 18 }}>This is the amount agreed with your helper. Payment is requested only after the work is confirmed complete.</Text>
+        </View> : request.status === "matching" && props.remote ? <CustomerPriceNegotiationPanel negotiation={props.negotiation} loading={props.negotiationLoading} onRefresh={props.onRefreshNegotiation} onOpenChat={props.onOpenChat} /> : null}
+
+        {assigned ? <View style={{ backgroundColor: C.surface, borderColor: C.line, borderWidth: 1, borderRadius: 18, padding: 14, gap: 12 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <Text style={styles.sectionTitle}>Your helper</Text>
+            <View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveBadgeText}>Assigned</Text></View>
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            {request.helperPhotoUrl ? <Image source={{ uri: request.helperPhotoUrl }} style={{ width: 58, height: 58, borderRadius: 19, backgroundColor: C.surfaceMuted }} /> : <Avatar initials={displayPersonInitials(request.helperName, "H")} />}
+            <View style={{ flex: 1, gap: 3 }}>
               <Text style={styles.rowTitle}>{displayPersonName(request.helperName, "Your helper")}</Text>
               <Text style={styles.rowSub}>Approved Neighbourhood Help helper</Text>
-              <Text style={styles.ratingLine}>Identity and profile photo reviewed</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Ionicons name="shield-checkmark" size={13} color={C.primary} /><Text style={styles.ratingLine}>Identity and profile photo reviewed</Text></View>
             </View>
-            <View style={styles.verifiedMark}><Ionicons name="shield-checkmark" size={16} color={C.primary} /></View>
           </View>
-          {request.helperPhone ? <AppButton label="Call helper" icon="call-outline" variant="secondary" onPress={props.onCallHelper} /> : <Text style={styles.smallMuted}>This helper has not shared a callable phone number.</Text>}
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {props.chatOfferId ? <View style={{ flex: 1 }}><AppButton label="Message helper" icon="chatbubble-ellipses-outline" compact variant="secondary" onPress={() => props.onOpenChat(props.chatOfferId!)} /></View> : null}
+            {request.helperPhone ? <View style={{ flex: 1 }}><AppButton label="Call helper" icon="call-outline" compact variant="secondary" onPress={props.onCallHelper} /></View> : null}
+          </View>
           <Pressable accessibilityRole="button" onPress={props.onSafety} style={styles.safetyShortcut}><Ionicons name="shield-checkmark-outline" size={16} color={C.primary} /><Text style={styles.safetyShortcutText}>Safety and support</Text><Ionicons name="chevron-forward" size={15} color={C.primary} /></Pressable>
+        </View> : props.helper ? <View style={styles.detailCard}>
+          <Text style={styles.sectionTitle}>Your helper</Text>
+          <View style={styles.helperIdentity}><Avatar initials={props.helper.initials} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{displayPersonName(props.helper.name, "Your helper")}</Text><Text style={styles.rowSub}>{props.helper.specialty}</Text><Text style={styles.ratingLine}>★ {props.helper.rating.toFixed(1)} · {props.helper.completedJobs} completed jobs</Text></View><View style={styles.verifiedMark}><Ionicons name="shield-checkmark" size={16} color={C.primary} /></View></View>
         </View> : null}
-        {request.paymentState === "unpaid" && request.status === "completed" ? <View style={styles.detailCard}><View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Complete your payment</Text><View style={styles.pendingBadge}><Text style={styles.pendingBadgeText}>PAYMENT DUE</Text></View></View><Text style={styles.cardSub}>The service is complete. Review the final amount and pay securely through Paystack.</Text><AppButton label="Pay for completed service" icon="card-outline" onPress={props.onPay} /></View> : null}
-        {request.paymentState === "unpaid" && request.status !== "completed" && request.status !== "cancelled" && !(request.status === "matching" && props.remote) ? <View style={styles.noticeBox}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>No payment is due now. You will be asked to pay only after the helper completes the work and you confirm it.</Text></View> : null}
+
+        {request.helperId ? <View style={{ backgroundColor: C.surface, borderColor: C.line, borderWidth: 1, borderRadius: 18, padding: 14, gap: 12 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <View style={{ gap: 2 }}><Text style={styles.sectionTitle}>Live journey</Text><Text style={styles.messageSectionSub}>Your helper’s latest shared position.</Text></View>
+            <View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveBadgeText}>{request.trackingSource === "device" ? (request.locationSharingActive ? "GPS live" : "Last shared") : request.trackingSource === "simulation" ? "Preview" : "Waiting"}</Text></View>
+          </View>
+          {(request.customerLocation || request.helperLocation) ? (
+            <View style={{ height: 224, borderRadius: 15, overflow: "hidden", backgroundColor: C.surfaceMuted }}>
+              <MapView style={styles.nativeMap} region={trackingRegion(request.customerLocation, request.helperLocation)}>
+                {request.customerLocation ? <Marker coordinate={{ latitude: request.customerLocation.latitude, longitude: request.customerLocation.longitude }} title="Service address" description={request.address} pinColor="#20684F" /> : null}
+                {request.helperLocation ? <Marker coordinate={{ latitude: request.helperLocation.latitude, longitude: request.helperLocation.longitude }} title={request.trackingSource === "device" ? "Helper GPS location" : "Helper preview location"} description={"Updated " + formatTime(request.helperLocation.updatedAt)} pinColor="#D48B3C" /> : null}
+              </MapView>
+            </View>
+          ) : <View style={{ height: 116, borderRadius: 15, backgroundColor: C.surfaceMuted, alignItems: "center", justifyContent: "center", padding: 16, gap: 6 }}>
+            <Ionicons name="navigate-circle-outline" size={28} color={C.primary} />
+            <Text style={{ color: C.ink, fontSize: 13, fontWeight: "700" }}>Waiting for location sharing</Text>
+            <Text style={[styles.cardSub, { textAlign: "center" }]}>The map will update when your helper shares a location for this job.</Text>
+          </View>}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" }}><Ionicons name="location-outline" size={18} color={C.primary} /></View>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={styles.rowTitle}>Service destination</Text>
+              <Text style={styles.rowSub}>{request.address}</Text>
+              <Text style={styles.smallMuted}>{request.area}</Text>
+            </View>
+          </View>
+          {request.helperLocation ? <Text style={styles.smallMuted}>Last update · {formatTime(request.helperLocation.updatedAt)}</Text> : null}
+          <View style={{ gap: 6 }}>
+            <View style={{ height: 7, borderRadius: 5, backgroundColor: C.surfaceMuted, overflow: "hidden" }}><View style={{ height: 7, width: Math.max(0, Math.min(100, request.trackingProgress || 0)) + "%", borderRadius: 5, backgroundColor: C.primary }} /></View>
+            <Text style={styles.smallMuted}>Journey progress · {Math.max(0, Math.min(100, request.trackingProgress || 0))}%</Text>
+          </View>
+          <AppButton label="Open directions" icon="navigate-outline" variant="secondary" onPress={props.onDirections} />
+          <Text style={styles.formFootnote}>A live distance and arrival estimate are not supplied by the current tracking data, so none is shown here.</Text>
+        </View> : null}
+
+        <View style={styles.detailCard}>
+          <Text style={styles.sectionTitle}>Service details</Text>
+          <DetailRow label="Service" value={service.name} />
+          <DetailRow label="Address" value={request.address} />
+          <DetailRow label="Area" value={request.area} />
+          <DetailRow label="Preferred time" value={request.preferredWindow} />
+          {request.scheduledAt ? <DetailRow label="Scheduled for" value={new Date(request.scheduledAt).toLocaleString()} /> : null}
+          <DetailRow label="Instructions" value={request.description} />
+        </View>
+
+        {request.status === "awaiting_confirmation" ? <View style={{ backgroundColor: C.surface, borderWidth: 1, borderColor: C.primary, borderRadius: 19, padding: 16, gap: 11 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <View style={{ width: 38, height: 38, borderRadius: 13, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" }}><Ionicons name="checkmark-circle-outline" size={19} color={C.primary} /></View>
+            <View style={{ flex: 1, gap: 2 }}><Text style={styles.sectionTitle}>Check the work before confirming</Text><Text style={styles.smallMuted}>The helper has marked this job ready.</Text></View>
+          </View>
+          <Text style={styles.cardSub}>Make sure the agreed service is complete and satisfactory. Your private code lets the helper confirm completion. Never share it before you have checked the work.</Text>
+          {props.remote ? <>
+            <AppButton label="Refresh completion status" icon="refresh-outline" variant="secondary" compact onPress={props.onRefreshStatus} />
+            {props.completionCode ? <View style={{ backgroundColor: C.primarySoft, borderRadius: 15, padding: 15, alignItems: "center", gap: 6 }}>
+              <Text style={styles.codeEyebrow}>YOUR PRIVATE COMPLETION CODE</Text>
+              <Text style={styles.codeValue}>{props.completionCode.slice(0, 3) + " " + props.completionCode.slice(3)}</Text>
+              <Text style={[styles.codeHelp, { textAlign: "center" }]}>Share this directly with your helper after checking the service. It expires {props.completionCodeExpiresAt ? new Date(props.completionCodeExpiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "soon"}.</Text>
+            </View> : <>
+              <View style={{ padding: 12, backgroundColor: C.surfaceMuted, borderRadius: 13 }}><Text style={styles.cardSub}>Generate the private code after you have inspected the work.</Text></View>
+              <AppButton label="Generate completion code" icon="key-outline" loading={props.completionCodeLoading} onPress={props.onIssueCompletionCode} />
+            </>}
+          </> : <>
+            <View style={{ backgroundColor: C.primarySoft, borderRadius: 15, padding: 15, alignItems: "center", gap: 6 }}>
+              <Text style={styles.codeEyebrow}>DEMO COMPLETION CODE</Text>
+              <Text style={styles.codeValue}>{request.completionCode ? request.completionCode.slice(0, 3) + " " + request.completionCode.slice(3) : "Unavailable"}</Text>
+              <Text style={[styles.codeHelp, { textAlign: "center" }]}>Local preview only. Live requests use a server-generated one-time code.</Text>
+            </View>
+            <AppButton label="Confirm demo completion" icon="checkmark-circle-outline" disabled={!customerCanConfirmCompletion(request)} onPress={props.onConfirm} />
+          </>}
+        </View> : null}
+
+        {request.status === "completed" ? <View style={styles.completedServiceHero}>
+          <View style={styles.completedServiceIcon}><Ionicons name="checkmark" size={25} color="#FFFFFF" /></View>
+          <Text style={styles.completedServiceTitle}>Service completed</Text>
+          <Text style={styles.completedServiceText}>Your helper has confirmed the job. Thank you for using Neighbourhood Help.</Text>
+        </View> : null}
+        {request.status === "completed" && request.paymentState === "unpaid" ? <View style={{ backgroundColor: C.surface, borderWidth: 1, borderColor: C.primary, borderRadius: 18, padding: 15, gap: 9 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <Text style={styles.sectionTitle}>Payment due</Text><View style={styles.pendingBadge}><Text style={styles.pendingBadgeText}>UNPAID</Text></View>
+          </View>
+          {request.agreedPriceMinor != null ? <View style={{ gap: 3 }}><Text style={styles.smallMuted}>AGREED SERVICE PRICE</Text><Text style={{ color: C.ink, fontSize: 23, fontWeight: "800" }}>{formatNaira(request.agreedPriceMinor)}</Text></View> : null}
+          <Text style={styles.cardSub}>Open the secure payment screen to review the final total and complete payment through the configured Paystack checkout.</Text>
+          <AppButton label="Review total and pay securely" icon="card-outline" onPress={props.onPay} />
+        </View> : null}
         {request.paymentState === "paid" ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={styles.noticeText}>Payment confirmed for this completed service. Thank you.</Text></View> : null}
         {request.paymentState === "refund_pending" ? <View style={styles.noticeBox}><Ionicons name="alert-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Payment received, but this request could not proceed. A refund has been queued for review.</Text></View> : null}
-        {props.helper && !request.helperId ? <View style={styles.detailCard}><Text style={styles.sectionTitle}>Your helper</Text><View style={styles.helperIdentity}><Avatar initials={props.helper.initials} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{displayPersonName(props.helper.name, "Your helper")}</Text><Text style={styles.rowSub}>{props.helper.specialty}</Text><Text style={styles.ratingLine}>★ {props.helper.rating.toFixed(1)} · {props.helper.completedJobs} completed jobs</Text></View><View style={styles.verifiedMark}><Ionicons name="shield-checkmark" size={16} color={C.primary} /></View></View></View> : null}
-        {request.helperId ? (
-          <View style={styles.detailCard}>
-            <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Helper location</Text><View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveBadgeText}>{request.trackingSource === "device" ? (request.locationSharingActive ? "GPS live" : "Last shared") : request.trackingSource === "simulation" ? "Preview" : "Waiting"}</Text></View></View>
-            {(request.customerLocation || request.helperLocation) ? (
-              <View style={styles.nativeMapWrap}>
-                <MapView style={styles.nativeMap} region={trackingRegion(request.customerLocation, request.helperLocation)}>
-                  {request.customerLocation ? <Marker coordinate={{ latitude: request.customerLocation.latitude, longitude: request.customerLocation.longitude }} title="Service address" description={request.address} pinColor="#20684F" /> : null}
-                  {request.helperLocation ? <Marker coordinate={{ latitude: request.helperLocation.latitude, longitude: request.helperLocation.longitude }} title={request.trackingSource === "device" ? "Helper GPS location" : "Demo helper location"} description={"Updated " + formatTime(request.helperLocation.updatedAt)} pinColor="#D48B3C" /> : null}
-                </MapView>
-              </View>
-            ) : null}
-            {request.helperLocation ? <View style={styles.locationSummary}><View style={styles.locationMapIcon}><Ionicons name="navigate" size={23} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{request.trackingSource === "device" ? "Latest shared position" : "Demo route preview"}</Text><Text style={styles.rowSub}>{request.helperLocation.latitude.toFixed(5)}, {request.helperLocation.longitude.toFixed(5)}</Text><Text style={styles.smallMuted}>Updated {formatTime(request.helperLocation.updatedAt)}</Text></View></View> : <Text style={styles.cardSub}>Your helper hasn't shared a location yet.</Text>}
-            <View style={styles.progressTrack}><View style={[styles.progressFill, { width: (request.trackingProgress || 0) + "%" }]} /></View>
-            <Text style={styles.smallMuted}>Trip preview progress · {request.trackingProgress || 0}%</Text>
-            <AppButton label="Open directions" icon="navigate-outline" variant="secondary" onPress={props.onDirections} />
-            <Pressable accessibilityRole="button" onPress={props.onSafety} style={styles.safetyShortcut}><Ionicons name="shield-checkmark-outline" size={16} color={C.primary} /><Text style={styles.safetyShortcutText}>Need help or feel unsafe?</Text><Ionicons name="chevron-forward" size={15} color={C.primary} /></Pressable>
-            <Text style={styles.formFootnote}>Live distance and arrival time are not yet supplied by the tracking service. The map shows only location points currently available to this request.</Text>
-          </View>
-        ) : null}
-        {request.status === "awaiting_confirmation" ? (
-          <View style={styles.codeCard}>
-            <Text style={styles.codeEyebrow}>YOUR PRIVATE COMPLETION CODE</Text>
-            {props.remote ? <>
-              <AppButton label="Refresh request status" icon="refresh-outline" variant="secondary" compact onPress={props.onRefreshStatus} />
-              {props.completionCode ? <>
-              <Text style={styles.codeValue}>{props.completionCode.slice(0, 3) + " " + props.completionCode.slice(3)}</Text>
-              <Text style={styles.codeHelp}>Give this code directly to your helper so they can confirm the job. It expires {props.completionCodeExpiresAt ? new Date(props.completionCodeExpiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "soon"}. Do not share it with anyone else.</Text>
-            </> : <>
-              <Text style={styles.cardSub}>Your helper has marked the work ready. Check the service first, then generate a code to give to the helper.</Text>
-              <AppButton label="Generate completion code" icon="key-outline" loading={props.completionCodeLoading} onPress={props.onIssueCompletionCode} />
-              </>}
-            </> : <>
-              <Text style={styles.codeValue}>{request.completionCode ? request.completionCode.slice(0, 3) + " " + request.completionCode.slice(3) : "Demo code unavailable"}</Text>
-              <Text style={styles.codeHelp}>This is a local demo preview. A real customer code is generated securely by the server and verified by the helper.</Text>
-            </>}
-            {!props.remote && <AppButton label="Confirm demo completion" icon="checkmark-circle-outline" disabled={!customerCanConfirmCompletion(request)} onPress={props.onConfirm} />}
-          </View>
-        ) : null}
-        {request.status === "completed" ? <View style={styles.completedServiceHero}><View style={styles.completedServiceIcon}><Ionicons name="checkmark" size={25} color="#FFFFFF" /></View><Text style={styles.completedServiceTitle}>All done!</Text><Text style={styles.completedServiceText}>Your service has been marked complete. Thank you for using Neighbourhood Help.</Text></View> : null}
+        {request.paymentState === "unpaid" && request.status !== "completed" && request.status !== "cancelled" ? <View style={styles.noticeBox}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>No payment is taken while a helper travels or works. Payment is requested only after the service is confirmed complete.</Text></View> : null}
+
         {request.status === "completed" && request.helperId ? <View style={styles.detailCard}>
           <Text style={styles.sectionTitle}>Your feedback</Text>
-          {props.review ? <><View style={styles.savedReviewStars}>{[1,2,3,4,5].map((star) => <Ionicons key={star} name={star <= props.review!.rating ? "star" : "star-outline"} size={18} color="#C58B37" />)}</View><Text style={styles.cardSub}>{props.review.comment || "No written comment added."}</Text><Text style={styles.smallMuted}>Saved {new Date(props.review.submittedAt).toLocaleDateString()}</Text></> : <Text style={styles.cardSub}>How did the service go? Leave a rating and a note about your experience.</Text>}
+          {props.review ? <><View style={styles.savedReviewStars}>{[1, 2, 3, 4, 5].map((star) => <Ionicons key={star} name={star <= props.review!.rating ? "star" : "star-outline"} size={18} color="#C58B37" />)}</View><Text style={styles.cardSub}>{props.review.comment || "No written comment added."}</Text><Text style={styles.smallMuted}>Saved {new Date(props.review.submittedAt).toLocaleDateString()}</Text></> : <Text style={styles.cardSub}>How did the service go? Leave a rating and a note about your experience.</Text>}
           <AppButton label={props.review ? "Edit your review" : "Rate this service"} icon="star-outline" variant="secondary" onPress={props.onReview} />
           <AppButton label="Make it a routine" icon="repeat-outline" onPress={props.onMakeRoutine} />
         </View> : null}
-        <View style={styles.requestQuietActions}>
-          <Pressable accessibilityRole="button" onPress={props.onSupport} style={styles.requestQuietAction}>
-            <Ionicons name="chatbubble-ellipses-outline" size={16} color={C.primary} />
-            <Text style={styles.requestQuietActionText}>Contact support</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={props.onReportIssue} style={styles.requestQuietAction}>
-            <Ionicons name="flag-outline" size={15} color={C.danger} />
-            <Text style={styles.requestQuietDangerText}>{props.supportCase ? "View report" : "Report a problem"}</Text>
-          </Pressable>
+        {["matching", "assigned"].includes(request.status) ? <AppButton label="Cancel request" variant="danger" icon="close-circle-outline" onPress={props.onCancel} /> : null}
+        <View style={styles.issueReportCard}>
+          <View style={{ flex: 1 }}><Text style={styles.issueReportTitle}>{props.supportCase ? "Issue report recorded" : "Something not right?"}</Text><Text style={styles.issueReportDetail}>{props.supportCase ? props.supportCase.category + " · " + props.supportCase.status.toUpperCase() : "Record a problem about this specific service request."}</Text></View>
+          <AppButton label={props.supportCase ? "View report" : "Report issue"} compact variant="secondary" icon="flag-outline" onPress={props.onReportIssue} />
         </View>
-        {canCancel ? <Pressable accessibilityRole="button" onPress={props.onCancel} style={styles.requestCancelLink}>
-          <Text style={styles.requestQuietDangerText}>Cancel request</Text>
-        </Pressable> : null}
+        {request.status !== "completed" && request.status !== "cancelled" ? <AppButton label="Contact support" variant="secondary" icon="chatbubble-ellipses-outline" onPress={props.onSupport} /> : null}
       </ScrollView>
     </View>
   );
@@ -4117,7 +3960,7 @@ const styles = StyleSheet.create({
   requestStepTrack: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 9 },
   requestStepBar: { flex: 1, height: 4, borderRadius: 3, backgroundColor: C.line },
   requestStepDone: { backgroundColor: C.primary },
-  requestStepEyebrow: { color: C.primary, fontSize: 11, fontWeight: "800", letterSpacing: 1, marginBottom: 8 },
+  requestStepEyebrow: { color: C.primary, fontSize: 10, fontWeight: "800", letterSpacing: 1, marginBottom: 8 },
   guidedServicesGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10, marginTop: 8, marginBottom: 12 },
   guidedServiceOption: { width: "48.5%", minHeight: 66, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 10, paddingVertical: 10, borderRadius: 15, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
   guidedServiceOptionSelected: { borderColor: C.primary, backgroundColor: C.primarySoft, borderWidth: 1.5 },
@@ -4148,7 +3991,7 @@ const styles = StyleSheet.create({
   catalogueModeBadge: { paddingHorizontal: 7, paddingVertical: 4, borderRadius: 999 },
   catalogueModeOffer: { backgroundColor: C.primarySoft },
   catalogueModeQuote: { backgroundColor: C.amberSoft },
-  catalogueModeText: { fontSize: 11, fontWeight: "800" },
+  catalogueModeText: { fontSize: 10, fontWeight: "800" },
   catalogueModeTextOffer: { color: C.primary },
   catalogueModeTextQuote: { color: C.amber },
   catalogueArrival: { color: C.secondary, fontSize: 11, fontWeight: "600" },
@@ -4400,36 +4243,7 @@ const styles = StyleSheet.create({
   windowOptionTextActive: { color: "#FFFFFF", fontWeight: "800" },
   noticeBox: { flexDirection: "row", gap: 9, padding: 13, borderRadius: 14, backgroundColor: C.primarySoft, marginTop: 15, marginBottom: 9 },
   noticeText: { color: C.primaryDark, fontSize: 11, lineHeight: 17, flex: 1 },
-  formFootnote: { color: C.subtle, fontSize: 11, lineHeight: 16, textAlign: "center", marginTop: 11 },
-  requestHeaderSummary: { flexDirection: "row", alignItems: "center", gap: 11, paddingTop: 8, paddingBottom: 13, marginBottom: 5 },
-  requestHeaderTitle: { color: C.ink, fontSize: 15, lineHeight: 21, fontWeight: "800", flexShrink: 1 },
-  requestHeaderMeta: { color: C.secondary, fontSize: 11, lineHeight: 16, fontWeight: "500" },
-  matchingSummaryCard: { flexDirection: "row", alignItems: "center", gap: 12, padding: 15, borderRadius: 20, backgroundColor: C.primarySoft, marginBottom: 11 },
-  matchingSummaryIcon: { width: 52, height: 52, alignItems: "center", justifyContent: "center" },
-  matchingSummaryPin: { width: 36, height: 36, borderRadius: 18, backgroundColor: C.primary, alignItems: "center", justifyContent: "center" },
-  matchingSummaryTitle: { color: C.ink, fontSize: 14, fontWeight: "800" },
-  matchingSummaryText: { color: C.secondary, fontSize: 11, lineHeight: 16 },
-  cancelledSummaryCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 20, padding: 15, marginBottom: 11 },
-  requestProgressRow: { flexDirection: "row", alignItems: "flex-start", paddingVertical: 4, paddingHorizontal: 1 },
-  requestProgressItem: { flex: 1, minWidth: 0, alignItems: "center" },
-  requestProgressNodeRow: { width: "100%", height: 18, alignItems: "center", justifyContent: "center" },
-  requestProgressDot: { width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", zIndex: 1 },
-  requestProgressDotDone: { backgroundColor: C.primary, borderColor: C.primary },
-  requestProgressDotCurrent: { borderColor: C.primary, borderWidth: 2.2, backgroundColor: C.surface },
-  requestProgressConnector: { position: "absolute", left: "50%", right: "-50%", top: 8, height: 2, backgroundColor: C.line, zIndex: 0 },
-  requestProgressConnectorDone: { backgroundColor: C.primary },
-  requestProgressLabel: { color: C.subtle, fontSize: 9, lineHeight: 12, textAlign: "center", marginTop: 6, minHeight: 24 },
-  requestProgressLabelActive: { color: C.ink, fontWeight: "700" },
-  requestDetailsAccordion: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 20, marginBottom: 11, overflow: "hidden" },
-  requestDetailsAccordionToggle: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 11 },
-  requestDetailsAccordionTitle: { color: C.ink, fontSize: 13, fontWeight: "800" },
-  requestDetailsAccordionSummary: { color: C.secondary, fontSize: 10, lineHeight: 15 },
-  requestDetailsAccordionBody: { borderTopWidth: 1, borderTopColor: C.line, paddingHorizontal: 14, paddingVertical: 8 },
-  requestQuietActions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: 52, marginTop: 3, marginBottom: 10, borderTopWidth: 1, borderTopColor: C.line },
-  requestQuietAction: { flex: 1, minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 5 },
-  requestCancelLink: { minHeight: 48, alignItems: "center", justifyContent: "center", marginTop: -8, marginBottom: 4 },
-  requestQuietActionText: { color: C.primary, fontSize: 11, fontWeight: "700" },
-  requestQuietDangerText: { color: C.danger, fontSize: 11, fontWeight: "700" },
+  formFootnote: { color: C.subtle, fontSize: 10, lineHeight: 15, textAlign: "center", marginTop: 11 },
   detailIntro: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, marginBottom: 8 },
   detailCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 17, padding: 15, marginBottom: 11 },
   progressSteps: { marginTop: 17, paddingLeft: 2 },
@@ -4589,7 +4403,7 @@ const styles = StyleSheet.create({
   safetyWarningText: { color: C.secondary, fontSize: 10, lineHeight: 16, flex: 1 },
   savedAddressPrimary: { flexDirection: "row", alignItems: "center", gap: 10, padding: 13, borderWidth: 1, borderColor: C.primary, borderRadius: 20, backgroundColor: C.primarySoft, marginBottom: 9 },
   savedAddressPrimaryIcon: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: C.surface },
-  savedAddressPrimaryEyebrow: { color: C.primary, fontSize: 11, fontWeight: "800", letterSpacing: 0.7 },
+  savedAddressPrimaryEyebrow: { color: C.primary, fontSize: 10, fontWeight: "800", letterSpacing: 0.7 },
   savedAddressPrimaryText: { color: C.ink, fontSize: 13, lineHeight: 18, fontWeight: "700", marginTop: 3 },
   savedAddressChange: { minWidth: 48, minHeight: 48, paddingHorizontal: 10, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: C.surface },
   savedAddressChangeText: { color: C.primary, fontSize: 11, fontWeight: "800" },
@@ -4616,41 +4430,6 @@ const styles = StyleSheet.create({
   quoteExplainerStep: { flexDirection: "row", alignItems: "flex-start", gap: 11, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line },
   quoteExplainerNumber: { width: 34, height: 34, borderRadius: 17, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   quoteExplainerNumberText: { color: C.primary, fontSize: 13, fontWeight: "800" },
-  offersPanel: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 22, padding: 14, marginBottom: 11, gap: 10 },
-  offersPanelHeader: { flexDirection: "row", alignItems: "center", gap: 10 },
-  offersPanelTitle: { color: C.ink, fontSize: 15, fontWeight: "800" },
-  offersPanelSubtitle: { color: C.secondary, fontSize: 11, lineHeight: 16 },
-  offersExpiryNotice: { minHeight: 34, flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingHorizontal: 10, borderRadius: 999, backgroundColor: C.amberSoft },
-  offersExpiryText: { color: C.amber, fontSize: 11, fontWeight: "800" },
-  offersExpiredNotice: { minHeight: 34, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, borderRadius: 12, backgroundColor: C.dangerSoft },
-  offersExpiredText: { color: C.danger, fontSize: 11, lineHeight: 15, flex: 1, fontWeight: "700" },
-  offersOpeningPrice: { padding: 12, borderRadius: 15, backgroundColor: C.primarySoft },
-  offersOpeningLabel: { color: C.secondary, fontSize: 10, letterSpacing: 0.7, fontWeight: "800" },
-  offersOpeningValue: { color: C.primary, fontSize: 22, fontWeight: "800", marginTop: 3 },
-  offerListCard: { padding: 13, borderRadius: 19, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, gap: 10 },
-  offerListIdentityRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  offerListHelperName: { color: C.ink, fontSize: 13, fontWeight: "800" },
-  offerListHelperMeta: { color: C.secondary, fontSize: 10, lineHeight: 14 },
-  offerStatePill: { maxWidth: 132, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 999, backgroundColor: C.surfaceMuted },
-  offerStatePillAccepted: { backgroundColor: C.primarySoft },
-  offerStatePillExpired: { backgroundColor: C.dangerSoft },
-  offerStateText: { color: C.secondary, fontSize: 9, fontWeight: "800", textAlign: "center" },
-  offerStateTextAccepted: { color: C.primary },
-  offerStateTextExpired: { color: C.danger },
-  offerListPriceRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 3 },
-  offerListPriceLabel: { color: C.secondary, fontSize: 10, letterSpacing: 0.6, fontWeight: "800" },
-  offerListPrice: { color: C.primary, fontSize: 23, lineHeight: 29, fontWeight: "800" },
-  offerListYourPrice: { color: C.secondary, fontSize: 10, lineHeight: 15 },
-  offerListDifference: { paddingHorizontal: 9, paddingVertical: 6, borderRadius: 999, backgroundColor: C.surfaceMuted },
-  offerListDifferenceText: { color: C.secondary, fontSize: 10, fontWeight: "700" },
-  offerListMessage: { color: C.secondary, fontSize: 11, lineHeight: 16, fontStyle: "italic", backgroundColor: C.surfaceMuted, borderRadius: 12, padding: 10 },
-  offerListActions: { flexDirection: "row", gap: 8 },
-  offerListChatAction: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 3, borderTopWidth: 1, borderTopColor: C.line },
-  offerListChatText: { flex: 1, color: C.primary, fontSize: 11, fontWeight: "700" },
-  offerListWaiting: { color: C.secondary, fontSize: 11, lineHeight: 16 },
-  offersPaymentNote: { minHeight: 46, flexDirection: "row", alignItems: "center", gap: 8, padding: 11, borderRadius: 14, backgroundColor: C.primarySoft },
-  offersPaymentText: { flex: 1, color: C.primaryDark, fontSize: 11, lineHeight: 16, fontWeight: "600" },
-  offersEmptyState: { paddingVertical: 10, paddingHorizontal: 2 },
   priceOfferCard: { padding: 12, borderRadius: 16, backgroundColor: C.primarySoft, marginBottom: 10 },
   priceOfferAmount: { color: C.primary, fontSize: 22, fontWeight: "800", marginTop: 3 },
   negotiationLoading: { minHeight: 64, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9 },
@@ -4658,16 +4437,15 @@ const styles = StyleSheet.create({
   counterOfferHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
   counterExpiry: { minHeight: 30, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, borderRadius: 999, backgroundColor: C.amberSoft },
   counterExpiryExpired: { backgroundColor: C.dangerSoft },
-  counterExpiryText: { color: C.amber, fontSize: 11, fontWeight: "800" },
+  counterExpiryText: { color: C.amber, fontSize: 10, fontWeight: "800" },
   counterExpiryTextExpired: { color: C.danger },
   counterComparisonRow: { flexDirection: "row", gap: 8 },
   counterComparisonCell: { flex: 1, padding: 10, borderRadius: 13, backgroundColor: C.surfaceMuted },
   counterSuggestedPrice: { padding: 10, borderRadius: 13, backgroundColor: C.surfaceMuted },
-  counterComparisonLabel: { color: C.secondary, fontSize: 11, fontWeight: "800", letterSpacing: 0.5 },
+  counterComparisonLabel: { color: C.secondary, fontSize: 10, fontWeight: "800", letterSpacing: 0.5 },
   counterComparisonValue: { color: C.primary, fontSize: 17, fontWeight: "800", marginTop: 4 },
   counterDifference: { color: C.secondary, fontSize: 11, fontWeight: "700" },
   counterHelperReason: { color: C.secondary, fontSize: 12, lineHeight: 18, fontStyle: "italic" },
-  counterInputArea: { gap: 8, paddingTop: 8 },
   counterOfferNotice: { flexDirection: "row", alignItems: "center", gap: 7, padding: 9, borderRadius: 12, backgroundColor: C.primarySoft },
   counterOfferNoticeText: { color: C.primaryDark, fontSize: 11, lineHeight: 16, flex: 1 },
   tabBar: { minHeight: 76, backgroundColor: C.surface, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 6, paddingHorizontal: 9, flexDirection: "row", justifyContent: "space-around", alignItems: "center" },
