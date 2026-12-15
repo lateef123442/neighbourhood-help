@@ -3322,7 +3322,8 @@ function CustomerRequestProgress({ status }: { status: RequestStatus }) {
   </View>)}</View>;
 }
 function RequestDetailStatusPill({ status, label }: { status: RequestStatus; label?: string }) {
-  const tone = status === "matching" && label !== "Offers received" ? "amber" : status === "cancelled" ? "danger" : ["assigned", "on_the_way", "in_progress"].includes(status) ? "blue" : "mint";
+  const hasOffers = Boolean(label?.toLowerCase().includes("offer"));
+  const tone = status === "matching" && !hasOffers ? "amber" : status === "cancelled" ? "danger" : ["assigned", "on_the_way", "in_progress"].includes(status) ? "blue" : "mint";
   const backgroundColor = tone === "amber" ? C.amberSoft : tone === "danger" ? C.dangerSoft : tone === "blue" ? C.blueSoft : C.primarySoft;
   const color = tone === "amber" ? C.amber : tone === "danger" ? C.danger : tone === "blue" ? C.blue : C.primary;
   return <View style={[styles.statusPill, { backgroundColor }]}><View style={[styles.statusDot, { backgroundColor: color }]} /><Text style={[styles.statusText, { color }]}>{label ?? statusLabel(status)}</Text></View>;
@@ -3478,42 +3479,82 @@ function CustomerPriceNegotiationPanel(props: {
     } catch (error) { Alert.alert("Counteroffer not sent", error instanceof Error ? error.message : "Refresh the request and try again."); }
     finally { setActionBusy(null); }
   };
-  return <View style={styles.detailCard}>
-    <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Agree on the price</Text><Pressable accessibilityRole="button" accessibilityLabel="Refresh price offers" onPress={props.onRefresh} style={styles.iconButton}><Ionicons name="refresh-outline" size={18} color={C.primary} /></Pressable></View>
-    {negotiation?.customer_budget_minor ? <View style={styles.priceOfferCard}><Text style={styles.smallMuted}>YOUR OPENING OFFER</Text><Text style={styles.priceOfferAmount}>{formatNaira(negotiation.customer_budget_minor)}</Text></View> : null}
-    {props.loading || !negotiation ? <View style={styles.negotiationLoading}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading helper price offers…</Text></View> : negotiation.offers.length === 0 ? <Text style={styles.cardSub}>We're finding approved nearby helpers. They can accept your offer or suggest another amount.</Text> : negotiation.offers.map((offer) => {
+  const offers = negotiation?.offers ?? [];
+  const expiryValues = offers.map((offer) => Date.parse(offer.expires_at)).filter(Number.isFinite);
+  const activeExpiryValues = expiryValues.filter((value) => value > now);
+  const nextExpiry = activeExpiryValues.length ? Math.min(...activeExpiryValues) : null;
+  const nextRemaining = nextExpiry == null ? 0 : Math.max(0, nextExpiry - now);
+  const nextMinutes = Math.floor(nextRemaining / 60000);
+  const nextSeconds = Math.floor((nextRemaining % 60000) / 1000);
+  const allOffersExpired = expiryValues.length > 0 && activeExpiryValues.length === 0;
+  const openingOffer = negotiation?.customer_budget_minor ?? null;
+
+  return <View style={styles.offersPanel}>
+    <View style={styles.offersPanelHeader}>
+      <View style={{ flex: 1, gap: 3 }}>
+        <Text style={styles.offersPanelTitle}>{offers.length > 0 ? "Offers for you" : "Your offer"}</Text>
+        {offers.length > 0 ? <Text style={styles.offersPanelSubtitle}>{offers.length} {offers.length === 1 ? "helper has" : "helpers have"} responded to your request</Text> : <Text style={styles.offersPanelSubtitle}>Your request is being matched with nearby helpers.</Text>}
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="Refresh price offers" onPress={props.onRefresh} style={styles.iconButton}><Ionicons name="refresh-outline" size={18} color={C.primary} /></Pressable>
+    </View>
+    {activeExpiryValues.length > 0 ? <View style={styles.offersExpiryNotice}><Ionicons name="time-outline" size={14} color={C.amber} /><Text style={styles.offersExpiryText}>Expires in {String(nextMinutes).padStart(2, "0")}:{String(nextSeconds).padStart(2, "0")}</Text></View> : allOffersExpired ? <View style={styles.offersExpiredNotice}><Ionicons name="time-outline" size={14} color={C.danger} /><Text style={styles.offersExpiredText}>These offers have expired. Refresh to check for new offers.</Text></View> : null}
+    {openingOffer != null && offers.length === 0 ? <View style={styles.offersOpeningPrice}><Text style={styles.offersOpeningLabel}>YOUR OPENING OFFER</Text><Text style={styles.offersOpeningValue}>{formatNaira(openingOffer)}</Text></View> : null}
+    {props.loading || !negotiation ? <View style={styles.negotiationLoading}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading helper price offers…</Text></View> : offers.length === 0 ? <View style={styles.offersEmptyState}><Text style={styles.cardSub}>No helper offers yet. We’ll show each response here as soon as it arrives.</Text></View> : offers.map((offer) => {
       const proposal = offer.current_proposal;
       const helperHasCountered = proposal?.sender_role === "helper" && proposal.status === "pending";
       const customerWaiting = proposal?.sender_role === "customer" && proposal.status === "pending";
+      const proposalAccepted = proposal?.status === "accepted";
+      const proposalRejected = proposal?.status === "rejected";
       const expiresAt = Date.parse(offer.expires_at);
       const hasExpiry = Number.isFinite(expiresAt);
       const remainingMs = hasExpiry ? Math.max(0, expiresAt - now) : 0;
-      const remainingMinutes = Math.floor(remainingMs / 60000);
-      const remainingSeconds = Math.floor((remainingMs % 60000) / 1000);
-      const expiryLabel = !hasExpiry ? "Expiry not available" : remainingMs <= 0 ? "Offer expired" : `Offer expires in ${String(remainingMinutes).padStart(2, "0")}:${String(remainingSeconds).padStart(2, "0")}`;
-      const difference = proposal && negotiation.customer_budget_minor != null ? proposal.amount_minor - negotiation.customer_budget_minor : null;
-      return <View key={offer.request_offer_id} style={styles.counterOfferCard}>
-        <View style={styles.counterOfferHeader}><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{offer.helper_name || "Verified nearby helper"}</Text><Text style={styles.smallMuted}>{proposal ? proposal.sender_role === "helper" ? "Helper's suggestion" : "Your latest counteroffer" : "Waiting for a response"}</Text></View><View style={[styles.counterExpiry, remainingMs <= 0 && hasExpiry && styles.counterExpiryExpired]}><Ionicons name="time-outline" size={12} color={remainingMs <= 0 && hasExpiry ? C.danger : C.amber} /><Text style={[styles.counterExpiryText, remainingMs <= 0 && hasExpiry && styles.counterExpiryTextExpired]}>{expiryLabel}</Text></View></View>
-        {proposal ? <>
-          {negotiation.customer_budget_minor != null ? <View style={styles.counterComparisonRow}>
-            <View style={styles.counterComparisonCell}><Text style={styles.counterComparisonLabel}>YOUR OFFER</Text><Text style={styles.counterComparisonValue}>{formatNaira(negotiation.customer_budget_minor)}</Text></View>
-            <View style={styles.counterComparisonCell}><Text style={styles.counterComparisonLabel}>{proposal.sender_role === "helper" ? "HELPER OFFER" : "YOUR COUNTER"}</Text><Text style={styles.counterComparisonValue}>{formatNaira(proposal.amount_minor)}</Text></View>
-          </View> : <View style={styles.counterSuggestedPrice}><Text style={styles.counterComparisonLabel}>SUGGESTED PRICE</Text><Text style={styles.counterComparisonValue}>{formatNaira(proposal.amount_minor)}</Text></View>}
-          {difference != null ? <Text style={styles.counterDifference}>{difference > 0 ? "+" : difference < 0 ? "−" : ""}{formatNaira(Math.abs(difference))} compared with your opening offer</Text> : null}
-          {proposal.message ? <Text style={styles.counterHelperReason}>“{proposal.message}”</Text> : null}
-        </> : <Text style={styles.cardSub}>The helper can accept your offer or suggest another amount.</Text>}
-        {helperHasCountered ? <>
-          <AppButton label={`Accept ${formatNaira(proposal!.amount_minor)}`} icon="checkmark-circle-outline" loading={actionBusy === offer.request_offer_id} disabled={Boolean(actionBusy) || (hasExpiry && remainingMs <= 0)} onPress={() => { void accept(offer.request_offer_id); }} />
-          {counterExpanded === offer.request_offer_id ? <View style={styles.counterInputArea}>
-            <Text style={styles.inputLabel}>Your counteroffer (₦)</Text>
-            <View style={styles.offerInputRow}><Text style={styles.offerCurrency}>₦</Text><TextInput accessibilityLabel="Counteroffer amount in naira" value={counterInputs[offer.request_offer_id] ?? ""} onChangeText={(value) => setCounterInputs((previous) => ({ ...previous, [offer.request_offer_id]: value.replace(/[^0-9.,]/g, "") }))} keyboardType="decimal-pad" placeholder="Enter amount" placeholderTextColor={C.subtle} style={styles.offerInput} /></View>
-            <AppButton label="Send counteroffer" icon="send" loading={actionBusy === offer.request_offer_id} disabled={Boolean(actionBusy) || !(counterInputs[offer.request_offer_id] ?? "").trim()} onPress={() => { void sendCounter(offer.request_offer_id); }} />
-          </View> : <AppButton label="Counter" icon="swap-horizontal-outline" variant="secondary" disabled={hasExpiry && remainingMs <= 0} onPress={() => setCounterExpanded(offer.request_offer_id)} />}
-        </> : customerWaiting ? <Text style={styles.formFootnote}>Your counteroffer has been sent. The helper can respond in the private chat.</Text> : <AppButton label="Open private chat" icon="chatbubble-ellipses-outline" variant="secondary" compact onPress={() => props.onOpenChat(offer.request_offer_id)} />}
-        <View style={styles.counterOfferNotice}><Ionicons name="shield-checkmark-outline" size={15} color={C.primary} /><Text style={styles.counterOfferNoticeText}>Other helpers can still accept your first offer while you decide.</Text></View>
+      const expired = hasExpiry && remainingMs <= 0;
+      const priceMinor = proposal?.amount_minor ?? openingOffer;
+      const priceAvailable = priceMinor != null;
+      const acceptedOpeningPrice = !proposal && openingOffer != null;
+      const knownHelper = HELPERS.find((helper) => helper.id === offer.helper_id && helper.approved && helper.photoChecked);
+      const helperMeta = knownHelper ? [knownHelper.rating > 0 ? `★ ${knownHelper.rating.toFixed(1)}` : "", knownHelper.completedJobs > 0 ? `${knownHelper.completedJobs} jobs` : "", knownHelper.photoChecked ? "Verified" : ""].filter(Boolean).join(" · ") : "";
+      const difference = proposal && openingOffer != null ? proposal.amount_minor - openingOffer : null;
+      const responseLabel = proposalAccepted ? "Price accepted" : proposalRejected ? "Offer unavailable" : customerWaiting ? "Your counteroffer sent" : acceptedOpeningPrice ? "Accepted your exact price" : helperHasCountered ? "Price offer" : proposal ? "Price update" : "Offer received";
+      const canAccept = !expired && priceAvailable && !customerWaiting && !proposalAccepted && !proposalRejected;
+      const canCounter = !expired && helperHasCountered;
+      return <View key={offer.request_offer_id} style={styles.offerListCard}>
+        <View style={styles.offerListIdentityRow}>
+          <Avatar initials={displayPersonInitials(offer.helper_name, "H")} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.offerListHelperName}>{displayPersonName(offer.helper_name, "Verified nearby helper")}</Text>
+            {helperMeta ? <Text style={styles.offerListHelperMeta}>{helperMeta}</Text> : null}
+          </View>
+          <View style={[styles.offerStatePill, (acceptedOpeningPrice || proposalAccepted) && styles.offerStatePillAccepted, (expired || proposalRejected) && styles.offerStatePillExpired]}>
+            <Text style={[styles.offerStateText, (acceptedOpeningPrice || proposalAccepted) && styles.offerStateTextAccepted, (expired || proposalRejected) && styles.offerStateTextExpired]}>{expired ? "Expired" : responseLabel}</Text>
+          </View>
+        </View>
+        {priceAvailable ? <View style={styles.offerListPriceRow}>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={styles.offerListPriceLabel}>{proposal?.sender_role === "customer" ? "YOUR COUNTEROFFER" : acceptedOpeningPrice ? "ACCEPTED PRICE" : "PRICE OFFER"}</Text>
+            <Text style={styles.offerListPrice}>{formatNaira(priceMinor!)}</Text>
+            {openingOffer != null ? <Text style={styles.offerListYourPrice}>Your offer {formatNaira(openingOffer)}</Text> : null}
+          </View>
+          {difference != null ? <View style={styles.offerListDifference}><Text style={styles.offerListDifferenceText}>{difference === 0 ? "Your price" : `${difference > 0 ? "+" : "−"}${formatNaira(Math.abs(difference))}`}</Text></View> : null}
+        </View> : <Text style={styles.cardSub}>The helper has responded. Price details are not available yet.</Text>}
+        {proposal?.message ? <Text style={styles.offerListMessage}>“{proposal.message}”</Text> : null}
+        {helperHasCountered ? <View style={styles.offerListActions}>
+          <View style={{ flex: 1 }}><AppButton label="Accept" icon="checkmark" compact loading={actionBusy === offer.request_offer_id} disabled={Boolean(actionBusy) || !canAccept} onPress={() => { void accept(offer.request_offer_id); }} /></View>
+          <View style={{ flex: 1 }}><AppButton label="Counter" icon="swap-horizontal-outline" variant="secondary" compact disabled={Boolean(actionBusy) || !canCounter} onPress={() => setCounterExpanded(counterExpanded === offer.request_offer_id ? null : offer.request_offer_id)} /></View>
+        </View> : canAccept ? <AppButton label="Accept" icon="checkmark" compact loading={actionBusy === offer.request_offer_id} disabled={Boolean(actionBusy) || !canAccept} onPress={() => { void accept(offer.request_offer_id); }} /> : customerWaiting ? <Text style={styles.offerListWaiting}>Your counteroffer is with the helper. You can continue the conversation below.</Text> : proposalRejected ? <Text style={styles.offerListWaiting}>This offer is no longer available.</Text> : null}
+        {counterExpanded === offer.request_offer_id && canCounter ? <View style={styles.counterInputArea}>
+          <Text style={styles.inputLabel}>Your counteroffer (₦)</Text>
+          <View style={styles.offerInputRow}><Text style={styles.offerCurrency}>₦</Text><TextInput accessibilityLabel="Counteroffer amount in naira" value={counterInputs[offer.request_offer_id] ?? ""} onChangeText={(value) => setCounterInputs((previous) => ({ ...previous, [offer.request_offer_id]: value.replace(/[^0-9.,]/g, "") }))} keyboardType="decimal-pad" placeholder="Enter amount" placeholderTextColor={C.subtle} style={styles.offerInput} /></View>
+          <AppButton label="Send counteroffer" icon="send" loading={actionBusy === offer.request_offer_id} disabled={Boolean(actionBusy) || !(counterInputs[offer.request_offer_id] ?? "").trim()} onPress={() => { void sendCounter(offer.request_offer_id); }} />
+        </View> : null}
+        <Pressable accessibilityRole="button" onPress={() => props.onOpenChat(offer.request_offer_id)} style={styles.offerListChatAction}>
+          <Ionicons name="chatbubble-ellipses-outline" size={15} color={C.primary} />
+          <Text style={styles.offerListChatText}>Chat before you decide</Text>
+          <Ionicons name="chevron-forward" size={14} color={C.primary} />
+        </Pressable>
       </View>;
     })}
-    <Text style={styles.formFootnote}>No payment is taken while negotiating. Payment is only requested after the service is completed and you confirm it.</Text>
+    <View style={styles.offersPaymentNote}><Ionicons name="shield-checkmark-outline" size={16} color={C.primary} /><Text style={styles.offersPaymentText}>{offers.length > 0 ? "You pay only after the work is done and you confirm it." : "No payment is taken while we find a helper."}</Text></View>
   </View>;
 }
 
@@ -3534,9 +3575,9 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
             <Text style={styles.requestHeaderTitle}>{readableTitle}</Text>
             <Text style={styles.requestHeaderMeta}>{requestScheduleLabel(request)}</Text>
           </View>
-          <RequestDetailStatusPill status={request.status} label={request.status === "matching" && props.negotiation?.offers.length ? "Offers received" : undefined} />
+          <RequestDetailStatusPill status={request.status} label={request.status === "matching" && props.negotiation?.offers.length ? `${props.negotiation.offers.length} ${props.negotiation.offers.length === 1 ? "offer" : "offers"} received` : undefined} />
         </View>
-        {request.status === "matching" ? <MatchingPulse area={request.area} /> : request.status === "cancelled" ? <View style={styles.cancelledSummaryCard}><Text style={styles.sectionTitle}>Request cancelled</Text><Text style={styles.cardSub}>This request was cancelled before helper travel began. No further matching or job updates will happen for this request.</Text></View> : null}
+        {request.status === "matching" && !props.negotiation?.offers.length ? <MatchingPulse area={request.area} /> : request.status === "cancelled" ? <View style={styles.cancelledSummaryCard}><Text style={styles.sectionTitle}>Request cancelled</Text><Text style={styles.cardSub}>This request was cancelled before helper travel began. No further matching or job updates will happen for this request.</Text></View> : null}
         {request.status !== "cancelled" ? <View style={styles.detailCard}><CustomerRequestProgress status={request.status} /></View> : null}
         <View style={styles.requestDetailsAccordion}>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: detailsExpanded }} onPress={() => setDetailsExpanded((value) => !value)} style={styles.requestDetailsAccordionToggle}>
@@ -4575,6 +4616,41 @@ const styles = StyleSheet.create({
   quoteExplainerStep: { flexDirection: "row", alignItems: "flex-start", gap: 11, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line },
   quoteExplainerNumber: { width: 34, height: 34, borderRadius: 17, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
   quoteExplainerNumberText: { color: C.primary, fontSize: 13, fontWeight: "800" },
+  offersPanel: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 22, padding: 14, marginBottom: 11, gap: 10 },
+  offersPanelHeader: { flexDirection: "row", alignItems: "center", gap: 10 },
+  offersPanelTitle: { color: C.ink, fontSize: 15, fontWeight: "800" },
+  offersPanelSubtitle: { color: C.secondary, fontSize: 11, lineHeight: 16 },
+  offersExpiryNotice: { minHeight: 34, flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingHorizontal: 10, borderRadius: 999, backgroundColor: C.amberSoft },
+  offersExpiryText: { color: C.amber, fontSize: 11, fontWeight: "800" },
+  offersExpiredNotice: { minHeight: 34, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, borderRadius: 12, backgroundColor: C.dangerSoft },
+  offersExpiredText: { color: C.danger, fontSize: 11, lineHeight: 15, flex: 1, fontWeight: "700" },
+  offersOpeningPrice: { padding: 12, borderRadius: 15, backgroundColor: C.primarySoft },
+  offersOpeningLabel: { color: C.secondary, fontSize: 10, letterSpacing: 0.7, fontWeight: "800" },
+  offersOpeningValue: { color: C.primary, fontSize: 22, fontWeight: "800", marginTop: 3 },
+  offerListCard: { padding: 13, borderRadius: 19, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, gap: 10 },
+  offerListIdentityRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  offerListHelperName: { color: C.ink, fontSize: 13, fontWeight: "800" },
+  offerListHelperMeta: { color: C.secondary, fontSize: 10, lineHeight: 14 },
+  offerStatePill: { maxWidth: 132, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 999, backgroundColor: C.surfaceMuted },
+  offerStatePillAccepted: { backgroundColor: C.primarySoft },
+  offerStatePillExpired: { backgroundColor: C.dangerSoft },
+  offerStateText: { color: C.secondary, fontSize: 9, fontWeight: "800", textAlign: "center" },
+  offerStateTextAccepted: { color: C.primary },
+  offerStateTextExpired: { color: C.danger },
+  offerListPriceRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 3 },
+  offerListPriceLabel: { color: C.secondary, fontSize: 10, letterSpacing: 0.6, fontWeight: "800" },
+  offerListPrice: { color: C.primary, fontSize: 23, lineHeight: 29, fontWeight: "800" },
+  offerListYourPrice: { color: C.secondary, fontSize: 10, lineHeight: 15 },
+  offerListDifference: { paddingHorizontal: 9, paddingVertical: 6, borderRadius: 999, backgroundColor: C.surfaceMuted },
+  offerListDifferenceText: { color: C.secondary, fontSize: 10, fontWeight: "700" },
+  offerListMessage: { color: C.secondary, fontSize: 11, lineHeight: 16, fontStyle: "italic", backgroundColor: C.surfaceMuted, borderRadius: 12, padding: 10 },
+  offerListActions: { flexDirection: "row", gap: 8 },
+  offerListChatAction: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 3, borderTopWidth: 1, borderTopColor: C.line },
+  offerListChatText: { flex: 1, color: C.primary, fontSize: 11, fontWeight: "700" },
+  offerListWaiting: { color: C.secondary, fontSize: 11, lineHeight: 16 },
+  offersPaymentNote: { minHeight: 46, flexDirection: "row", alignItems: "center", gap: 8, padding: 11, borderRadius: 14, backgroundColor: C.primarySoft },
+  offersPaymentText: { flex: 1, color: C.primaryDark, fontSize: 11, lineHeight: 16, fontWeight: "600" },
+  offersEmptyState: { paddingVertical: 10, paddingHorizontal: 2 },
   priceOfferCard: { padding: 12, borderRadius: 16, backgroundColor: C.primarySoft, marginBottom: 10 },
   priceOfferAmount: { color: C.primary, fontSize: 22, fontWeight: "800", marginTop: 3 },
   negotiationLoading: { minHeight: 64, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9 },
