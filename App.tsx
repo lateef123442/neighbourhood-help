@@ -2060,10 +2060,10 @@ function NativeApp() {
     ];
 
   if (!loaded) {
-    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" backgroundColor={C.background} /><View style={styles.loadingStage}><View style={styles.loadingMark}><Ionicons name="home" size={26} color="#FFFFFF" /></View><Text style={styles.loadingTitle}>Neighbourhood Help</Text><Text style={styles.loadingSubtitle}>Getting your space ready…</Text></View></View>;
+    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" /><View style={styles.loadingStage}><View style={styles.loadingMark}><Ionicons name="home" size={26} color="#FFFFFF" /></View><Text style={styles.loadingTitle}>Neighbourhood Help</Text><Text style={styles.loadingSubtitle}>Getting your space ready…</Text></View></View>;
   }
   if (!state.entryCompleted) {
-    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" backgroundColor={C.background} /><EntryFlow
+    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" /><EntryFlow
       hasApplication={state.helperApplication}
       onCustomerAccess={completeCustomerAccess}
       onExploreDemo={exploreCustomerDemo}
@@ -2074,11 +2074,11 @@ function NativeApp() {
   }
 
   if (!isTabView) {
-    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" backgroundColor={C.background} /><Animated.View style={[styles.screenTransition, { opacity: screenOpacity, transform: [{ translateY: screenTranslate }] }]}>{body}</Animated.View></View>;
+    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" /><Animated.View style={[styles.screenTransition, { opacity: screenOpacity, transform: [{ translateY: screenTranslate }] }]}>{body}</Animated.View></View>;
   }
   return (
     <View style={[styles.app, { paddingTop: insets.top }]}>
-      <StatusBar barStyle="dark-content" backgroundColor={C.background} />
+      <StatusBar barStyle="dark-content" />
       <Animated.View style={[styles.screenTransition, { opacity: screenOpacity, transform: [{ translateY: screenTranslate }] }]}>{body}</Animated.View>
       <View style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
         {tabs.map((tab) => {
@@ -3401,9 +3401,9 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
             <View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveBadgeText}>Assigned</Text></View>
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            {request.helperPhotoUrl ? <Image source={{ uri: request.helperPhotoUrl }} style={{ width: 58, height: 58, borderRadius: 19, backgroundColor: C.surfaceMuted }} /> : <Avatar initials={displayPersonInitials(request.helperName, "H")} />}
+            {request.helperPhotoUrl ? <Image source={{ uri: request.helperPhotoUrl ?? undefined }} style={{ width: 58, height: 58, borderRadius: 19, backgroundColor: C.surfaceMuted }} /> : <Avatar initials={displayPersonInitials(request.helperName ?? undefined, "H")} />}
             <View style={{ flex: 1, gap: 3 }}>
-              <Text style={styles.rowTitle}>{displayPersonName(request.helperName, "Your helper")}</Text>
+              <Text style={styles.rowTitle}>{displayPersonName(request.helperName ?? undefined, "Your helper")}</Text>
               <Text style={styles.rowSub}>Approved Neighbourhood Help helper</Text>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Ionicons name="shield-checkmark" size={13} color={C.primary} /><Text style={styles.ratingLine}>Identity and profile photo reviewed</Text></View>
             </View>
@@ -4475,7 +4475,7 @@ class StartupErrorBoundary extends React.Component<React.PropsWithChildren, { me
     if (this.state.message) {
       return (
         <View style={{ flex: 1, backgroundColor: C.background, justifyContent: "center", padding: 28 }}>
-          <StatusBar barStyle="dark-content" backgroundColor={C.background} />
+          <StatusBar barStyle="dark-content" />
           <View style={{ width: 58, height: 58, borderRadius: 18, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 22 }}>
             <Ionicons name="alert-circle-outline" size={30} color={C.primary} />
           </View>
