@@ -452,7 +452,17 @@ function NativeApp() {
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
       if (!loaded || !state.entryCompleted) return false;
-      if (view === "home") return false;
+      if (view === "home") {
+        Alert.alert(
+          "Exit Neighbourhood Help?",
+          "Do you want to close the app?",
+          [
+            { text: "Stay", style: "cancel" },
+            { text: "Exit", style: "destructive", onPress: () => BackHandler.exitApp() },
+          ],
+        );
+        return true;
+      }
 
       const tabViews: ViewId[] = state.mode === "customer"
         ? ["home", "requests", "routines", "inbox", "you"]

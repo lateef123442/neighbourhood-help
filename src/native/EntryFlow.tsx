@@ -192,7 +192,15 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
       switch (route) {
         case "login":
-          return false;
+          Alert.alert(
+            "Exit Neighbourhood Help?",
+            "Do you want to close the app?",
+            [
+              { text: "Stay", style: "cancel" },
+              { text: "Exit", style: "destructive", onPress: () => BackHandler.exitApp() },
+            ],
+          );
+          return true;
         case "onboarding":
           if (onboardingStep > 0) setOnboardingStep((step) => step - 1);
           else setRoute("signup");
