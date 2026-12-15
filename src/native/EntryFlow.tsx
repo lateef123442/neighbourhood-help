@@ -65,11 +65,17 @@ function dmSansFamily(weight: unknown, existing?: string): string {
 }
 function Text(props: React.ComponentProps<typeof NativeText>) {
   const flat = StyleSheet.flatten(props.style) ?? {};
-  return <NativeText {...props} style={[props.style, { fontFamily: dmSansFamily(flat.fontWeight, flat.fontFamily) }]} />;
+  const needsReadableSize = typeof flat.fontSize === "number" && flat.fontSize < 11;
+  const readableTextStyle = needsReadableSize
+    ? { fontSize: 11, ...(typeof flat.lineHeight === "number" && flat.lineHeight < 15 ? { lineHeight: 15 } : {}) }
+    : {};
+  return <NativeText {...props} style={[props.style, readableTextStyle, { fontFamily: dmSansFamily(flat.fontWeight, flat.fontFamily) }]} />;
 }
 function TextInput(props: React.ComponentProps<typeof NativeTextInput>) {
   const flat = StyleSheet.flatten(props.style) ?? {};
-  return <NativeTextInput {...props} style={[props.style, { fontFamily: dmSansFamily(flat.fontWeight, flat.fontFamily) }]} />;
+  const needsReadableSize = typeof flat.fontSize === "number" && flat.fontSize < 11;
+  const readableTextStyle = needsReadableSize ? { fontSize: 11 } : {};
+  return <NativeTextInput {...props} style={[props.style, readableTextStyle, { fontFamily: dmSansFamily(flat.fontWeight, flat.fontFamily) }]} />;
 }
 
 function normalizeNigeriaPhoneInput(value: string): string {
@@ -574,29 +580,29 @@ const s = StyleSheet.create({
   actionText: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
   actionTextSecondary: { color: C.ink },
   pressed: { opacity: 0.82, transform: [{ scale: 0.99 }] },
-  helperLink: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 18, paddingVertical: 9 },
+  helperLink: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 18, paddingVertical: 12 },
   helperLinkText: { color: C.primary, fontSize: 12, fontWeight: "800" },
-  reviewLink: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 8 },
+  reviewLink: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 12 },
   reviewLinkText: { color: C.secondary, fontSize: 11, fontWeight: "700" },
-  demoLink: { alignItems: "center", paddingVertical: 10 },
+  demoLink: { minHeight: 44, alignItems: "center", justifyContent: "center", paddingVertical: 12 },
   demoLinkText: { color: C.secondary, fontSize: 11, fontWeight: "700", textDecorationLine: "underline" },
-  operationsPreviewLink: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 8, marginTop: 2 },
+  operationsPreviewLink: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 12, marginTop: 2 },
   operationsPreviewText: { color: C.secondary, fontSize: 10, fontWeight: "700" },
   bottomNote: { color: C.subtle, fontSize: 10, lineHeight: 15, textAlign: "center", marginTop: 15 },
   formPage: { paddingHorizontal: 22, paddingTop: 12, paddingBottom: 34 },
-  backBar: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 10, marginBottom: 17, alignSelf: "flex-start" },
+  backBar: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 10, marginBottom: 17, alignSelf: "flex-start" },
   backLabel: { color: C.secondary, fontSize: 12, fontWeight: "700" },
   formTitle: { color: C.ink, fontSize: 27, lineHeight: 33, letterSpacing: -0.8, fontWeight: "800", marginTop: 23 },
   formDescription: { color: C.secondary, fontSize: 13, lineHeight: 20, marginTop: 7, marginBottom: 18 },
   fieldWrap: { marginBottom: 12 },
   fieldLabel: { color: C.ink, fontSize: 11, fontWeight: "800", marginBottom: 7 },
   field: { minHeight: 54, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 15, paddingHorizontal: 14, color: C.ink, fontSize: 14 },
-  passwordEye: { position: "absolute", right: 13, bottom: 16 },
-  passwordToggle: { flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingVertical: 4 },
+  passwordEye: { position: "absolute", right: 8, bottom: 5, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  passwordToggle: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", paddingVertical: 10 },
   passwordToggleText: { color: C.secondary, fontSize: 11, fontWeight: "700" },
-  forgotLink: { alignSelf: "flex-end", paddingVertical: 8, marginTop: -4 },
+  forgotLink: { minHeight: 44, alignSelf: "flex-end", justifyContent: "center", paddingVertical: 10, marginTop: -4 },
   forgotText: { color: C.primary, fontSize: 11, fontWeight: "800" },
-  authSwitch: { flexDirection: "row", justifyContent: "center", gap: 5, paddingVertical: 18 },
+  authSwitch: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingVertical: 18 },
   authSwitchText: { color: C.secondary, fontSize: 11 },
   authSwitchAction: { color: C.primary, fontSize: 11, fontWeight: "800" },
   demoNote: { flexDirection: "row", alignItems: "flex-start", gap: 8, padding: 12, borderRadius: 13, backgroundColor: C.primarySoft, marginTop: 8 },
@@ -618,7 +624,7 @@ const s = StyleSheet.create({
   summaryValue: { color: C.ink, fontSize: 14, fontWeight: "800", marginBottom: 3 },
   summaryDetail: { color: C.secondary, fontSize: 11, lineHeight: 17 },
   summaryDivider: { height: 1, backgroundColor: C.line, marginVertical: 12 },
-  skipLink: { alignItems: "center", paddingVertical: 12 },
+  skipLink: { minHeight: 44, alignItems: "center", justifyContent: "center", paddingVertical: 12 },
   skipText: { color: C.secondary, fontSize: 11, fontWeight: "700" },
   serviceChoices: { gap: 8, marginTop: 12 },
   serviceChoice: { minHeight: 54, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 14, paddingHorizontal: 11, flexDirection: "row", alignItems: "center", gap: 10 },
@@ -643,7 +649,7 @@ const s = StyleSheet.create({
   capturePreviewWrap: { flexDirection: "row", alignItems: "center", gap: 11, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: C.line },
   capturePreview: { width: 62, height: 62, borderRadius: 12, backgroundColor: C.surfaceMuted },
   capturePreviewTitle: { color: C.ink, fontSize: 11, fontWeight: "800" },
-  removeImage: { alignSelf: "flex-start", paddingVertical: 5 },
+  removeImage: { minHeight: 44, alignSelf: "flex-start", justifyContent: "center", paddingVertical: 10 },
   removeImageText: { color: C.danger, fontSize: 10, fontWeight: "800" },
   captureActions: { flexDirection: "row", gap: 8, marginTop: 12 },
   captureAction: { flex: 1, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.background, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
