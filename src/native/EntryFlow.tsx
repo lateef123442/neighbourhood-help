@@ -391,7 +391,8 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     if (!query) { Alert.alert("Enter a location", "Search for a street, neighbourhood or city you can cover."); return; }
     setHelperLocationLoading(true); setHelperLocationMessage("");
     try {
-      const matches = await Location.geocodeAsync(query);
+      const lookupQuery = /\bnigeria\b/i.test(query) ? query : `${query}, Nigeria`;
+      const matches = await Location.geocodeAsync(lookupQuery);
       if (!matches.length) { setHelperLocationMessage("We couldn't find that place. Try a nearby street or neighbourhood name."); return; }
       const point = { latitude: matches[0].latitude, longitude: matches[0].longitude };
       const places = await Location.reverseGeocodeAsync(point).catch(() => []);
@@ -399,7 +400,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
       const city = place?.city || place?.subregion || place?.region || "";
       const neighbourhood = place?.district || place?.subregion || place?.name || city || query;
       const areaLabel = [neighbourhood, city].filter((value, index, values) => Boolean(value) && values.indexOf(value) === index).join(", ") || query;
-      const fullAddress = [place?.name, place?.street, place?.district, place?.subregion, place?.city, place?.region]
+      const fullAddress = [place?.name, place?.street, place?.district, place?.subregion, place?.city, place?.region, place?.country]
         .filter((value, index, values): value is string => Boolean(value) && values.indexOf(value) === index).join(", ") || query;
       setSelectedAreas((previous) => previous.includes(areaLabel) ? previous : [...previous, areaLabel]);
       setHelperLocationAddress(fullAddress);

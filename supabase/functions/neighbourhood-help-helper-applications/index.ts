@@ -89,6 +89,19 @@ Deno.serve(async (request: Request) => {
     return json({ error: { code: "INVALID_APPLICATION_INPUT", message: "Check your name, international phone number, selected services and areas, and verification consent." } }, 400);
   }
 
+  // Match the same authorization rule as the submit RPC before writing any
+  // catalogue rows. This keeps unqualified authenticated callers from adding
+  // locations to the shared area catalogue.
+  const { data: customerRole, error: customerRoleError } = await admin.from("user_roles")
+    .select("role").eq("user_id", userId).eq("role", "customer").maybeSingle();
+  if (customerRoleError) {
+    console.error("Helper applicant role lookup failed", { code: customerRoleError.code });
+    return json({ error: { code: "ROLE_LOOKUP_FAILED", message: "We could not verify this account. Please try again." } }, 503);
+  }
+  if (!customerRole) {
+    return json({ error: { code: "CUSTOMER_ROLE_REQUIRED", message: "Create or sign in to a customer account before submitting a helper application." } }, 403);
+  }
+
   // A helper can now add a location found by the app's geocoder. Keep the
   // shared area catalogue authoritative: existing inactive areas stay blocked,
   // while new, validated neighbourhood labels are added once by the server.
