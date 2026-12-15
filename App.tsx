@@ -132,6 +132,20 @@ function formatNaira(amountMinor: number): string {
   return new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 2 }).format(amountMinor / 100);
 }
 function servicePriceLabel(_service: Service): string { return "Set your own budget"; }
+const QUOTE_FIRST_SERVICE_IDS = new Set(["electrical", "plumbing", "moving"]);
+const SERVICE_ARRIVAL_GUIDES: Record<string, string> = {
+  gas: "~30 min", water: "~40 min", laundry: "Next day", cleaning: "Same day",
+  electrical: "~1 hr", plumbing: "~1 hr", market: "~1 hr", parcel: "~45 min",
+  moving: "Book ahead", waste: "Same day",
+};
+const SERVICE_PRICE_GUIDES: Record<string, { min: number; max: number; sampleLabel?: string }> = {
+  gas: { min: 16000, max: 19000, sampleLabel: "12.5 kg" },
+  water: { min: 2000, max: 3000, sampleLabel: "2 bottles" },
+  waste: { min: 1200, max: 3000 },
+  laundry: { min: 3500, max: 4500, sampleLabel: "medium" },
+  cleaning: { min: 8000, max: 15000 },
+  parcel: { min: 1500, max: 4000 },
+};
 function displayPersonName(raw?: string, fallback = "Neighbour"): string {
   const value = (raw ?? "").trim();
   if (!value || value.includes("@")) return fallback;
@@ -696,6 +710,20 @@ function NativeApp() {
       void refreshRequestChats();
     } catch (error) { Alert.alert("Message not sent", error instanceof Error ? error.message : "Please try again."); throw error; }
     finally { setRequestChatSending(false); }
+  };
+  const acceptPriceForCustomerRequest = async (requestId: string, requestOfferId: string) => {
+    await acceptNegotiatedPrice(requestOfferId);
+    const rows = await getCustomerRequests();
+    const latest = rows.find((row) => row.id === requestId);
+    if (latest) patchRequest(latest.id, mapRemoteCustomerRequest(latest));
+    await refreshPriceNegotiation(requestId);
+    void refreshRequestChats();
+    Alert.alert("Price agreed", "The agreed price is now locked. No payment is due until the service is completed and you confirm it.");
+  };
+  const counterPriceForCustomerRequest = async (requestId: string, requestOfferId: string, amountMinor: number) => {
+    await sendPriceCounterOffer(requestOfferId, amountMinor);
+    await refreshPriceNegotiation(requestId);
+    void refreshRequestChats();
   };
   const acceptPriceInChat = async () => {
     if (!activeRequestChat) return;
@@ -1508,29 +1536,44 @@ function NativeApp() {
       || (catalogueCategory === "Home" && homeIds.has(service.id))
       || (catalogueCategory === "Repairs" && repairIds.has(service.id))
       || (catalogueCategory === "Errands" && errandIds.has(service.id));
-    const filtered = SERVICES.filter((service) => inCategory(service)
-      && `${service.name} ${service.shortName} ${service.description}`.toLowerCase().includes(catalogueQuery.trim().toLowerCase()));
+    const order = ["gas", "water", "laundry", "cleaning", "electrical", "plumbing", "market", "parcel", "moving", "waste"];
+    const filtered = [...SERVICES].sort((a, b) => (order.indexOf(a.id) < 0 ? order.length : order.indexOf(a.id)) - (order.indexOf(b.id) < 0 ? order.length : order.indexOf(b.id)))
+      .filter((service) => inCategory(service)
+        && `${service.name} ${service.shortName} ${service.description}`.toLowerCase().includes(catalogueQuery.trim().toLowerCase()));
     return <View style={styles.flex}>
       <BackHeader title="All services" onBack={goBack} />
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.catalogueSearch}>
           <Ionicons name="search-outline" size={19} color={C.secondary} />
-          <TextInput accessibilityLabel="Search services" value={catalogueQuery} onChangeText={setCatalogueQuery} placeholder="Search services" placeholderTextColor={C.subtle} returnKeyType="search" style={styles.catalogueSearchInput} />
+          <TextInput accessibilityLabel="Search services" value={catalogueQuery} onChangeText={setCatalogueQuery} placeholder={'Try “leaking tap” or “gas”'} placeholderTextColor={C.subtle} returnKeyType="search" style={styles.catalogueSearchInput} />
           {catalogueQuery ? <Pressable accessibilityRole="button" accessibilityLabel="Clear service search" onPress={() => setCatalogueQuery("")}><Ionicons name="close-circle" size={18} color={C.subtle} /></Pressable> : null}
         </View>
         <View style={styles.catalogueCategories}>
           {(["All", "Home", "Repairs", "Errands"] as const).map((category) => <Pressable accessibilityRole="button" accessibilityState={{ selected: catalogueCategory === category }} key={category} onPress={() => setCatalogueCategory(category)} style={[styles.catalogueCategory, catalogueCategory === category && styles.catalogueCategoryActive]}><Text style={[styles.catalogueCategoryText, catalogueCategory === category && styles.catalogueCategoryTextActive]}>{category}</Text></Pressable>)}
         </View>
         <View style={styles.catalogueGrid}>
-          {filtered.map((service) => <Pressable accessibilityRole="button" key={service.id} onPress={() => startCompose(service.id)} style={({ pressed }) => [styles.catalogueCard, pressed && styles.pressed]}>
-            <View style={styles.catalogueCardTop}><ServiceIcon service={service} size={21} /><Ionicons name="chevron-forward" size={16} color={C.subtle} /></View>
-            <Text style={styles.catalogueCardName}>{service.shortName}</Text>
-            <Text style={styles.catalogueCardDescription} numberOfLines={2}>{service.description}</Text>
-            <Text style={styles.catalogueCardPrice}>{service.amountMinor != null ? servicePriceLabel(service) : "Quote first"}</Text>
-          </Pressable>)}
+          {filtered.map((service) => {
+            const quoteFirst = QUOTE_FIRST_SERVICE_IDS.has(service.id);
+            const arrival = SERVICE_ARRIVAL_GUIDES[service.id] ?? "Check availability";
+            return <Pressable accessibilityRole="button" key={service.id} onPress={() => startCompose(service.id)} style={({ pressed }) => [styles.catalogueCard, pressed && styles.pressed]}>
+              <View style={styles.catalogueCardTop}>
+                <ServiceIcon service={service} size={19} />
+                <View style={styles.catalogueCardCopy}>
+                  <Text style={styles.catalogueCardName} numberOfLines={1}>{service.shortName}</Text>
+                  <Text style={styles.catalogueCardDescription} numberOfLines={1}>{service.description}</Text>
+                </View>
+              </View>
+              <View style={styles.catalogueCardFooter}>
+                <View style={[styles.catalogueModeBadge, quoteFirst ? styles.catalogueModeQuote : styles.catalogueModeOffer]}>
+                  <Text style={[styles.catalogueModeText, quoteFirst ? styles.catalogueModeTextQuote : styles.catalogueModeTextOffer]}>{quoteFirst ? "Quote first" : "Offer price"}</Text>
+                </View>
+                <Text style={styles.catalogueArrival}>{arrival}</Text>
+              </View>
+            </Pressable>;
+          })}
         </View>
         {!filtered.length ? <EmptyState icon="search-outline" title="No services found" detail="Try a different search or choose another category." action="Clear search" onAction={() => { setCatalogueQuery(""); setCatalogueCategory("All"); }} /> : null}
-        <Text style={styles.catalogueFootnote}>Your final price is confirmed before payment. No charge is made when you send a request.</Text>
+        <Text style={styles.catalogueFootnote}>Arrival times are typical guides, not confirmed ETAs. Your final price is agreed with the helper before payment.</Text>
       </ScrollView>
     </View>;
   };
@@ -1922,7 +1965,7 @@ function NativeApp() {
   else if (view === "operations-preview") body = <OperationsPreviewScreen section={operationsSection} onSectionChange={setOperationsSection} requests={state.requests} application={state.helperApplication} supportCases={state.supportCases} onBack={() => { setState((previous) => ({ ...previous, entryCompleted: false })); setView("home"); }} />;
   else if (view === "privacy-data") body = <PrivacyDataScreen authenticated={Boolean(currentAuthUserId)} onBack={goBack} onClear={() => Alert.alert("Reset to sample data?", "This resets only the local demo profile and its sample activity. It does not delete a signed-in online account.", [{ text: "Keep my changes", style: "cancel" }, { text: "Reset preview", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setTrackingRequestId(null); setSelectedRequestId(null); } }])} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
-    ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={() => { void refreshCustomerRequestStatus(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} negotiation={priceNegotiations[selectedRequest.id] ?? null} negotiationLoading={priceNegotiationLoading} onRefreshNegotiation={() => { void refreshPriceNegotiation(selectedRequest.id); }} onOpenChat={(offerId) => { void openRequestChat(offerId); }} chatOfferId={requestChats.find((chat) => chat.request_id === selectedRequest.id)?.request_offer_id} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} onPay={() => { setReturnTab("requests"); setView("payments"); }} onCallHelper={() => { const phone = selectedRequest.helperPhone; if (!phone) return; void Linking.openURL(`tel:${phone}`).catch(() => Alert.alert("Call unavailable", "Your device could not open the phone dialler.")); }} onSafety={() => { setReturnTab("request-detail"); setView("trust-safety"); }} onMakeRoutine={() => { const title = "Weekly " + serviceFor(selectedRequest.serviceId).shortName.toLowerCase(); startRoutineTemplate(selectedRequest.serviceId, title, "Weekly", selectedRequest.address); }} />
+    ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={() => { void refreshCustomerRequestStatus(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} negotiation={priceNegotiations[selectedRequest.id] ?? null} negotiationLoading={priceNegotiationLoading} onRefreshNegotiation={() => { void refreshPriceNegotiation(selectedRequest.id); }} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAcceptPrice={(offerId) => acceptPriceForCustomerRequest(selectedRequest.id, offerId)} onCounterPrice={(offerId, amountMinor) => counterPriceForCustomerRequest(selectedRequest.id, offerId, amountMinor)} chatOfferId={requestChats.find((chat) => chat.request_id === selectedRequest.id)?.request_offer_id} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} onPay={() => { setReturnTab("requests"); setView("payments"); }} onCallHelper={() => { const phone = selectedRequest.helperPhone; if (!phone) return; void Linking.openURL(`tel:${phone}`).catch(() => Alert.alert("Call unavailable", "Your device could not open the phone dialler.")); }} onSafety={() => { setReturnTab("request-detail"); setView("trust-safety"); }} onMakeRoutine={() => { const title = "Weekly " + serviceFor(selectedRequest.serviceId).shortName.toLowerCase(); startRoutineTemplate(selectedRequest.serviceId, title, "Weekly", selectedRequest.address); }} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onStopLocation={() => stopLocationSharing(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} onSupport={openSupport} />;
   else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onPreferences={() => { setReturnTab("notifications"); setView("notification-settings"); }} onOpenRequest={(request) => openDetail(request, "notifications")} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} remoteNotifications={remoteNotifications} loadingRemote={notificationsLoading} onOpenRemote={(notification) => { void openRemoteNotification(notification); }} onMarkAllRead={() => { void markAllRemoteNotificationsRead(); }} />;
   else if (view === "addresses") body = <AddressesScreen addresses={state.savedAddresses} onBack={goBack} onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))} onUpdate={(oldAddress, nextAddress) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.map((item) => item === oldAddress ? nextAddress : item) }))} onSetDefault={(address) => setState((previous) => ({ ...previous, savedAddresses: [address, ...previous.savedAddresses.filter((item) => item !== address)] }))} onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))} />;
@@ -2705,14 +2748,18 @@ function SupportComposer({ onSend, initialMessage = "", onMessageConsumed }: { o
 function ComposeScreen(props: { initialServiceId: string | null; addresses: string[]; area: string; liveAccount?: boolean; onBack: () => void; onCreate: (input: { serviceId: string; description: string; area: string; address: string; preferredWindow: string; scheduledAt?: string; budgetMinor: number; location: GeoPoint }) => void | Promise<void> }) {
   const serviceId = props.initialServiceId ?? SERVICES[0].id;
   const selectedService = serviceFor(serviceId);
+  const quoteFirst = QUOTE_FIRST_SERVICE_IDS.has(serviceId);
+  const priceGuide = SERVICE_PRICE_GUIDES[serviceId];
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [description, setDescription] = useState("");
   const [budgetInput, setBudgetInput] = useState("");
-  const [address, setAddress] = useState("");
+  const [address, setAddress] = useState(props.addresses[0] ?? "");
+  const [gateNote, setGateNote] = useState("");
+  const [pickupWindow, setPickupWindow] = useState("2–4 PM");
   const [scheduleMode, setScheduleMode] = useState<"asap" | "today-5pm" | "scheduled">("asap");
   const [scheduledDate, setScheduledDate] = useState(() => { const value = new Date(); value.setHours(value.getHours() + 1, 0, 0, 0); return value; });
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
-  const [reviewing, setReviewing] = useState(false);
   const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
   const [quantity, setQuantity] = useState(1);
   const [emptyCylinderSwap, setEmptyCylinderSwap] = useState(false);
@@ -2722,7 +2769,7 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
   const [locationArea, setLocationArea] = useState(props.area || "");
   const [locating, setLocating] = useState(false);
   const [locationPermissionDenied, setLocationPermissionDenied] = useState(false);
-  const locationRequested = useRef(false);
+
   const quickOptionsByService: Record<string, string[]> = {
     laundry: ["Wash & fold", "Wash & iron", "Iron only", "Pickup & delivery"],
     cleaning: ["Studio", "1 bedroom", "2 bedrooms", "Deep cleaning"],
@@ -2733,34 +2780,59 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
     market: ["Groceries", "Fresh vegetables", "Household items", "Pharmacy pickup"],
     waste: ["Household bags", "Bulky waste", "One-time pickup", "Regular collection"],
     parcel: ["Document", "Small parcel", "Fragile item", "Same-day delivery"],
-    moving: ["Small items", "Furniture", "Loading help", "Room move"]
+    moving: ["Small items", "Furniture", "Loading help", "Room move"],
   };
   const quickOptions = quickOptionsByService[serviceId] ?? ["One-time service", "Regular service"];
   const toggleQuickOption = (option: string) => setSelectedOptions((previous) => previous.includes(option) ? previous.filter((item) => item !== option) : [...previous, option]);
   const todayAtFive = () => { const value = new Date(); value.setHours(17, 0, 0, 0); if (value.getTime() <= Date.now()) value.setDate(value.getDate() + 1); return value; };
   const preferredWindow = scheduleMode === "asap" ? "As soon as available"
     : scheduleMode === "today-5pm" ? (scheduledDate.toDateString() === new Date().toDateString() ? "Today · 5 PM" : "Tomorrow · 5 PM")
-    : scheduledDate.toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
+      : scheduledDate.toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
   const selectedDetailText = [
     selectedOptions.join(", "),
     `Quantity: ${quantity}`,
     serviceId === "gas" && emptyCylinderSwap ? "Empty cylinder swap requested" : "",
     description.trim(),
   ].filter(Boolean).join(". ");
-  const finalDescription = selectedDetailText || selectedService.description;
+  const finalDescription = [
+    selectedDetailText || selectedService.description,
+    gateNote.trim() ? `Access details: ${gateNote.trim()}` : "",
+    `Pickup window: ${pickupWindow}`,
+  ].filter(Boolean).join(". ");
   const showQuantity = ["gas", "water", "market", "parcel", "waste", "laundry"].includes(serviceId);
   const scheduledAt = scheduleMode === "asap" ? undefined : (scheduleMode === "today-5pm" ? todayAtFive().toISOString() : scheduledDate.toISOString());
   const parsedBudget = Number(budgetInput.replace(/[\s,]/g, "").trim());
   const budgetMinor = Number.isFinite(parsedBudget) && parsedBudget > 0 ? Math.round(parsedBudget * 100) : 0;
-  const priceLabel = budgetMinor > 0 ? formatNaira(budgetMinor) : "Set your own budget";
+  const priceMidpoint = priceGuide ? Math.round(((priceGuide.min + priceGuide.max) / 2) / 500) * 500 : null;
+  const quickPriceOptions = priceGuide ? [...new Set([priceGuide.min, priceMidpoint ?? priceGuide.min, priceGuide.max])] : [];
+  const enteredOfferNaira = budgetMinor / 100;
+  const priceGaugePosition = priceGuide && budgetMinor > 0
+    ? Math.max(0, Math.min(100, ((enteredOfferNaira - priceGuide.min) / Math.max(1, priceGuide.max - priceGuide.min)) * 100))
+    : 50;
 
   const submitRequest = async () => {
+    // TODO(backend): Add a quote-request contract that does not require customerBudgetMinor.
+    if (quoteFirst) {
+      Alert.alert("Quote request not available yet", "The current request API requires an opening offer of at least ₦100. The quote-first screen is ready, but the backend needs a quote request path before it can submit without a price. No request has been sent.");
+      return;
+    }
     if (submitLock.current) return;
+    if (budgetMinor < 10000) {
+      Alert.alert("Enter your opening offer", "Set an opening offer of at least ₦100. A helper can accept it or suggest another amount.");
+      return;
+    }
+    // TODO(backend): Allow saved-address requests without requiring latitude/longitude.
+    if (!location) {
+      Alert.alert("Device location required for now", "Your saved address is selected, but the current request service still requires device coordinates to submit. Use the location button for this request.");
+      return;
+    }
+    if (!address.trim() || address.trim().length < 6) {
+      Alert.alert("Add your service address", "Include your house, flat, building or a nearby landmark.");
+      return;
+    }
     submitLock.current = true;
     setSubmitting(true);
     try {
-      if (!location) throw new Error("Allow location access before sending your request.");
-      if (!address.trim() || address.trim().length < 6) throw new Error("Add your house, flat, building or a nearby landmark so the helper can find you.");
       await props.onCreate({ serviceId, description: finalDescription, area: locationArea || props.area || "Current location", address: address.trim(), preferredWindow, scheduledAt, budgetMinor, location });
     } catch (error) {
       submitLock.current = false;
@@ -2792,14 +2864,15 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
           const area = city && city.toLowerCase() !== neighbourhood.toLowerCase() ? neighbourhood + ", " + city : neighbourhood;
           const label = [first.name, first.street, first.district, first.city, first.region].filter((value, index, all): value is string => Boolean(value) && all.indexOf(value) === index).join(", ");
           setLocationArea(area);
-          setAddress(label || area);
+          // Keep a selected saved address; only use the reverse-geocoded label when no address was chosen.
+          if (!address.trim()) setAddress(label || area);
         } else {
           setLocationArea(props.area || "Current location");
-          setAddress(props.area || "Current location");
+          if (!address.trim()) setAddress(props.area || "Current location");
         }
       } catch {
         setLocationArea(props.area || "Current location");
-        setAddress(props.area || "Current location");
+        if (!address.trim()) setAddress(props.area || "Current location");
       }
     } catch {
       setLocation(undefined);
@@ -2808,79 +2881,107 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
     } finally { setLocating(false); }
   };
 
-  useEffect(() => {
-    if (!locationRequested.current) {
-      locationRequested.current = true;
-      void useLocation();
-    }
-  }, []);
-
-  if (reviewing) return <View style={styles.flex}>
-    <BackHeader title="Review request" onBack={() => setReviewing(false)} />
-    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
-      <View style={styles.requestStepTrack}><View style={styles.requestStepDone} /><View style={styles.requestStepDone} /><View style={styles.requestStepBar} /></View>
-      <Text style={styles.requestStepEyebrow}>STEP 2 OF 3</Text>
-      <View style={styles.requestReviewHero}><View style={styles.reviewAvatar}><Ionicons name="clipboard-outline" size={24} color={C.primary} /></View><Text style={styles.reviewHeadline}>Check your request.</Text><Text style={styles.reviewSub}>Make sure the service, address and time are right.</Text></View>
-      <View style={styles.detailCard}>
-        <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>{selectedService.name} · {selectedOptions[0] ?? "Service details"}</Text></View>
-        <DetailRow label="Service details" value={finalDescription} />
-        <DetailRow label="Your opening offer" value={budgetMinor ? formatNaira(budgetMinor) : "Not set"} />
-      </View>
-      <View style={styles.detailCard}><Text style={styles.sectionTitle}>Delivery details</Text><DetailRow label="Address" value={address} /><DetailRow label="Neighbourhood" value={locationArea || "Current location"} /><DetailRow label="When" value={preferredWindow} /></View>
-      <View style={styles.priceTrustNote}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.sectionTitle}>No payment is due now</Text><Text style={styles.noticeText}>The final amount is confirmed before payment. You will only be asked to pay after the helper completes the service and you confirm it.</Text></View></View>
-      <AppButton label="Edit details" variant="secondary" icon="create-outline" onPress={() => setReviewing(false)} />
-      <AppButton label={submitting ? "Sending request…" : "Confirm request"} icon="arrow-forward" disabled={submitting} loading={submitting} onPress={submitRequest} />
-      <Text style={styles.formFootnote}>{props.liveAccount ? "Your request will be sent to nearby approved helpers after confirmation." : "Local preview only. No helper will receive this request on another device."}</Text>
-    </ScrollView>
+  const stepTrack = (current: 1 | 2 | 3) => <View style={styles.requestStepTrack}>
+    <View style={[styles.requestStepBar, current >= 1 && styles.requestStepDone]} />
+    <View style={[styles.requestStepBar, current >= 2 && styles.requestStepDone]} />
+    <View style={[styles.requestStepBar, current >= 3 && styles.requestStepDone]} />
   </View>;
 
-  return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <BackHeader title="New request" onBack={props.onBack} />
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
-        <View style={styles.requestStepTrack}><View style={[styles.requestStepBar, styles.requestStepDone]} /><View style={styles.requestStepBar} /><View style={styles.requestStepBar} /></View>
-        <Text style={styles.requestStepEyebrow}>STEP 1 OF 3</Text>
-        <View style={styles.selectedServiceSummary}><ServiceIcon service={selectedService} size={23} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{selectedService.name}</Text><Text style={styles.rowSub}>{selectedService.description}</Text></View><Text style={styles.reviewPriceLabel}>Your offer</Text></View>
-        <Text style={styles.inputLabel}>{serviceId === "gas" ? "Cylinder size" : serviceId === "laundry" ? "What do you need?" : serviceId === "cleaning" ? "What size is your home?" : "Choose the options that fit"}</Text>
-        <View style={styles.quickOptionWrap}>{quickOptions.map((option) => <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selectedOptions.includes(option) }} key={option} onPress={() => toggleQuickOption(option)} style={[styles.quickOptionChip, selectedOptions.includes(option) && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, selectedOptions.includes(option) && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
-        {serviceId === "gas" ? <Pressable accessibilityRole="switch" accessibilityState={{ checked: emptyCylinderSwap }} onPress={() => setEmptyCylinderSwap((value) => !value)} style={styles.swapOptionRow}><View style={{ flex: 1 }}><Text style={styles.rowTitle}>I have an empty cylinder to swap</Text><Text style={styles.rowSub}>The helper takes the empty one back.</Text></View><View style={[styles.toggleTrack, emptyCylinderSwap && styles.toggleTrackActive]}><View style={[styles.toggleThumb, emptyCylinderSwap && styles.toggleThumbActive]} /></View></Pressable> : null}
-        {showQuantity ? <View style={styles.quantityRow}><View style={{ flex: 1 }}><Text style={styles.inputLabel}>Quantity</Text><Text style={styles.rowSub}>How many {serviceId === "gas" ? "cylinders" : serviceId === "water" ? "dispensers" : "items"}?</Text></View><View style={styles.quantityStepper}><Pressable accessibilityRole="button" accessibilityLabel="Decrease quantity" disabled={quantity <= 1} onPress={() => setQuantity((value) => Math.max(1, value - 1))} style={[styles.quantityButton, quantity <= 1 && { opacity: 0.45 }]}><Ionicons name="remove" size={18} color={C.primary} /></Pressable><Text style={styles.quantityValue}>{quantity}</Text><Pressable accessibilityRole="button" accessibilityLabel="Increase quantity" onPress={() => setQuantity((value) => Math.min(50, value + 1))} style={[styles.quantityButton, styles.quantityButtonActive]}><Ionicons name="add" size={18} color="#FFFFFF" /></Pressable></View></View> : null}
-        <Text style={styles.inputLabel}>Anything else the helper should know?</Text>
-        <TextInput accessibilityLabel="Describe the service you need" value={description} onChangeText={setDescription} placeholder="Add special instructions, quantities or preferences..." placeholderTextColor={C.subtle} multiline style={[styles.textInput, styles.multilineInput]} textAlignVertical="top" />
-        <View style={styles.formSectionDivider} />
-        <View style={styles.inputHeading}><Text style={styles.inputLabel}>Where should the helper come?</Text><Text style={styles.smallMuted}>{locationArea || (locating ? "Finding…" : "Not detected")}</Text></View>
-        <Pressable accessibilityRole="button" accessibilityState={{ disabled: locating }} disabled={locating} onPress={useLocation} style={styles.locationAction}><Ionicons name="locate-outline" size={18} color={C.primary} /><Text style={styles.locationActionText}>{locating ? "Finding your location…" : location ? "Refresh current location" : "Use my current location"}</Text><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
-        {location ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={styles.noticeText}>Location detected. Check the address and add your house, flat or building details.</Text></View> : <View style={styles.noticeBox}><Ionicons name="location-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>{locationPermissionDenied ? "Location permission is needed. Allow it in your phone settings, then try again." : "We're finding your location. You cannot send a request until it is detected."}</Text></View>}
-        {locationPermissionDenied ? <AppButton label="Open phone location settings" icon="settings-outline" variant="secondary" onPress={() => { void Linking.openSettings().catch(() => Alert.alert("Settings", "Open your phone Settings → Apps → Neighbourhood Help → Permissions → Location.")); }} /> : null}
-        <TextInput accessibilityLabel="Building or service address details" value={address} onChangeText={setAddress} editable={Boolean(location)} placeholder="House / flat number, street or landmark" placeholderTextColor={C.subtle} style={styles.textInput} />
-        {props.addresses.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedAddressChips}>{props.addresses.map((saved) => <Pressable accessibilityRole="button" key={saved} onPress={() => setAddress(saved)} style={styles.savedAddressChip}><Ionicons name="bookmark-outline" size={13} color={C.primary} /><Text numberOfLines={1} style={styles.savedAddressText}>{saved}</Text></Pressable>)}</ScrollView> : null}
-        <Text style={styles.inputLabel}>When do you need it?</Text>
-        <View style={styles.windowOptions}>
-          <Pressable accessibilityRole="radio" accessibilityState={{ selected: scheduleMode === "asap" }} onPress={() => setScheduleMode("asap")} style={[styles.windowOption, scheduleMode === "asap" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "asap" && styles.windowOptionTextActive]}>As soon as possible</Text></Pressable>
-          <Pressable accessibilityRole="radio" accessibilityState={{ selected: scheduleMode === "today-5pm" }} onPress={() => { setScheduledDate(todayAtFive()); setScheduleMode("today-5pm"); }} style={[styles.windowOption, scheduleMode === "today-5pm" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "today-5pm" && styles.windowOptionTextActive]}>5 PM</Text></Pressable>
-          <Pressable accessibilityRole="radio" accessibilityState={{ selected: scheduleMode === "scheduled" }} onPress={() => setScheduleMode("scheduled")} style={[styles.windowOption, scheduleMode === "scheduled" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "scheduled" && styles.windowOptionTextActive]}>Pick time</Text></Pressable>
-        </View>
-        {scheduleMode !== "asap" ? <View style={styles.dateTimeCard}>
-          <Pressable accessibilityRole="button" onPress={() => { setShowTimePicker(false); setShowDatePicker(true); }} style={styles.dateTimeAction}><Ionicons name="calendar-outline" size={19} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.dateTimeLabel}>Date</Text><Text style={styles.dateTimeValue}>{scheduledDate.toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "long", year: "numeric" })}</Text></View><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
-          {scheduleMode === "scheduled" ? <Pressable accessibilityRole="button" onPress={() => { setShowDatePicker(false); setShowTimePicker(true); }} style={styles.dateTimeAction}><Ionicons name="time-outline" size={19} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.dateTimeLabel}>Time</Text><Text style={styles.dateTimeValue}>{scheduledDate.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit" })}</Text></View><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable> : null}
-          {showDatePicker ? <DateTimePicker value={scheduledDate} mode="date" minimumDate={new Date()} display="default" onChange={(event, value) => { setShowDatePicker(false); if (event.type !== "dismissed" && value) { const next = new Date(scheduledDate); next.setFullYear(value.getFullYear(), value.getMonth(), value.getDate()); setScheduledDate(next); } }} /> : null}
-          {showTimePicker ? <DateTimePicker value={scheduledDate} mode="time" display="default" onChange={(event, value) => { setShowTimePicker(false); if (event.type !== "dismissed" && value) { const next = new Date(scheduledDate); next.setHours(value.getHours(), value.getMinutes(), 0, 0); setScheduledDate(next); } }} /> : null}
-        </View> : null}
-        <View style={styles.detailCard}>
-          <Text style={styles.inputLabel}>What is your budget for this service?</Text>
-          <Text style={styles.rowSub}>You set the opening price. A helper can accept it or suggest another amount. You both agree before the job is assigned.</Text>
-          <View style={{ flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: C.line, borderRadius: 14, backgroundColor: "#FFFFFF", minHeight: 56, paddingHorizontal: 14, marginTop: 10 }}>
-            <Text style={{ color: C.ink, fontSize: 16, fontWeight: "700", marginRight: 10 }}>₦</Text>
-            <TextInput accessibilityLabel="Your service budget in naira" value={budgetInput} onChangeText={(value) => setBudgetInput(value.replace(/[^0-9.,]/g, ""))} keyboardType="decimal-pad" placeholder="Enter your amount" placeholderTextColor={C.subtle} style={{ flex: 1, color: C.ink, fontSize: 17, paddingVertical: 12 }} />
-          </View>
-          <Text style={styles.formFootnote}>{budgetMinor ? `Your opening offer: ${formatNaira(budgetMinor)}` : "Enter the amount you are comfortable paying."}</Text>
-        </View>
-        <View style={styles.priceTrustNote}><Ionicons name="shield-checkmark-outline" size={17} color={C.primary} /><Text style={styles.noticeText}>No payment is due now. The final amount is agreed with your helper before work begins. You only pay after the work is completed and you confirm it.</Text></View>
-        <AppButton label="Review request" icon="arrow-forward" disabled={!location || locating || budgetMinor < 10000} onPress={() => { if (!location) { Alert.alert("Location required", "Allow location access before continuing."); return; } if (!address.trim() || address.trim().length < 6) { Alert.alert("Add your service address", "Include your house, flat, building or a nearby landmark."); return; } if (budgetMinor < 10000) { Alert.alert("Enter your budget", "Set an opening offer of at least ₦100."); return; } if (scheduleMode !== "asap" && scheduledDate.getTime() <= Date.now()) { Alert.alert("Choose a future time", "Your scheduled service time must be in the future."); return; } setReviewing(true); }} />
-        <Text style={styles.formFootnote}>{props.liveAccount ? "Your request is submitted to live matching after you confirm." : "This is a local app preview. Requests are saved on this device only."}</Text>
-      </ScrollView>
-    </KeyboardAvoidingView>
-  );
+  if (step === 2) return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <BackHeader title="New request" onBack={() => setStep(1)} />
+    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
+      {stepTrack(2)}
+      <Text style={styles.requestStepEyebrow}>STEP 2 OF 3 · WHERE & WHEN</Text>
+      <View style={styles.selectedServiceSummary}><ServiceIcon service={selectedService} size={22} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{selectedService.name}</Text><Text style={styles.rowSub}>{selectedService.description}</Text></View><Text style={styles.reviewPriceLabel}>{quoteFirst ? "Quote first" : "Offer price"}</Text></View>
+      <Text style={styles.formTitle}>Where should the helper come?</Text>
+      {props.addresses.length ? <View style={styles.savedAddressPrimary}>
+        <View style={styles.savedAddressPrimaryIcon}><Ionicons name="home-outline" size={20} color={C.primary} /></View>
+        <View style={{ flex: 1 }}><Text style={styles.savedAddressPrimaryEyebrow}>SAVED ADDRESS · DEFAULT</Text><Text style={styles.savedAddressPrimaryText}>{props.addresses[0]}</Text><Text style={styles.smallMuted}>{props.area || "Your saved location"}</Text></View>
+        <Pressable accessibilityRole="button" onPress={() => setAddress(props.addresses[0])} style={styles.savedAddressChange}><Text style={styles.savedAddressChangeText}>Use</Text></Pressable>
+      </View> : <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>No saved address yet. Enter the service address below.</Text></View>}
+      {props.addresses.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedAddressChips}>{props.addresses.map((saved) => <Pressable accessibilityRole="radio" accessibilityState={{ selected: address === saved }} key={saved} onPress={() => setAddress(saved)} style={[styles.savedAddressChip, address === saved && styles.savedAddressChipActive]}><Ionicons name="bookmark-outline" size={13} color={address === saved ? C.primary : C.secondary} /><Text numberOfLines={1} style={[styles.savedAddressText, address === saved && styles.savedAddressTextActive]}>{saved}</Text></Pressable>)}</ScrollView> : null}
+      <Text style={styles.inputLabel}>Service address</Text>
+      <TextInput accessibilityLabel="Service address" value={address} onChangeText={setAddress} placeholder="House / flat number, street or landmark" placeholderTextColor={C.subtle} style={styles.textInput} />
+      <Pressable accessibilityRole="button" accessibilityState={{ disabled: locating }} disabled={locating} onPress={() => { void useLocation(); }} style={styles.locationAction}><Ionicons name="locate-outline" size={18} color={C.primary} /><Text style={styles.locationActionText}>{locating ? "Finding your location…" : "Use my current location"}</Text><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
+      {location ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={styles.noticeText}>Device location confirmed for this request. Your selected service address remains {address ? "unchanged" : "available to edit"}.</Text></View> : <View style={styles.backendDependencyNote}><Ionicons name="information-circle-outline" size={18} color={C.amber} /><Text style={styles.backendDependencyText}>{locationPermissionDenied ? "Location permission was not granted. You can still enter and review your saved address, but the current request API will not submit until device coordinates are available." : "Saved addresses are shown first. The current request API still requires device coordinates to submit, even when you choose a saved address; GPS cannot be optional until that backend requirement is changed."}</Text></View>}
+      <Text style={styles.inputLabel}>Gate or flat details <Text style={styles.smallMuted}>(optional)</Text></Text>
+      <TextInput accessibilityLabel="Gate or flat details" value={gateNote} onChangeText={setGateNote} placeholder="e.g. Blue gate, ring the bell twice" placeholderTextColor={C.subtle} style={styles.textInput} />
+      <Text style={styles.inputLabel}>When do you need it?</Text>
+      <View style={styles.windowOptions}>
+        <Pressable accessibilityRole="radio" accessibilityState={{ selected: scheduleMode === "asap" }} onPress={() => setScheduleMode("asap")} style={[styles.windowOption, scheduleMode === "asap" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "asap" && styles.windowOptionTextActive]}>As soon as possible</Text></Pressable>
+        <Pressable accessibilityRole="radio" accessibilityState={{ selected: scheduleMode === "today-5pm" }} onPress={() => { setScheduledDate(todayAtFive()); setScheduleMode("today-5pm"); }} style={[styles.windowOption, scheduleMode === "today-5pm" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "today-5pm" && styles.windowOptionTextActive]}>Today · 5 PM</Text></Pressable>
+        <Pressable accessibilityRole="radio" accessibilityState={{ selected: scheduleMode === "scheduled" }} onPress={() => setScheduleMode("scheduled")} style={[styles.windowOption, scheduleMode === "scheduled" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "scheduled" && styles.windowOptionTextActive]}>Pick time</Text></Pressable>
+      </View>
+      {scheduleMode !== "asap" ? <View style={styles.dateTimeCard}>
+        <Pressable accessibilityRole="button" onPress={() => { setShowTimePicker(false); setShowDatePicker(true); }} style={styles.dateTimeAction}><Ionicons name="calendar-outline" size={19} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.dateTimeLabel}>Date</Text><Text style={styles.dateTimeValue}>{scheduledDate.toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "long", year: "numeric" })}</Text></View><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
+        {scheduleMode === "scheduled" ? <Pressable accessibilityRole="button" onPress={() => { setShowDatePicker(false); setShowTimePicker(true); }} style={styles.dateTimeAction}><Ionicons name="time-outline" size={19} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.dateTimeLabel}>Time</Text><Text style={styles.dateTimeValue}>{scheduledDate.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit" })}</Text></View><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable> : null}
+        {showDatePicker ? <DateTimePicker value={scheduledDate} mode="date" minimumDate={new Date()} display="default" onChange={(event, value) => { setShowDatePicker(false); if (event.type !== "dismissed" && value) { const next = new Date(scheduledDate); next.setFullYear(value.getFullYear(), value.getMonth(), value.getDate()); setScheduledDate(next); } }} /> : null}
+        {showTimePicker ? <DateTimePicker value={scheduledDate} mode="time" display="default" onChange={(event, value) => { setShowTimePicker(false); if (event.type !== "dismissed" && value) { const next = new Date(scheduledDate); next.setHours(value.getHours(), value.getMinutes(), 0, 0); setScheduledDate(next); } }} /> : null}
+      </View> : null}
+      <Text style={styles.inputLabel}>Pickup window</Text>
+      <View style={styles.windowOptions}>
+        {["2–4 PM", "4–6 PM", "Tomorrow AM"].map((window) => <Pressable key={window} accessibilityRole="radio" accessibilityState={{ selected: pickupWindow === window }} onPress={() => setPickupWindow(window)} style={[styles.windowOption, pickupWindow === window && styles.windowOptionActive]}><Text style={[styles.windowOptionText, pickupWindow === window && styles.windowOptionTextActive]}>{window}</Text></Pressable>)}
+      </View>
+      <AppButton label="Continue" icon="arrow-forward" disabled={!address.trim() || address.trim().length < 6 || locating} onPress={() => setStep(3)} />
+    </ScrollView>
+  </KeyboardAvoidingView>;
+
+  if (step === 3) return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <BackHeader title="New request" onBack={() => setStep(2)} />
+    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
+      {stepTrack(3)}
+      <Text style={styles.requestStepEyebrow}>STEP 3 OF 3 · {quoteFirst ? "REQUEST A QUOTE" : "OFFER & SEND"}</Text>
+      <View style={styles.selectedServiceSummary}><ServiceIcon service={selectedService} size={22} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{selectedService.name}</Text><Text style={styles.rowSub}>{selectedService.description}</Text></View><Text style={styles.reviewPriceLabel}>{quoteFirst ? "Quote first" : "Offer price"}</Text></View>
+      {quoteFirst ? <View style={styles.quoteExplainerCard}>
+        <Text style={styles.sectionTitle}>How quotes work</Text>
+        <View style={styles.quoteExplainerStep}><View style={styles.quoteExplainerNumber}><Text style={styles.quoteExplainerNumberText}>1</Text></View><View style={{ flex: 1 }}><Text style={styles.rowTitle}>Send the details</Text><Text style={styles.rowSub}>Describe the issue and add photos or a short video when available.</Text></View></View>
+        <View style={styles.quoteExplainerStep}><View style={styles.quoteExplainerNumber}><Text style={styles.quoteExplainerNumberText}>2</Text></View><View style={{ flex: 1 }}><Text style={styles.rowTitle}>A helper reviews the job</Text><Text style={styles.rowSub}>They may need to inspect the work or ask for more information.</Text></View></View>
+        <View style={styles.quoteExplainerStep}><View style={styles.quoteExplainerNumber}><Text style={styles.quoteExplainerNumberText}>3</Text></View><View style={{ flex: 1 }}><Text style={styles.rowTitle}>Agree before work begins</Text><Text style={styles.rowSub}>You review the quote and agree the final price before the job starts.</Text></View></View>
+        <Text style={styles.formFootnote}>No payment is due when you ask for a quote.</Text>
+      </View> : <View style={styles.detailCard}>
+        <Text style={styles.sectionTitle}>Your offer</Text>
+        <Text style={styles.cardSub}>Set an opening price. A helper can accept it or suggest another amount.</Text>
+        <View style={styles.offerInputRow}><Text style={styles.offerCurrency}>₦</Text><TextInput accessibilityLabel="Your opening offer in naira" value={budgetInput} onChangeText={(value) => setBudgetInput(value.replace(/[^0-9.,]/g, ""))} keyboardType="decimal-pad" placeholder="4,000" placeholderTextColor={C.subtle} style={styles.offerInput} /><Text style={styles.offerInputSuffix}>NGN</Text></View>
+        {priceGuide ? <>
+          <Text style={styles.priceGuideText}>Typical in {locationArea || props.area || "your area"}: {formatNaira(priceGuide.min * 100)} – {formatNaira(priceGuide.max * 100)}{priceGuide.sampleLabel ? ` · ${priceGuide.sampleLabel}` : ""}</Text>
+          <View style={styles.priceGaugeTrack}><View style={[styles.priceGaugeFill, { width: `${priceGaugePosition}%` }]} /><View style={[styles.priceGaugeMarker, { left: `${priceGaugePosition}%` }]} /></View>
+          <View style={styles.priceGaugeLabels}><Text style={styles.smallMuted}>May be slow</Text><Text style={styles.priceGaugeFair}>Fair</Text><Text style={styles.smallMuted}>Quick</Text></View>
+          <View style={styles.quickPriceWrap}>{quickPriceOptions.map((value) => <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: budgetInput.replace(/[,\s]/g, "") === String(value) }} onPress={() => setBudgetInput(String(value))} style={[styles.quickPriceChip, budgetInput.replace(/[,\s]/g, "") === String(value) && styles.quickPriceChipActive]}><Text style={[styles.quickPriceText, budgetInput.replace(/[,\s]/g, "") === String(value) && styles.quickPriceTextActive]}>{formatNaira(value * 100)}</Text></Pressable>)}</View>
+          <Text style={styles.formFootnote}>Sample guide from the service playbook. Replace with verified local price data before launch.</Text>
+        </> : <Text style={styles.formFootnote}>For market shopping, agree the helper's service fee separately from your shopping spending limit.</Text>}
+      </View>}
+      <View style={styles.detailCard}>
+        <Text style={styles.sectionTitle}>Summary</Text>
+        <DetailRow label="Service" value={`${selectedService.shortName} · ${selectedOptions[0] ?? "Service details"}`} />
+        <DetailRow label="Details" value={finalDescription} />
+        <DetailRow label="Address" value={address} />
+        <DetailRow label="When" value={preferredWindow} />
+        {!quoteFirst ? <DetailRow label="Your opening offer" value={budgetMinor ? formatNaira(budgetMinor) : "Not set"} /> : null}
+      </View>
+      {!location ? <View style={styles.backendDependencyNote}><Ionicons name="information-circle-outline" size={18} color={C.amber} /><Text style={styles.backendDependencyText}>The saved address is ready, but the current request API still requires device GPS coordinates to send. Use “Use my current location” on the previous step for now.</Text></View> : null}
+      <View style={styles.priceTrustNote}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.sectionTitle}>No payment is due now</Text><Text style={styles.noticeText}>You agree the final price with the helper. Payment is requested only after the service is completed and you confirm it.</Text></View></View>
+      {quoteFirst ? <AppButton label="Request a quote" icon="arrow-forward" onPress={() => { void submitRequest(); }} /> : <AppButton label={submitting ? "Sending request…" : "Send request"} icon="arrow-forward" loading={submitting} disabled={submitting || !location || !address.trim() || budgetMinor < 10000} onPress={() => { void submitRequest(); }} />}
+      <Text style={styles.formFootnote}>{props.liveAccount ? "Your request will be sent to nearby approved helpers after submission." : "Local preview only. No helper will receive this request on another device."}</Text>
+    </ScrollView>
+  </KeyboardAvoidingView>;
+
+  return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <BackHeader title="New request" onBack={props.onBack} />
+    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
+      {stepTrack(1)}
+      <Text style={styles.requestStepEyebrow}>STEP 1 OF 3 · DETAILS</Text>
+      <View style={styles.selectedServiceSummary}><ServiceIcon service={selectedService} size={22} /><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{selectedService.name}</Text><Text style={styles.rowSub}>{selectedService.description}</Text></View><Text style={styles.reviewPriceLabel}>{quoteFirst ? "Quote first" : "Offer price"}</Text></View>
+      <Text style={styles.formTitle}>{serviceId === "gas" ? "Tell us about your gas delivery" : serviceId === "laundry" ? "What do you need washed?" : serviceId === "cleaning" ? "Tell us about your space" : `What do you need for ${selectedService.shortName.toLowerCase()}?`}</Text>
+      <Text style={styles.formSubtitle}>Choose the options that fit. You can add more detail below.</Text>
+      <Text style={styles.inputLabel}>{serviceId === "gas" ? "Cylinder size" : serviceId === "laundry" ? "Service type" : serviceId === "cleaning" ? "Place or clean type" : "Choose the options that fit"}</Text>
+      <View style={styles.quickOptionWrap}>{quickOptions.map((option) => <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selectedOptions.includes(option) }} key={option} onPress={() => toggleQuickOption(option)} style={[styles.quickOptionChip, selectedOptions.includes(option) && styles.quickOptionChipSelected]}><Text style={[styles.quickOptionText, selectedOptions.includes(option) && styles.quickOptionTextSelected]}>{option}</Text></Pressable>)}</View>
+      {serviceId === "gas" ? <Pressable accessibilityRole="switch" accessibilityState={{ checked: emptyCylinderSwap }} onPress={() => setEmptyCylinderSwap((value) => !value)} style={styles.swapOptionRow}><View style={{ flex: 1 }}><Text style={styles.rowTitle}>I have an empty cylinder to swap</Text><Text style={styles.rowSub}>The helper takes the empty one back.</Text></View><View style={[styles.toggleTrack, emptyCylinderSwap && styles.toggleTrackActive]}><View style={[styles.toggleThumb, emptyCylinderSwap && styles.toggleThumbActive]} /></View></Pressable> : null}
+      {showQuantity ? <View style={styles.quantityRow}><View style={{ flex: 1 }}><Text style={styles.inputLabel}>Quantity</Text><Text style={styles.rowSub}>How many {serviceId === "gas" ? "cylinders" : serviceId === "water" ? "dispensers" : "items"}?</Text></View><View style={styles.quantityStepper}><Pressable accessibilityRole="button" accessibilityLabel="Decrease quantity" disabled={quantity <= 1} onPress={() => setQuantity((value) => Math.max(1, value - 1))} style={[styles.quantityButton, quantity <= 1 && { opacity: 0.45 }]}><Ionicons name="remove" size={17} color={C.primary} /></Pressable><Text style={styles.quantityValue}>{quantity}</Text><Pressable accessibilityRole="button" accessibilityLabel="Increase quantity" onPress={() => setQuantity((value) => value + 1)} style={styles.quantityButton}><Ionicons name="add" size={17} color={C.primary} /></Pressable></View></View> : null}
+      <Text style={styles.inputLabel}>Anything else the helper should know? <Text style={styles.smallMuted}>(optional)</Text></Text>
+      <TextInput accessibilityLabel="Describe the service you need" value={description} onChangeText={setDescription} placeholder="Add special instructions or preferences…" placeholderTextColor={C.subtle} multiline style={[styles.textInput, styles.multilineInput]} textAlignVertical="top" />
+      <AppButton label="Continue" icon="arrow-forward" onPress={() => setStep(2)} />
+    </ScrollView>
+  </KeyboardAvoidingView>;
 }
 
 function RoutineComposeScreen(props: {
@@ -3115,32 +3216,87 @@ function RequestChatScreen(props: {
   </KeyboardAvoidingView>;
 }
 
+// TODO(backend): Add a per-helper offer decline action; do not cancel the entire customer request as a substitute.
 function CustomerPriceNegotiationPanel(props: {
   negotiation?: RemotePriceNegotiation | null;
   loading?: boolean;
   onRefresh: () => void;
   onOpenChat: (requestOfferId: string) => void;
+  onAcceptPrice: (requestOfferId: string) => Promise<void>;
+  onCounterPrice: (requestOfferId: string, amountMinor: number) => Promise<void>;
 }) {
   const negotiation = props.negotiation;
+  const [now, setNow] = useState(Date.now());
+  const [counterInputs, setCounterInputs] = useState<Record<string, string>>({});
+  const [counterExpanded, setCounterExpanded] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState<string | null>(null);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const accept = async (offerId: string) => {
+    if (actionBusy) return;
+    setActionBusy(offerId);
+    try { await props.onAcceptPrice(offerId); }
+    catch (error) { Alert.alert("Price not accepted", error instanceof Error ? error.message : "Refresh the request and try again."); }
+    finally { setActionBusy(null); }
+  };
+  const sendCounter = async (offerId: string) => {
+    const amount = Number((counterInputs[offerId] ?? "").replace(/[\s,]/g, ""));
+    const amountMinor = Math.round(amount * 100);
+    if (!Number.isFinite(amountMinor) || amountMinor < 10000) {
+      Alert.alert("Check your counteroffer", "Enter an amount of at least ₦100.");
+      return;
+    }
+    if (actionBusy) return;
+    setActionBusy(offerId);
+    try {
+      await props.onCounterPrice(offerId, amountMinor);
+      setCounterInputs((previous) => ({ ...previous, [offerId]: "" }));
+      setCounterExpanded(null);
+    } catch (error) { Alert.alert("Counteroffer not sent", error instanceof Error ? error.message : "Refresh the request and try again."); }
+    finally { setActionBusy(null); }
+  };
   return <View style={styles.detailCard}>
-    <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Agree on the price</Text><Pressable accessibilityRole="button" onPress={props.onRefresh}><Ionicons name="refresh-outline" size={18} color={C.primary} /></Pressable></View>
-    {negotiation?.customer_budget_minor ? <View style={{ padding: 12, borderRadius: 13, backgroundColor: C.surfaceMuted, marginBottom: 10 }}><Text style={styles.smallMuted}>YOUR OPENING OFFER</Text><Text style={{ fontSize: 21, fontWeight: "800", color: C.primary }}>{formatNaira(negotiation.customer_budget_minor)}</Text></View> : null}
-    {props.loading || !negotiation ? <Text style={styles.cardSub}>Loading helper price offers…</Text> : negotiation.offers.length === 0 ? <Text style={styles.cardSub}>We're finding approved nearby helpers. When a helper responds, you can accept their price or send a counteroffer.</Text> : negotiation.offers.map((offer) => {
+    <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Agree on the price</Text><Pressable accessibilityRole="button" accessibilityLabel="Refresh price offers" onPress={props.onRefresh} style={styles.iconButton}><Ionicons name="refresh-outline" size={18} color={C.primary} /></Pressable></View>
+    {negotiation?.customer_budget_minor ? <View style={styles.priceOfferCard}><Text style={styles.smallMuted}>YOUR OPENING OFFER</Text><Text style={styles.priceOfferAmount}>{formatNaira(negotiation.customer_budget_minor)}</Text></View> : null}
+    {props.loading || !negotiation ? <View style={styles.negotiationLoading}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading helper price offers…</Text></View> : negotiation.offers.length === 0 ? <Text style={styles.cardSub}>We're finding approved nearby helpers. They can accept your offer or suggest another amount.</Text> : negotiation.offers.map((offer) => {
       const proposal = offer.current_proposal;
       const helperHasCountered = proposal?.sender_role === "helper" && proposal.status === "pending";
       const customerWaiting = proposal?.sender_role === "customer" && proposal.status === "pending";
-      return <View key={offer.request_offer_id} style={{ borderTopWidth: 1, borderTopColor: C.line, paddingTop: 12, marginTop: 10, gap: 7 }}>
-        <Text style={styles.rowTitle}>{offer.helper_name || "Verified nearby helper"}</Text>
-        <AppButton label="Chat with this helper" icon="chatbubble-ellipses-outline" variant="secondary" compact onPress={() => props.onOpenChat(offer.request_offer_id)} />
-        {proposal ? <><Text style={styles.smallMuted}>{proposal.sender_role === "helper" ? "Helper's latest price" : "Your latest counteroffer"}</Text><Text style={{ fontSize: 20, fontWeight: "800", color: C.primary }}>{formatNaira(proposal.amount_minor)}</Text>{proposal.message ? <Text style={styles.cardSub}>{proposal.message}</Text> : null}</> : <><Text style={styles.smallMuted}>Waiting for this helper to respond to your opening offer.</Text><Text style={{ fontSize: 18, fontWeight: "700", color: C.primary }}>{negotiation.customer_budget_minor ? formatNaira(negotiation.customer_budget_minor) : "Budget sent"}</Text></>}
-        {helperHasCountered ? <Text style={styles.formFootnote}>The helper has suggested a different amount. Open the private chat to accept it or send your own counteroffer.</Text> : customerWaiting ? <Text style={styles.formFootnote}>Your counteroffer is sent. Continue the discussion in chat.</Text> : <Text style={styles.formFootnote}>The helper can accept your offer or suggest another price. Continue the discussion in chat.</Text>}
+      const expiresAt = Date.parse(offer.expires_at);
+      const hasExpiry = Number.isFinite(expiresAt);
+      const remainingMs = hasExpiry ? Math.max(0, expiresAt - now) : 0;
+      const remainingMinutes = Math.floor(remainingMs / 60000);
+      const remainingSeconds = Math.floor((remainingMs % 60000) / 1000);
+      const expiryLabel = !hasExpiry ? "Expiry not available" : remainingMs <= 0 ? "Offer expired" : `Offer expires in ${String(remainingMinutes).padStart(2, "0")}:${String(remainingSeconds).padStart(2, "0")}`;
+      const difference = proposal && negotiation.customer_budget_minor != null ? proposal.amount_minor - negotiation.customer_budget_minor : null;
+      return <View key={offer.request_offer_id} style={styles.counterOfferCard}>
+        <View style={styles.counterOfferHeader}><View style={{ flex: 1 }}><Text style={styles.rowTitle}>{offer.helper_name || "Verified nearby helper"}</Text><Text style={styles.smallMuted}>{proposal ? proposal.sender_role === "helper" ? "Helper's suggestion" : "Your latest counteroffer" : "Waiting for a response"}</Text></View><View style={[styles.counterExpiry, remainingMs <= 0 && hasExpiry && styles.counterExpiryExpired]}><Ionicons name="time-outline" size={12} color={remainingMs <= 0 && hasExpiry ? C.danger : C.amber} /><Text style={[styles.counterExpiryText, remainingMs <= 0 && hasExpiry && styles.counterExpiryTextExpired]}>{expiryLabel}</Text></View></View>
+        {proposal ? <>
+          {negotiation.customer_budget_minor != null ? <View style={styles.counterComparisonRow}>
+            <View style={styles.counterComparisonCell}><Text style={styles.counterComparisonLabel}>YOUR OFFER</Text><Text style={styles.counterComparisonValue}>{formatNaira(negotiation.customer_budget_minor)}</Text></View>
+            <View style={styles.counterComparisonCell}><Text style={styles.counterComparisonLabel}>{proposal.sender_role === "helper" ? "HELPER OFFER" : "YOUR COUNTER"}</Text><Text style={styles.counterComparisonValue}>{formatNaira(proposal.amount_minor)}</Text></View>
+          </View> : <View style={styles.counterSuggestedPrice}><Text style={styles.counterComparisonLabel}>SUGGESTED PRICE</Text><Text style={styles.counterComparisonValue}>{formatNaira(proposal.amount_minor)}</Text></View>}
+          {difference != null ? <Text style={styles.counterDifference}>{difference > 0 ? "+" : difference < 0 ? "−" : ""}{formatNaira(Math.abs(difference))} compared with your opening offer</Text> : null}
+          {proposal.message ? <Text style={styles.counterHelperReason}>“{proposal.message}”</Text> : null}
+        </> : <Text style={styles.cardSub}>The helper can accept your offer or suggest another amount.</Text>}
+        {helperHasCountered ? <>
+          <AppButton label={`Accept ${formatNaira(proposal!.amount_minor)}`} icon="checkmark-circle-outline" loading={actionBusy === offer.request_offer_id} disabled={Boolean(actionBusy) || (hasExpiry && remainingMs <= 0)} onPress={() => { void accept(offer.request_offer_id); }} />
+          {counterExpanded === offer.request_offer_id ? <View style={styles.counterInputArea}>
+            <Text style={styles.inputLabel}>Your counteroffer (₦)</Text>
+            <View style={styles.offerInputRow}><Text style={styles.offerCurrency}>₦</Text><TextInput accessibilityLabel="Counteroffer amount in naira" value={counterInputs[offer.request_offer_id] ?? ""} onChangeText={(value) => setCounterInputs((previous) => ({ ...previous, [offer.request_offer_id]: value.replace(/[^0-9.,]/g, "") }))} keyboardType="decimal-pad" placeholder="Enter amount" placeholderTextColor={C.subtle} style={styles.offerInput} /></View>
+            <AppButton label="Send counteroffer" icon="send" loading={actionBusy === offer.request_offer_id} disabled={Boolean(actionBusy) || !(counterInputs[offer.request_offer_id] ?? "").trim()} onPress={() => { void sendCounter(offer.request_offer_id); }} />
+          </View> : <AppButton label="Counter" icon="swap-horizontal-outline" variant="secondary" disabled={hasExpiry && remainingMs <= 0} onPress={() => setCounterExpanded(offer.request_offer_id)} />}
+        </> : customerWaiting ? <Text style={styles.formFootnote}>Your counteroffer has been sent. The helper can respond in the private chat.</Text> : <AppButton label="Open private chat" icon="chatbubble-ellipses-outline" variant="secondary" compact onPress={() => props.onOpenChat(offer.request_offer_id)} />}
+        <View style={styles.counterOfferNotice}><Ionicons name="shield-checkmark-outline" size={15} color={C.primary} /><Text style={styles.counterOfferNoticeText}>Other helpers can still accept your first offer while you decide.</Text></View>
       </View>;
     })}
     <Text style={styles.formFootnote}>No payment is taken while negotiating. Payment is only requested after the service is completed and you confirm it.</Text>
   </View>;
 }
 
-function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; supportCase?: SupportCase; remote?: boolean; negotiation?: RemotePriceNegotiation | null; negotiationLoading?: boolean; onRefreshNegotiation: () => void; onOpenChat: (requestOfferId: string) => void; chatOfferId?: string; completionCode?: string; completionCodeExpiresAt?: string; completionCodeLoading?: boolean; onIssueCompletionCode: () => void; onRefreshStatus: () => void; onReportIssue: () => void; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void; onPay: () => void; onCallHelper: () => void; onSafety: () => void; onMakeRoutine: () => void }) {
+function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; supportCase?: SupportCase; remote?: boolean; negotiation?: RemotePriceNegotiation | null; negotiationLoading?: boolean; onRefreshNegotiation: () => void; onOpenChat: (requestOfferId: string) => void; onAcceptPrice: (requestOfferId: string) => Promise<void>; onCounterPrice: (requestOfferId: string, amountMinor: number) => Promise<void>; chatOfferId?: string; completionCode?: string; completionCodeExpiresAt?: string; completionCodeLoading?: boolean; onIssueCompletionCode: () => void; onRefreshStatus: () => void; onReportIssue: () => void; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void; onPay: () => void; onCallHelper: () => void; onSafety: () => void; onMakeRoutine: () => void }) {
   const request = props.request;
   return (
     <View style={styles.flex}>
@@ -3149,7 +3305,7 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
         <View style={styles.detailIntro}><ServiceIcon service={serviceFor(request.serviceId)} size={25} /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>{displayRequestTitle(request)}</Text><Text style={styles.smallMuted}>{request.requestedOn}</Text></View><StatusPill status={request.status} /></View>
         <View style={styles.detailCard}>{request.status === "matching" ? <Text style={styles.requestStepEyebrow}>STEP 3 OF 3 · MATCHING</Text> : null}<Text style={styles.sectionTitle}>{request.status === "cancelled" ? "Request cancelled" : request.status === "matching" ? "Finding your nearby helper" : "Request progress"}</Text><Text style={styles.cardSub}>{request.status === "cancelled" ? "This request was cancelled before helper travel began. No further matching or job updates will happen for this request." : request.status === "matching" ? "We're checking approved helpers by service and current distance from your location." : "Follow each update here. We'll keep the status current."}</Text>{request.status === "matching" ? <MatchingPulse area={request.area} /> : null}{request.status !== "cancelled" ? <ProgressSteps status={request.status} /> : null}</View>
         <View style={styles.detailCard}><Text style={styles.sectionTitle}>Service details</Text><DetailRow label="Service" value={serviceFor(request.serviceId).name} /><DetailRow label="Address" value={request.address} /><DetailRow label="Preferred time" value={request.preferredWindow} /><DetailRow label="Instructions" value={request.description} /></View>
-        {request.agreedPriceMinor != null ? <View style={styles.detailCard}><Text style={styles.smallMuted}>AGREED SERVICE PRICE</Text><Text style={{ fontSize: 23, fontWeight: "800", color: C.primary }}>{formatNaira(request.agreedPriceMinor)}</Text><Text style={styles.formFootnote}>Agreed by you and the helper. No payment is due until the work is completed and you confirm it.</Text></View> : request.status === "matching" && props.remote ? <CustomerPriceNegotiationPanel negotiation={props.negotiation} loading={props.negotiationLoading} onRefresh={props.onRefreshNegotiation} onOpenChat={props.onOpenChat} /> : null}
+        {request.agreedPriceMinor != null ? <View style={styles.detailCard}><Text style={styles.smallMuted}>AGREED SERVICE PRICE</Text><Text style={{ fontSize: 23, fontWeight: "800", color: C.primary }}>{formatNaira(request.agreedPriceMinor)}</Text><Text style={styles.formFootnote}>Agreed by you and the helper. No payment is due until the work is completed and you confirm it.</Text></View> : request.status === "matching" && props.remote ? <CustomerPriceNegotiationPanel negotiation={props.negotiation} loading={props.negotiationLoading} onRefresh={props.onRefreshNegotiation} onOpenChat={props.onOpenChat} onAcceptPrice={props.onAcceptPrice} onCounterPrice={props.onCounterPrice} /> : null}
         {request.helperId && request.helperName && ["assigned", "on_the_way", "in_progress", "awaiting_confirmation", "completed"].includes(request.status) ? <View style={styles.detailCard}>
           <Text style={styles.sectionTitle}>Your assigned helper</Text>
           {props.chatOfferId ? <AppButton label="Open private chat" icon="chatbubble-ellipses-outline" variant="secondary" onPress={() => props.onOpenChat(props.chatOfferId!)} /> : null}
@@ -3665,7 +3821,7 @@ const styles = StyleSheet.create({
   requestStepTrack: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 9 },
   requestStepBar: { flex: 1, height: 4, borderRadius: 3, backgroundColor: C.line },
   requestStepDone: { backgroundColor: C.primary },
-  requestStepEyebrow: { color: C.primary, fontSize: 10, fontWeight: "800", letterSpacing: 1, marginBottom: 8 },
+  requestStepEyebrow: { color: C.primary, fontSize: 11, fontWeight: "800", letterSpacing: 1, marginBottom: 8 },
   guidedServicesGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10, marginTop: 8, marginBottom: 12 },
   guidedServiceOption: { width: "48.5%", minHeight: 66, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 10, paddingVertical: 10, borderRadius: 15, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
   guidedServiceOptionSelected: { borderColor: C.primary, backgroundColor: C.primarySoft, borderWidth: 1.5 },
@@ -3682,16 +3838,24 @@ const styles = StyleSheet.create({
   catalogueSearch: { minHeight: 50, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, borderRadius: 999, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 12 },
   catalogueSearchInput: { flex: 1, minHeight: 48, color: C.ink, fontSize: 13, paddingVertical: 8 },
   catalogueCategories: { flexDirection: "row", gap: 8, marginBottom: 16 },
-  catalogueCategory: { minHeight: 34, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: "center", justifyContent: "center" },
+  catalogueCategory: { minHeight: 48, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: "center", justifyContent: "center" },
   catalogueCategoryActive: { backgroundColor: C.primary, borderColor: C.primary },
   catalogueCategoryText: { color: C.secondary, fontSize: 11, fontWeight: "700" },
   catalogueCategoryTextActive: { color: "#FFFFFF" },
-  catalogueGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10 },
-  catalogueCard: { width: "48.5%", minHeight: 142, padding: 12, borderRadius: 20, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, justifyContent: "space-between" },
-  catalogueCardTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  catalogueCardName: { color: C.ink, fontSize: 13, fontWeight: "800", marginTop: 10 },
-  catalogueCardDescription: { color: C.secondary, fontSize: 11, lineHeight: 15, marginTop: 4, minHeight: 30 },
-  catalogueCardPrice: { color: C.primary, fontSize: 11, fontWeight: "800", marginTop: 7 },
+  catalogueGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 8 },
+  catalogueCard: { width: "48.5%", minHeight: 84, padding: 9, borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, justifyContent: "space-between" },
+  catalogueCardTop: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
+  catalogueCardCopy: { flex: 1, minWidth: 0 },
+  catalogueCardName: { color: C.ink, fontSize: 12, fontWeight: "800" },
+  catalogueCardDescription: { color: C.secondary, fontSize: 11, lineHeight: 14, marginTop: 2 },
+  catalogueCardFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 4, marginTop: 7 },
+  catalogueModeBadge: { paddingHorizontal: 7, paddingVertical: 4, borderRadius: 999 },
+  catalogueModeOffer: { backgroundColor: C.primarySoft },
+  catalogueModeQuote: { backgroundColor: C.amberSoft },
+  catalogueModeText: { fontSize: 11, fontWeight: "800" },
+  catalogueModeTextOffer: { color: C.primary },
+  catalogueModeTextQuote: { color: C.amber },
+  catalogueArrival: { color: C.secondary, fontSize: 11, fontWeight: "600" },
   catalogueFootnote: { color: C.secondary, fontSize: 10, lineHeight: 15, textAlign: "center", marginTop: 18 },
   homeSearch: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 15, borderRadius: 17, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, marginBottom: 10 },
   homeSearchInput: { flex: 1, minHeight: 48, color: C.ink, fontSize: 14, paddingVertical: 8 },
@@ -3931,16 +4095,16 @@ const styles = StyleSheet.create({
   locationAction: { flexDirection: "row", alignItems: "center", gap: 9, padding: 12, borderRadius: 13, backgroundColor: C.primarySoft, marginBottom: 9 },
   locationActionText: { color: C.primary, fontSize: 12, fontWeight: "700", flex: 1 },
   savedAddressChips: { gap: 7, paddingVertical: 5 },
-  savedAddressChip: { flexDirection: "row", alignItems: "center", gap: 5, maxWidth: 245, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 20, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
+  savedAddressChip: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 5, maxWidth: 280, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 20, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
   savedAddressText: { color: C.secondary, fontSize: 10 },
   windowOptions: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
-  windowOption: { paddingHorizontal: 11, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
-  windowOptionActive: { borderColor: C.primary, backgroundColor: C.primarySoft },
+  windowOption: { minHeight: 48, paddingHorizontal: 13, paddingVertical: 10, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface },
+  windowOptionActive: { borderColor: C.primary, backgroundColor: C.primary },
   windowOptionText: { color: C.secondary, fontSize: 11, fontWeight: "600" },
-  windowOptionTextActive: { color: C.primary, fontWeight: "800" },
+  windowOptionTextActive: { color: "#FFFFFF", fontWeight: "800" },
   noticeBox: { flexDirection: "row", gap: 9, padding: 13, borderRadius: 14, backgroundColor: C.primarySoft, marginTop: 15, marginBottom: 9 },
   noticeText: { color: C.primaryDark, fontSize: 11, lineHeight: 17, flex: 1 },
-  formFootnote: { color: C.subtle, fontSize: 10, lineHeight: 15, textAlign: "center", marginTop: 11 },
+  formFootnote: { color: C.subtle, fontSize: 11, lineHeight: 16, textAlign: "center", marginTop: 11 },
   detailIntro: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, marginBottom: 8 },
   detailCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 17, padding: 15, marginBottom: 11 },
   progressSteps: { marginTop: 17, paddingLeft: 2 },
@@ -4098,6 +4262,54 @@ const styles = StyleSheet.create({
   safetyTipDetail: { color: C.secondary, fontSize: 11, lineHeight: 17, marginTop: 4 },
   safetyWarning: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 13, borderRadius: 14, backgroundColor: "#FBF4E8", marginTop: 16 },
   safetyWarningText: { color: C.secondary, fontSize: 10, lineHeight: 16, flex: 1 },
+  savedAddressPrimary: { flexDirection: "row", alignItems: "center", gap: 10, padding: 13, borderWidth: 1, borderColor: C.primary, borderRadius: 20, backgroundColor: C.primarySoft, marginBottom: 9 },
+  savedAddressPrimaryIcon: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: C.surface },
+  savedAddressPrimaryEyebrow: { color: C.primary, fontSize: 11, fontWeight: "800", letterSpacing: 0.7 },
+  savedAddressPrimaryText: { color: C.ink, fontSize: 13, lineHeight: 18, fontWeight: "700", marginTop: 3 },
+  savedAddressChange: { minWidth: 48, minHeight: 48, paddingHorizontal: 10, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: C.surface },
+  savedAddressChangeText: { color: C.primary, fontSize: 11, fontWeight: "800" },
+  savedAddressChipActive: { borderColor: C.primary, backgroundColor: C.primarySoft },
+  savedAddressTextActive: { color: C.primary, fontWeight: "800" },
+  backendDependencyNote: { flexDirection: "row", alignItems: "flex-start", gap: 9, padding: 12, borderRadius: 16, backgroundColor: C.amberSoft, borderWidth: 1, borderColor: "#F0D6A7", marginVertical: 8 },
+  backendDependencyText: { flex: 1, color: C.ink, fontSize: 11, lineHeight: 16 },
+  offerInputRow: { minHeight: 68, flexDirection: "row", alignItems: "center", paddingHorizontal: 15, borderRadius: 19, borderWidth: 1.5, borderColor: C.primary, backgroundColor: C.surface, marginTop: 12 },
+  offerCurrency: { color: C.ink, fontSize: 25, fontWeight: "800", marginRight: 8 },
+  offerInput: { flex: 1, minWidth: 0, color: C.ink, fontSize: 25, fontWeight: "800", paddingVertical: 10 },
+  offerInputSuffix: { color: C.secondary, fontSize: 10, fontWeight: "800", letterSpacing: 0.5 },
+  priceGuideText: { color: C.primary, fontSize: 12, fontWeight: "800", marginTop: 15 },
+  priceGaugeTrack: { height: 10, borderRadius: 8, backgroundColor: "#F4E6CE", marginTop: 10, overflow: "hidden" },
+  priceGaugeFill: { width: "66%", height: 10, borderRadius: 8, backgroundColor: C.primarySoft },
+  priceGaugeMarker: { position: "absolute", left: "66%", top: -2, width: 4, height: 14, borderRadius: 3, backgroundColor: C.primary },
+  priceGaugeLabels: { flexDirection: "row", justifyContent: "space-between", marginTop: 5 },
+  priceGaugeFair: { color: C.primary, fontSize: 11, fontWeight: "800" },
+  quickPriceWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 11 },
+  quickPriceChip: { minHeight: 48, paddingHorizontal: 12, borderRadius: 24, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: "center", justifyContent: "center" },
+  quickPriceChipActive: { borderColor: C.primary, backgroundColor: C.primary },
+  quickPriceText: { color: C.secondary, fontSize: 11, fontWeight: "700" },
+  quickPriceTextActive: { color: "#FFFFFF", fontWeight: "800" },
+  quoteExplainerCard: { padding: 15, borderRadius: 22, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginBottom: 12 },
+  quoteExplainerStep: { flexDirection: "row", alignItems: "flex-start", gap: 11, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line },
+  quoteExplainerNumber: { width: 34, height: 34, borderRadius: 17, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
+  quoteExplainerNumberText: { color: C.primary, fontSize: 13, fontWeight: "800" },
+  priceOfferCard: { padding: 12, borderRadius: 16, backgroundColor: C.primarySoft, marginBottom: 10 },
+  priceOfferAmount: { color: C.primary, fontSize: 22, fontWeight: "800", marginTop: 3 },
+  negotiationLoading: { minHeight: 64, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9 },
+  counterOfferCard: { padding: 12, borderRadius: 18, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginTop: 10, gap: 9 },
+  counterOfferHeader: { flexDirection: "row", alignItems: "center", gap: 8 },
+  counterExpiry: { minHeight: 30, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, borderRadius: 999, backgroundColor: C.amberSoft },
+  counterExpiryExpired: { backgroundColor: C.dangerSoft },
+  counterExpiryText: { color: C.amber, fontSize: 11, fontWeight: "800" },
+  counterExpiryTextExpired: { color: C.danger },
+  counterComparisonRow: { flexDirection: "row", gap: 8 },
+  counterComparisonCell: { flex: 1, padding: 10, borderRadius: 13, backgroundColor: C.surfaceMuted },
+  counterSuggestedPrice: { padding: 10, borderRadius: 13, backgroundColor: C.surfaceMuted },
+  counterComparisonLabel: { color: C.secondary, fontSize: 11, fontWeight: "800", letterSpacing: 0.5 },
+  counterComparisonValue: { color: C.primary, fontSize: 17, fontWeight: "800", marginTop: 4 },
+  counterDifference: { color: C.secondary, fontSize: 11, fontWeight: "700" },
+  counterHelperReason: { color: C.secondary, fontSize: 12, lineHeight: 18, fontStyle: "italic" },
+  counterInputArea: { gap: 8, paddingTop: 8 },
+  counterOfferNotice: { flexDirection: "row", alignItems: "center", gap: 7, padding: 9, borderRadius: 12, backgroundColor: C.primarySoft },
+  counterOfferNoticeText: { color: C.primaryDark, fontSize: 11, lineHeight: 16, flex: 1 },
   tabBar: { minHeight: 76, backgroundColor: C.surface, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 6, paddingHorizontal: 9, flexDirection: "row", justifyContent: "space-around", alignItems: "center" },
   tabItem: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: 58, paddingVertical: 2 },
   tabActivePill: { minWidth: 62, minHeight: 54, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 27, alignItems: "center", justifyContent: "center" },
