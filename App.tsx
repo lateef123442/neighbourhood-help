@@ -162,14 +162,6 @@ function formatNaira(amountMinor: number): string {
 }
 function servicePriceLabel(_service: Service): string { return "Set your own budget"; }
 const QUOTE_FIRST_SERVICE_IDS = new Set(["electrical", "plumbing", "moving"]);
-> = {
-  gas: { min: 16000, max: 19000, sampleLabel: "12.5 kg" },
-  water: { min: 2000, max: 3000, sampleLabel: "2 bottles" },
-  waste: { min: 1200, max: 3000 },
-  laundry: { min: 3500, max: 4500, sampleLabel: "medium" },
-  cleaning: { min: 8000, max: 15000 },
-  parcel: { min: 1500, max: 4000 },
-};
 function displayPersonName(raw?: string, fallback = "Neighbour"): string {
   const value = (raw ?? "").trim();
   if (!value || value.includes("@")) return fallback;
