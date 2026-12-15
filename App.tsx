@@ -132,8 +132,29 @@ function StatusPill({ status }: { status: RequestStatus }) {
   const color = good ? C.primary : cancelled ? C.danger : waiting ? C.amber : C.blue;
   return <View style={[styles.statusPill, { backgroundColor: background }]}><View style={[styles.statusDot, { backgroundColor: color }]} /><Text style={[styles.statusText, { color }]}>{statusLabel(status)}</Text></View>;
 }
+const SERVICE_ICON_TONES: Record<string, { background: string; foreground: string }> = {
+  gas: { background: "#FCEBDD", foreground: "#CF682F" },
+  water: { background: "#E8F2FD", foreground: "#3477CF" },
+  market: { background: "#FCEEDF", foreground: "#B96B2D" },
+  waste: { background: "#E6F3EC", foreground: "#28785A" },
+  laundry: { background: "#F0EBFA", foreground: "#7657B8" },
+  cleaning: { background: "#F9EAF0", foreground: "#C65D87" },
+  electrical: { background: "#FFF2D8", foreground: "#BE861D" },
+  plumbing: { background: "#E8F2F7", foreground: "#397FA2" },
+  parcel: { background: "#E8F4ED", foreground: "#3E8061" },
+  moving: { background: "#EDF3E6", foreground: "#68834D" },
+};
+
 function ServiceIcon({ service, size = 23 }: { service: Service; size?: number }) {
-  return <View style={[styles.serviceIconWrap, { backgroundColor: C.primarySoft }]}><Ionicons name={service.icon as keyof typeof Ionicons.glyphMap} size={size} color={C.primary} /></View>;
+  const tone = SERVICE_ICON_TONES[service.id.toLowerCase()] ?? {
+    background: C.primarySoft,
+    foreground: C.primary,
+  };
+  return (
+    <View style={[styles.serviceIconWrap, { backgroundColor: tone.background }]}>
+      <Ionicons name={service.icon as keyof typeof Ionicons.glyphMap} size={size} color={tone.foreground} />
+    </View>
+  );
 }
 function formatNaira(amountMinor: number): string {
   return new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 2 }).format(amountMinor / 100);
