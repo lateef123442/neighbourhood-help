@@ -23,12 +23,26 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.5.6
-      - name: Type-check request, helper-job and verification functions
+      - name: Type-check all Neighbourhood Help Edge Functions
         run: >-
           deno check --node-modules-dir=auto
-          supabase/functions/neighbourhood-help-requests/index.ts
-          supabase/functions/neighbourhood-help-helper-jobs/index.ts
-          supabase/functions/neighbourhood-help-price-negotiation/index.ts
+          supabase/functions/neighbourhood-help-admin/index.ts
+          supabase/functions/neighbourhood-help-api/index.ts
+          supabase/functions/neighbourhood-help-customer-workflows/index.ts
           supabase/functions/neighbourhood-help-helper-applications/index.ts
-          supabase/functions/neighbourhood-help-verification-review/index.ts
+          supabase/functions/neighbourhood-help-helper-evidence/index.ts
+          supabase/functions/neighbourhood-help-helper-jobs/index.ts
+          supabase/functions/neighbourhood-help-helper-phone-sync/index.ts
+          supabase/functions/neighbourhood-help-helper-schedule/index.ts
+          supabase/functions/neighbourhood-help-helper-support/index.ts
+          supabase/functions/neighbourhood-help-location/index.ts
           supabase/functions/neighbourhood-help-nin-verification/index.ts
+          supabase/functions/neighbourhood-help-notifications/index.ts
+          supabase/functions/neighbourhood-help-payments/index.ts
+          supabase/functions/neighbourhood-help-price-negotiation/index.ts
+          supabase/functions/neighbourhood-help-privacy/index.ts
+          supabase/functions/neighbourhood-help-push-tokens/index.ts
+          supabase/functions/neighbourhood-help-request-chats/index.ts
+          supabase/functions/neighbourhood-help-requests/index.ts
+          supabase/functions/neighbourhood-help-sms-dispatch/index.ts
+          supabase/functions/neighbourhood-help-verification-review/index.ts

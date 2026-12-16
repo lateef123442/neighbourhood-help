@@ -76,6 +76,21 @@ export async function signOutCustomer(): Promise<void> {
   if (error) throw error;
 }
 
+export async function requestPasswordReset(email: string): Promise<void> {
+  const address = email.trim().toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(address)) throw new Error("Enter a valid email address.");
+  const { error } = await supabase.auth.resetPasswordForEmail(address, { redirectTo: AUTH_REDIRECT_URL });
+  if (error) throw error;
+}
+
+export async function updateMyPassword(password: string): Promise<void> {
+  if (password.length < 10) throw new Error("Use at least 10 characters for your new password.");
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) throw new Error("Your password-reset link has expired. Request a new link and try again.");
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) throw error;
+}
+
 export async function handleAuthRedirect(url: string): Promise<AuthenticatedProfile | null> {
   const parsed = new URL(url);
   if (parsed.protocol !== "neighbourhoodhelp:" || parsed.hostname !== "auth" || parsed.pathname !== "/callback") return null;
@@ -95,7 +110,7 @@ export async function handleAuthRedirect(url: string): Promise<AuthenticatedProf
   }
   const tokenHash = parsed.searchParams.get("token_hash") ?? hash.get("token_hash");
   const type = parsed.searchParams.get("type") ?? hash.get("type");
-  if (tokenHash && (type === "signup" || type === "email")) {
+  if (tokenHash && (type === "signup" || type === "email" || type === "recovery")) {
     const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
     if (error) throw error;
     return data.user ? mapAuthUser(data.user) : null;
@@ -665,6 +680,23 @@ export async function createCustomerSupportCase(input: { requestId?: string | nu
 }
 export async function sendCustomerSupportMessage(caseId: string, message: string): Promise<RemoteSupportMessage> {
   return authenticatedFunctionFetch("neighbourhood-help-customer-workflows", "POST", { action: "send_support_message", caseId, message });
+}
+
+export interface RemoteHelperSupportCase {
+  id: string; request_id: string | null; category: string; priority: string; status: string; created_at: string; updated_at: string;
+}
+export interface RemoteHelperSupportData {
+  cases: RemoteHelperSupportCase[];
+  messages: RemoteSupportMessage[];
+}
+export async function getMyHelperSupport(): Promise<RemoteHelperSupportData> {
+  return authenticatedFunctionFetch<RemoteHelperSupportData>("neighbourhood-help-helper-support", "GET");
+}
+export async function createHelperSupportCase(input: { requestId?: string | null; category: string; message: string; priority?: "low" | "normal" | "high" | "urgent" }): Promise<{ id: string; request_id: string | null; category: string; priority: string; status: string; created_at: string; first_message?: { id: string; body: string; created_at: string } }> {
+  return authenticatedFunctionFetch("neighbourhood-help-helper-support", "POST", { action: "create_support_case", ...input });
+}
+export async function sendHelperSupportMessage(caseId: string, message: string): Promise<RemoteSupportMessage> {
+  return authenticatedFunctionFetch("neighbourhood-help-helper-support", "POST", { action: "send_support_message", caseId, message });
 }
 export async function saveCustomerRoutine(input: { routineId?: string | null; serviceId: string; area: string; title: string; address: string; frequency: string; scheduledAt: string; timezone: string }): Promise<RemoteCustomerRoutine> {
   return authenticatedFunctionFetch("neighbourhood-help-customer-workflows", "POST", { action: "save_routine", ...input });

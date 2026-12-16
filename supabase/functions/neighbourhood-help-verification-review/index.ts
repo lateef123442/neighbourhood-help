@@ -113,7 +113,7 @@ Deno.serve(async (request: Request) => {
   if (error) {
     const message = error.message ?? "";
     if (message.includes("REVIEWER_ACCESS_REQUIRED")) return json({ error: { code: "REVIEWER_ACCESS_REQUIRED", message: "This account does not have verification reviewer permission." } }, 403);
-    if (message.includes("VERIFIED_EVIDENCE_REQUIRED")) return json({ error: { code: "VERIFIED_EVIDENCE_REQUIRED", message: "Approval is blocked until a profile photo and both ID sides are privately uploaded, scanned clean and accepted by review." } }, 409);
+    if (message.includes("VERIFIED_EVIDENCE_REQUIRED")) return json({ error: { code: "VERIFIED_EVIDENCE_REQUIRED", message: "Approval requires a verified Smile ID NIN result, or accepted legacy identity evidence that has passed security scanning." } }, 409);
     if (message.includes("APPLICATION_NOT_FOUND")) return json({ error: { code: "APPLICATION_NOT_FOUND", message: "The application could not be found." } }, 404);
     if (message.includes("APPLICATION_NOT_REVIEWABLE")) return json({ error: { code: "APPLICATION_NOT_REVIEWABLE", message: "This application is no longer awaiting a review decision." } }, 409);
     if (message.includes("INVALID_REVIEW_DECISION")) return json({ error: { code: "INVALID_REVIEW_DECISION", message: "Check the decision and reason code." } }, 400);

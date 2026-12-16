@@ -21,3 +21,6 @@ verify_jwt = false
 
 [functions.neighbourhood-help-nin-verification]
 verify_jwt = false
+
+[functions.neighbourhood-help-helper-support]
+verify_jwt = false

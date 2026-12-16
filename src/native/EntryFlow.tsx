@@ -28,6 +28,7 @@ interface Props {
   hasApplication?: HelperApplicationDraft | null;
   localCustomerEmail?: string | null;
   onCustomerAccess: (profile: CustomerEntryProfile, password: string, intent: "login" | "signup") => Promise<{ verificationRequired: boolean }>;
+  onRequestPasswordReset: (email: string) => Promise<void>;
   onExploreDemo: () => void;
   onOperationsPreview: () => void;
   onHelperDemo: () => void;
@@ -152,7 +153,7 @@ function EvidenceStatusRow({ title, uri, evidence }: { title: string; uri?: stri
 
 const AnimatedKeyboardAvoidingView = Animated.createAnimatedComponent(KeyboardAvoidingView);
 
-export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess, onExploreDemo, onHelperDemo, onHelperApplication, onStartHelperNinVerification, onHelperNinVerificationSubmitted, onHelperNinVerificationAbandoned }: Props) {
+export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess, onRequestPasswordReset, onExploreDemo, onHelperDemo, onHelperApplication, onStartHelperNinVerification, onHelperNinVerificationSubmitted, onHelperNinVerificationAbandoned }: Props) {
   const [route, setRoute] = useState<Route>("login");
   const [reduceMotion, setReduceMotion] = useState(false);
   const routeOpacity = useRef(new Animated.Value(1)).current;
@@ -183,6 +184,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [resetSubmitting, setResetSubmitting] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [area, setArea] = useState("");
@@ -535,11 +537,18 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     <BackBar onBack={() => setRoute("login")} /><View style={s.largeIcon}><Ionicons name="lock-closed-outline" size={27} color={C.primary} /></View>
     <Text style={s.formTitle}>Reset your password.</Text><Text style={s.formDescription}>Enter the email address associated with your account.</Text>
     <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" />
-    <PrimaryButton label="Continue" icon="arrow-forward" onPress={() => { if (!/^\S+@\S+\.\S+$/.test(email.trim())) { Alert.alert("Enter a valid email", "Check the email address and try again."); return; } setRoute("forgot-sent"); }} />
-    <Text style={s.demoNoteText}>Password recovery is a screen preview only. No email is sent until a backend email service is connected.</Text>
+    <PrimaryButton label={resetSubmitting ? "Sending reset link…" : "Send reset link"} icon="arrow-forward" disabled={resetSubmitting} onPress={() => { void (async () => {
+      const address = email.trim().toLowerCase();
+      if (!/^\S+@\S+\.\S+$/.test(address)) { Alert.alert("Enter a valid email", "Check the email address and try again."); return; }
+      setResetSubmitting(true);
+      try { await onRequestPasswordReset(address); setRoute("forgot-sent"); }
+      catch (error) { Alert.alert("Reset link not sent", error instanceof Error ? error.message : "Check your connection and try again."); }
+      finally { setResetSubmitting(false); }
+    })(); }} />
+    <Text style={s.demoNoteText}>We’ll send a secure link to the email address if it belongs to an account. Open it on this phone to choose a new password.</Text>
   </ScrollView></AnimatedKeyboardAvoidingView>;
 
-  if (route === "forgot-sent") return <Animated.View style={[s.centerPage, routeMotionStyle]}><View style={s.successIcon}><Ionicons name="mail-open-outline" size={30} color={C.primary} /></View><Text style={s.formTitle}>Check your inbox.</Text><Text style={s.formDescription}>The password reset flow is ready for backend integration. In this preview, no message has actually been sent.</Text><PrimaryButton label="Back to sign in" onPress={() => setRoute("login")} /></Animated.View>;
+  if (route === "forgot-sent") return <Animated.View style={[s.centerPage, routeMotionStyle]}><View style={s.successIcon}><Ionicons name="mail-open-outline" size={30} color={C.primary} /></View><Text style={s.formTitle}>Check your inbox.</Text><Text style={s.formDescription}>If the address is registered, a secure password-reset link has been sent. Open it on this phone, follow the link and choose a new password. Check your Spam folder too.</Text><PrimaryButton label="Back to sign in" onPress={() => setRoute("login")} /></Animated.View>;
   if (route === "verification-pending") return <Animated.View style={[s.centerPage, routeMotionStyle]}><View style={s.successIcon}><Ionicons name="mail-open-outline" size={30} color={C.primary} /></View><Text style={s.formTitle}>Confirm your email.</Text><Text style={s.formDescription}>We requested a confirmation link for {pendingEmail}. Open it on this phone, then sign in. {selectedAccountType === "helper" ? "Your account will take you straight to helper setup." : "You can continue setting up your customer account after signing in."}</Text><PrimaryButton label="Back to sign in" onPress={() => { setRoute("login"); setPassword(""); }} /></Animated.View>;
 
   if (route === "onboarding") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>

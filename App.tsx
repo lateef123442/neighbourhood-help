@@ -25,11 +25,11 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, startHelperNinVerification as startHelperNinVerificationSession, reportHelperNinVerificationSubmitted, abandonHelperNinVerification as abandonHelperNinVerificationSession, getHelperWork, setHelperAvailability, sendHelperLocationHeartbeat, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, getHelperAvailabilitySchedule, saveHelperAvailabilitySchedule, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, requestPasswordReset, updateMyPassword, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, startHelperNinVerification as startHelperNinVerificationSession, reportHelperNinVerificationSubmitted, abandonHelperNinVerification as abandonHelperNinVerificationSession, getHelperWork, setHelperAvailability, sendHelperLocationHeartbeat, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, getHelperAvailabilitySchedule, saveHelperAvailabilitySchedule, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, getMyHelperSupport, createHelperSupportCase, sendHelperSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import { SmileNinVerification, type HelperNinVerificationSession } from "./src/native/SmileNinVerification";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
-import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, RemotePriceNegotiation, RemoteRequestChat, RemoteRequestChatMessage, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemotePrivacyRequest, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage } from "./src/native/api";
+import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, RemotePriceNegotiation, RemoteRequestChat, RemoteRequestChatMessage, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemoteHelperSupportData, RemotePrivacyRequest, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage } from "./src/native/api";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -41,7 +41,7 @@ Notifications.setNotificationHandler({
 });
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "earnings" | "you";
-type ViewId = TabId | "all-services" | "compose" | "routine-compose" | "request-detail" | "request-chat" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "helper-nin-verification" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "helper-phone-verification" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre" | "admin-services";
+type ViewId = TabId | "all-services" | "compose" | "routine-compose" | "request-detail" | "request-chat" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "helper-nin-verification" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "helper-phone-verification" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre" | "helper-support" | "password-reset" | "admin-services";
 const STORAGE_KEY = "neighbourhood-help-native-demo-v1";
 const CURRENT_HELPER_ID = "helper-kemi";
 
@@ -397,6 +397,34 @@ function OperationsReviewDashboardScreen(props: {
       })}
     </ScrollView>
   </View>;
+}
+
+function PasswordResetScreen(props: { onSubmit: (password: string) => Promise<void>; onCancel: () => void }) {
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [saving, setSaving] = useState(false);
+  const submit = async () => {
+    if (password.length < 10) { Alert.alert("Password too short", "Use at least 10 characters."); return; }
+    if (password !== confirm) { Alert.alert("Passwords do not match", "Enter the same password in both fields."); return; }
+    if (saving) return;
+    setSaving(true);
+    try { await props.onSubmit(password); }
+    catch (error) { Alert.alert("Password not updated", error instanceof Error ? error.message : "Request a new reset link and try again."); }
+    finally { setSaving(false); }
+  };
+  return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+    <BackHeader title="Set a new password" onBack={props.onCancel} />
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.subPageContent}>
+      <View style={styles.largeIcon}><Ionicons name="lock-closed-outline" size={26} color={C.primary} /></View>
+      <Text style={styles.formTitle}>Choose a new password.</Text>
+      <Text style={styles.formSubtitle}>Use at least 10 characters. You’ll use it the next time you sign in.</Text>
+      <Text style={styles.inputLabel}>New password</Text>
+      <TextInput accessibilityLabel="New password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" style={styles.textInput} placeholder="At least 10 characters" placeholderTextColor={C.subtle} />
+      <Text style={styles.inputLabel}>Confirm new password</Text>
+      <TextInput accessibilityLabel="Confirm new password" value={confirm} onChangeText={setConfirm} secureTextEntry autoCapitalize="none" style={styles.textInput} placeholder="Enter it again" placeholderTextColor={C.subtle} />
+      <AppButton label={saving ? "Updating password…" : "Update password"} icon="checkmark" loading={saving} disabled={saving} onPress={() => { void submit(); }} />
+    </ScrollView>
+  </KeyboardAvoidingView>;
 }
 
 function NativeApp() {
@@ -881,10 +909,15 @@ function NativeApp() {
     let mounted = true;
     const finishConfirmation = async (url: string) => {
       try {
+        const parsed = new URL(url);
+        const hash = new URLSearchParams(parsed.hash.replace(/^#/, ""));
+        const authType = parsed.searchParams.get("type") ?? hash.get("type");
         const profile = await handleAuthRedirect(url);
         if (!mounted || !profile) return;
         activateCustomerAccount(profile);
-        if (profile.accountType === "helper") {
+        if (authType === "recovery") {
+          setView("password-reset");
+        } else if (profile.accountType === "helper") {
           setReturnTab("you");
           setView("helper-application-edit");
         }
@@ -922,9 +955,14 @@ function NativeApp() {
   }, [view, screenOpacity, screenTranslate, reduceMotion]);
 
   const goBack = () => setView(returnTab);
+  const finishPasswordReset = async (password: string) => {
+    await updateMyPassword(password);
+    Alert.alert("Password updated", "Your password has been changed successfully.");
+    setView("home");
+  };
   const openSupport = () => {
     setReturnTab(view);
-    setView("inbox");
+    setView(state.mode === "helper" ? "helper-support" : "inbox");
   };
   const openAdminWorkspace = () => {
     setView("admin-services");
@@ -2199,7 +2237,9 @@ function NativeApp() {
   }} />;
   else if (view === "payments") body = <PaymentsScreen request={state.requests.find((item) => item.id === selectedRequestId) ?? null} onBack={goBack} onPaid={() => { void (async () => { try { const rows = await getCustomerRequests(); const latest = rows.find((item) => item.id === selectedRequestId); if (latest) patchRequest(latest.id, mapRemoteCustomerRequest(latest)); } catch { /* The next screen refresh will reload the latest payment state. */ } setView("request-detail"); })(); }} onHelp={() => { setReturnTab("payments"); setView("help-centre"); }} />;
   else if (view === "earnings") body = <EarningsScreen showBack={false} onBack={goBack} onHelp={() => { setReturnTab("earnings"); setView("help-centre"); }} />;
-  else if (view === "help-centre") body = <HelpCentreScreen mode={state.mode} cases={state.supportCases} onBack={goBack} onContact={openSupport} onOpenCase={(caseId) => { setActiveSupportCaseId(caseId); setReturnTab("help-centre"); setView("inbox"); }} onCall={() => { void callOfficialSupport(); }} />;
+  else if (view === "helper-support") body = <HelperSupportScreen onBack={goBack} currentUserId={currentAuthUserId} />;
+  else if (view === "password-reset") body = <PasswordResetScreen onSubmit={finishPasswordReset} onCancel={() => setView("home")} />;
+  else if (view === "help-centre") body = <HelpCentreScreen mode={state.mode} cases={state.supportCases} onBack={goBack} onContact={openSupport} onOpenCase={(caseId) => { setActiveSupportCaseId(caseId); setReturnTab("help-centre"); setView(state.mode === "helper" ? "helper-support" : "inbox"); }} onCall={() => { void callOfficialSupport(); }} />;
 
   const isTabView = ["home", "requests", "routines", "jobs", "earnings", "you"].includes(view) || (state.mode === "customer" && view === "inbox");
   const tabs: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap; activeIcon: keyof typeof Ionicons.glyphMap }[] = state.mode === "customer"
@@ -2223,6 +2263,7 @@ function NativeApp() {
     return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" /><EntryFlow
       hasApplication={state.helperApplication}
       onCustomerAccess={completeCustomerAccess}
+      onRequestPasswordReset={requestPasswordReset}
       onExploreDemo={exploreCustomerDemo}
       onOperationsPreview={openOperationsDashboard}
       onHelperDemo={previewApprovedHelperDemo}
@@ -2312,6 +2353,84 @@ function HelperScheduleScreen({ schedule, onBack, onSave }: {
       }} />
     </ScrollView>
   </KeyboardAvoidingView>;
+}
+
+function HelperSupportScreen({ onBack, currentUserId }: { onBack: () => void; currentUserId: string | null }) {
+  const [data, setData] = useState<RemoteHelperSupportData>({ cases: [], messages: [] });
+  const [loading, setLoading] = useState(true);
+  const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
+  const [showNewCase, setShowNewCase] = useState(false);
+  const [category, setCategory] = useState("general_support");
+  const [newMessage, setNewMessage] = useState("");
+  const [reply, setReply] = useState("");
+  const [busy, setBusy] = useState(false);
+  const refresh = async (quiet = false) => {
+    if (!quiet) setLoading(true);
+    try {
+      const next = await getMyHelperSupport();
+      setData(next);
+      setSelectedCaseId((current) => current && next.cases.some((item) => item.id === current) ? current : next.cases[0]?.id ?? null);
+    } catch (error) {
+      if (!quiet) Alert.alert("Support inbox unavailable", error instanceof Error ? error.message : "Please check your connection and try again.");
+    } finally { if (!quiet) setLoading(false); }
+  };
+  useEffect(() => { void refresh(); const timer = setInterval(() => { void refresh(true); }, 20000); return () => clearInterval(timer); }, []);
+  const selected = data.cases.find((item) => item.id === selectedCaseId) ?? null;
+  const selectedMessages = selected ? data.messages.filter((item) => item.case_id === selected.id) : [];
+  const closed = selected ? ["closed", "resolved"].includes(selected.status.toLowerCase()) : false;
+  const submitCase = async () => {
+    if (busy) return;
+    if (newMessage.trim().length < 10) { Alert.alert("Add more detail", "Describe the issue using at least 10 characters."); return; }
+    setBusy(true);
+    try {
+      const result = await createHelperSupportCase({ category, message: newMessage.trim(), priority: "normal" });
+      setNewMessage(""); setShowNewCase(false); setSelectedCaseId(result.id);
+      await refresh(true);
+      Alert.alert("Support case created", "Your message has been added to the secure helper support queue.");
+    } catch (error) { Alert.alert("Support case not created", error instanceof Error ? error.message : "Please try again."); }
+    finally { setBusy(false); }
+  };
+  const sendReply = async () => {
+    if (!selected || busy || closed || !reply.trim()) return;
+    setBusy(true);
+    try { await sendHelperSupportMessage(selected.id, reply.trim()); setReply(""); await refresh(true); }
+    catch (error) { Alert.alert("Message not sent", error instanceof Error ? error.message : "Please refresh and try again."); }
+    finally { setBusy(false); }
+  };
+  return <View style={styles.flex}>
+    <BackHeader title="Helper support" onBack={onBack} />
+    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
+      <View style={{ gap: 6, marginBottom: 14 }}>
+        <Text style={styles.formTitle}>How can we help?</Text>
+        <Text style={styles.formSubtitle}>Create a private support case or continue a conversation with the Neighbourhood Help team. Your case is linked to your helper account.</Text>
+      </View>
+      <AppButton label={showNewCase ? "Close new case form" : "Create a support case"} icon={showNewCase ? "close" : "add-circle-outline"} variant={showNewCase ? "secondary" : "primary"} onPress={() => setShowNewCase((value) => !value)} />
+      {showNewCase ? <View style={[styles.detailCard, { marginTop: 12, gap: 10 }]}>
+        <Text style={styles.sectionTitle}>What is this about?</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
+          {[{id:"general_support",label:"General"},{id:"payment_issue",label:"Payments"},{id:"job_issue",label:"My job"},{id:"identity_verification",label:"Verification"},{id:"safety_concern",label:"Safety"},{id:"account_access",label:"Account"}].map((item) => <Pressable key={item.id} accessibilityRole="radio" accessibilityState={{ selected: category === item.id }} onPress={() => setCategory(item.id)} style={{ borderWidth: 1, borderColor: category === item.id ? C.primary : C.line, backgroundColor: category === item.id ? C.primarySoft : C.surface, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 9 }}><Text style={{ color: category === item.id ? C.primary : C.secondary, fontSize: 12, fontWeight: "700" }}>{item.label}</Text></Pressable>)}
+        </View>
+        <TextInput accessibilityLabel="Describe your support issue" value={newMessage} onChangeText={setNewMessage} placeholder="Tell us what happened and how we can help…" placeholderTextColor={C.subtle} multiline style={[styles.textInput, { minHeight: 110, textAlignVertical: "top" }]} />
+        <AppButton label={busy ? "Submitting…" : "Submit support case"} loading={busy} disabled={busy || newMessage.trim().length < 10} onPress={() => { void submitCase(); }} />
+      </View> : null}
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 18, marginBottom: 10 }}>
+        <Text style={styles.sectionTitle}>Your support history</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Refresh support history" onPress={() => { void refresh(); }} style={styles.iconButton}><Ionicons name="refresh-outline" size={18} color={C.primary} /></Pressable>
+      </View>
+      {loading && !data.cases.length ? <View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading your support history…</Text></View> : data.cases.length ? data.cases.map((item) => <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: item.id === selectedCaseId }} onPress={() => setSelectedCaseId(item.id)} style={[styles.supportCaseCard, { marginBottom: 8, borderColor: item.id === selectedCaseId ? C.primary : C.line }]}>
+        <View style={{ flex: 1, gap: 3 }}><Text style={styles.rowTitle}>{item.category.replaceAll("_", " ")}</Text><Text style={styles.rowSub}>{new Date(item.created_at).toLocaleDateString()} · {item.status.replaceAll("_", " ")}</Text></View><Ionicons name={item.id === selectedCaseId ? "radio-button-on" : "chevron-forward"} size={18} color={C.primary} />
+      </Pressable>) : <View style={styles.messageEmptyCard}><Text style={styles.cardTitle}>No support cases yet</Text><Text style={styles.cardSub}>When you contact support, your case and replies will appear here.</Text></View>}
+      {selected ? <View style={[styles.detailCard, { marginTop: 12, gap: 10 }]}>
+        <Text style={styles.sectionTitle}>Case conversation</Text>
+        <Text style={styles.smallMuted}>Status: {selected.status.replaceAll("_", " ")}</Text>
+        {selectedMessages.length ? selectedMessages.map((item) => <View key={item.id} style={{ alignSelf: item.author_id === currentUserId ? "flex-end" : "flex-start", maxWidth: "90%", backgroundColor: item.author_id === currentUserId ? C.primarySoft : C.surfaceMuted, borderWidth: 1, borderColor: C.line, borderRadius: 14, padding: 11, gap: 4 }}><Text style={styles.cardSub}>{item.author_id === currentUserId ? "You" : "Neighbourhood Help support"}</Text><Text style={{ color: C.ink, fontSize: 13, lineHeight: 19 }}>{item.body}</Text><Text style={styles.smallMuted}>{new Date(item.created_at).toLocaleString()}</Text></View>) : <Text style={styles.cardSub}>Your first message has been recorded.</Text>}
+        {closed ? <Text style={styles.formFootnote}>This case is closed. Create a new support case to contact the team again.</Text> : <>
+          <TextInput accessibilityLabel="Reply to helper support" value={reply} onChangeText={setReply} placeholder="Write a reply…" placeholderTextColor={C.subtle} multiline style={[styles.textInput, { minHeight: 80, textAlignVertical: "top" }]} />
+          <AppButton label={busy ? "Sending…" : "Send reply"} icon="send" loading={busy} disabled={busy || !reply.trim()} onPress={() => { void sendReply(); }} />
+        </>}
+      </View> : null}
+    </ScrollView>
+  </View>;
 }
 
 function HelpCentreScreen({ mode, cases, onBack, onContact, onCall, onOpenCase }: { mode: "customer" | "helper"; cases: SupportCase[]; onBack: () => void; onContact: () => void; onCall: () => void; onOpenCase: (caseId: string) => void }) {
