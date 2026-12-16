@@ -415,7 +415,7 @@ function PasswordResetScreen(props: { onSubmit: (password: string) => Promise<vo
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
     <BackHeader title="Set a new password" onBack={props.onCancel} />
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.subPageContent}>
-      <View style={styles.largeIcon}><Ionicons name="lock-closed-outline" size={26} color={C.primary} /></View>
+      <View style={styles.emptyIcon}><Ionicons name="lock-closed-outline" size={26} color={C.primary} /></View>
       <Text style={styles.formTitle}>Choose a new password.</Text>
       <Text style={styles.formSubtitle}>Use at least 10 characters. You’ll use it the next time you sign in.</Text>
       <Text style={styles.inputLabel}>New password</Text>
