@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode, type InputHTMLAttributes } from "react";
 import { CircleMarker, MapContainer, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
 import type { LatLngExpression } from "leaflet";
 import {
@@ -33,7 +33,7 @@ function Pill({ value }: { value?: string | null }) {
 }
 
 function Button({ children, onClick, variant = "primary", disabled = false, busy = false, type = "button" }: {
-  children: React.ReactNode; onClick?: () => void; variant?: "primary" | "secondary" | "quiet" | "danger";
+  children: ReactNode; onClick?: () => void; variant?: "primary" | "secondary" | "quiet" | "danger";
   disabled?: boolean; busy?: boolean; type?: "button" | "submit";
 }) {
   return <button className={"button " + variant} type={type} disabled={disabled || busy} onClick={onClick}>
@@ -41,7 +41,7 @@ function Button({ children, onClick, variant = "primary", disabled = false, busy
   </button>;
 }
 
-function Field({ label, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+function Field({ label, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
   return <label className="field"><span>{label}</span><input {...props} /></label>;
 }
 
