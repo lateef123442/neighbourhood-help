@@ -2,6 +2,39 @@
 -- All RPCs are called only by the authenticated customer workflow Edge Function.
 begin;
 
+create or replace function public.set_customer_default_area(
+  p_customer_id uuid,
+  p_area_id uuid
+) returns void
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_display_name text;
+begin
+  select coalesce(
+    nullif(pg_catalog.btrim(au.raw_user_meta_data ->> 'display_name'), ''),
+    nullif(pg_catalog.btrim(au.raw_user_meta_data ->> 'full_name'), ''),
+    nullif(pg_catalog.btrim(au.raw_user_meta_data ->> 'name'), ''),
+    nullif(pg_catalog.split_part(coalesce(au.email, ''), '@', 1), ''),
+    'Neighbour'
+  ) into v_display_name
+  from auth.users au
+  where au.id = p_customer_id;
+
+  v_display_name := coalesce(v_display_name, 'Neighbour');
+
+  insert into public.customer_profiles
+    (user_id, display_name, default_area_id, created_at, updated_at)
+  values
+    (p_customer_id, v_display_name, p_area_id, pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp())
+  on conflict (user_id) do update
+    set default_area_id = excluded.default_area_id,
+        updated_at = excluded.updated_at;
+end;
+$function$;
+
 create or replace function public.save_customer_address(
   p_customer_id uuid,
   p_address_id uuid,
@@ -112,9 +145,7 @@ begin
   end if;
 
   if v_address.is_default then
-    update public.customer_profiles cp
-       set default_area_id = v_area_id, updated_at = pg_catalog.clock_timestamp()
-     where cp.user_id = p_customer_id;
+    perform public.set_customer_default_area(p_customer_id, v_area_id);
   end if;
 
   insert into public.audit_events (actor_id, action, resource_type, resource_id, reason_code, metadata)
@@ -184,10 +215,7 @@ begin
   returning * into v_address;
 
   select a.name into v_area_name from public.areas a where a.id = v_address.area_id;
-  insert into public.customer_profiles (user_id, default_area_id, created_at, updated_at)
-  values (p_customer_id, v_address.area_id, pg_catalog.clock_timestamp(), pg_catalog.clock_timestamp())
-  on conflict (user_id) do update
-    set default_area_id = excluded.default_area_id, updated_at = excluded.updated_at;
+  perform public.set_customer_default_area(p_customer_id, v_address.area_id);
 
   insert into public.audit_events (actor_id, action, resource_type, resource_id, reason_code, metadata)
   values (p_customer_id, 'customer.address_default_changed', 'customer_address', v_address.id,
@@ -256,9 +284,7 @@ begin
          set is_default = true, updated_at = pg_catalog.clock_timestamp()
        where ca.id = v_next.id and ca.customer_id = p_customer_id
       returning * into v_next;
-      update public.customer_profiles cp
-         set default_area_id = v_next.area_id, updated_at = pg_catalog.clock_timestamp()
-       where cp.user_id = p_customer_id;
+      perform public.set_customer_default_area(p_customer_id, v_next.area_id);
     else
       update public.customer_profiles cp
          set default_area_id = null, updated_at = pg_catalog.clock_timestamp()
@@ -364,6 +390,7 @@ execute function public.sync_customer_email_after_auth_confirmation();
 
 revoke all on function public.sync_customer_email_after_auth_confirmation() from public, anon, authenticated;
 
+revoke all on function public.set_customer_default_area(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.save_customer_address(uuid, uuid, text, text, text, text, boolean) from public, anon, authenticated;
 revoke all on function public.set_customer_address_default(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.delete_customer_address(uuid, uuid) from public, anon, authenticated;
