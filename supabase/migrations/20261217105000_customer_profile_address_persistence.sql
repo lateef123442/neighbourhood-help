@@ -388,9 +388,9 @@ for each row
 when (old.email is distinct from new.email)
 execute function public.sync_customer_email_after_auth_confirmation();
 
-revoke all on function public.sync_customer_email_after_auth_confirmation() from public, anon, authenticated;
+revoke all on function public.sync_customer_email_after_auth_confirmation() from public, anon, authenticated, service_role;
 
-revoke all on function public.set_customer_default_area(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.set_customer_default_area(uuid, uuid) from public, anon, authenticated, service_role;
 revoke all on function public.save_customer_address(uuid, uuid, text, text, text, text, boolean) from public, anon, authenticated;
 revoke all on function public.set_customer_address_default(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.delete_customer_address(uuid, uuid) from public, anon, authenticated;
