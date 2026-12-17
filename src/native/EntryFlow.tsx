@@ -150,7 +150,7 @@ function EvidenceStatusRow({ title, uri, evidence }: { title: string; uri?: stri
 
 const AnimatedKeyboardAvoidingView = Animated.createAnimatedComponent(KeyboardAvoidingView);
 
-export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess, onRequestPasswordReset, onExploreDemo, onHelperDemo, onHelperApplication }: Props) {
+export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess, onGoogleAccess, onRequestPasswordReset, onExploreDemo, onHelperDemo, onHelperApplication }: Props) {
   const [route, setRoute] = useState<Route>("login");
   const [reduceMotion, setReduceMotion] = useState(false);
   const routeOpacity = useRef(new Animated.Value(1)).current;
