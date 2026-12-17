@@ -332,6 +332,38 @@ begin
 end;
 $function$;
 
+-- Keep the app's account identity table aligned only after Supabase confirms an email change.
+create or replace function public.sync_customer_email_after_auth_confirmation()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if new.email is distinct from old.email and new.email is not null then
+    update public.users u
+       set email = new.email,
+           email_normalized = pg_catalog.lower(pg_catalog.btrim(new.email)),
+           updated_at = pg_catalog.clock_timestamp()
+     where u.id = new.id;
+
+    insert into public.audit_events (actor_id, action, resource_type, resource_id, reason_code, metadata)
+    values (new.id, 'customer.email_updated', 'user', new.id,
+            'auth_email_confirmation', pg_catalog.jsonb_build_object('confirmed', true));
+  end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists sync_public_user_email_after_confirmation on auth.users;
+create trigger sync_public_user_email_after_confirmation
+after update of email on auth.users
+for each row
+when (old.email is distinct from new.email)
+execute function public.sync_customer_email_after_auth_confirmation();
+
+revoke all on function public.sync_customer_email_after_auth_confirmation() from public, anon, authenticated;
+
 revoke all on function public.save_customer_address(uuid, uuid, text, text, text, text, boolean) from public, anon, authenticated;
 revoke all on function public.set_customer_address_default(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.delete_customer_address(uuid, uuid) from public, anon, authenticated;
