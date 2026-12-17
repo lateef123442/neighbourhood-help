@@ -50,3 +50,8 @@ Do not create staff roles from the browser. Grant or revoke roles through a trus
 - GPS breadcrumbs expire after 24 hours. A route can be incomplete where the helper stopped sharing, GPS was unavailable or the job was not actively tracked.
 - Completion codes are not exposed to staff or helpers.
 - Payment screens show provider records and current statuses. Live Paystack checkout requires the secret key configured server-side; refunds and payouts must not be described as available until their provider workflows are implemented and verified.
+
+
+## First staff account
+
+The connected Supabase project currently has no staff roles assigned. Before using the portal, an existing trusted project owner must add the operations role to the correct active account in the Supabase SQL Editor. See the root guide at docs/ADMIN_ACCESS_SETUP.md. The portal intentionally has no public staff registration or role-grant form.
