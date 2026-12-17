@@ -48,15 +48,15 @@ Deno.serve(async (request: Request) => {
       return json({ error: { code: "APPLICATION_LOOKUP_FAILED", message: "We could not load your helper application." } }, 503);
     }
     if (!application) return json({ data: null });
-    const [serviceResult, areaResult, evidenceResult, ninResult] = await Promise.all([
+    const [serviceResult, areaResult, evidenceResult, identityResult] = await Promise.all([
       admin.from("helper_application_services").select("service_id").eq("application_id", application.id),
       admin.from("helper_application_areas").select("area_id,areas(name)").eq("application_id", application.id),
       admin.from("verification_evidence").select("id", { count: "exact", head: true }).eq("application_id", application.id).is("deleted_at", null),
-      admin.from("helper_nin_verifications").select("status").eq("application_id", application.id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+      admin.rpc("get_my_helper_identity_summary", { p_user_id: userId, p_application_id: application.id }),
     ]);
-    if (serviceResult.error || areaResult.error || evidenceResult.error || ninResult.error) {
+    if (serviceResult.error || areaResult.error || evidenceResult.error || identityResult.error) {
       console.error("Helper application detail lookup failed", {
-        services: serviceResult.error?.code, areas: areaResult.error?.code, evidence: evidenceResult.error?.code, nin: ninResult.error?.code,
+        services: serviceResult.error?.code, areas: areaResult.error?.code, evidence: evidenceResult.error?.code, identity: identityResult.error?.code,
       });
       return json({ error: { code: "APPLICATION_LOOKUP_FAILED", message: "We could not load all application details." } }, 503);
     }
@@ -66,7 +66,12 @@ Deno.serve(async (request: Request) => {
       areas: (areaResult.data ?? []).map((row: { area_id: string; areas: { name: string } | null }) => row.areas?.name).filter(Boolean),
       evidence_count: evidenceResult.count ?? 0,
       evidence_upload_enabled: false,
-      nin_verification_status: ninResult.data?.status ?? "not_started",
+      whatsapp_e164: identityResult.data?.whatsapp_e164 ?? null,
+      nin_last4: identityResult.data?.nin_last4 ?? null,
+      manual_nin_status: identityResult.data?.manual_nin_status ?? "not_submitted",
+      phone_verified_at: identityResult.data?.phone_verified_at ?? null,
+      nin_last_viewed_at: identityResult.data?.nin_last_viewed_at ?? null,
+      review_due_at: identityResult.data?.review_due_at ?? application.review_due_at ?? null,
     } });
   }
 
@@ -80,13 +85,17 @@ Deno.serve(async (request: Request) => {
   }
   const fullName = cleanText(input.fullName, 100);
   const phone = cleanText(input.phone, 20);
+  const whatsapp = cleanText(input.whatsapp, 20);
+  const identityNumber = typeof input.ninNumber === "string" ? input.ninNumber.trim() : "";
   const consentVersion = cleanText(input.consentVersion, 40);
   if (!fullName || fullName.length < 2 || !phone || !/^\+[1-9]\d{7,14}$/.test(phone) ||
+      !whatsapp || !/^\+[1-9]\d{7,14}$/.test(whatsapp) ||
+      !/^\d{11}$/.test(identityNumber) ||
       !consentVersion || input.verificationConsent !== true ||
       typeof input.available !== "boolean" ||
       !isStringArray(input.services, 1, 20, 64) ||
       !isStringArray(input.areas, 1, 30, 80)) {
-    return json({ error: { code: "INVALID_APPLICATION_INPUT", message: "Check your name, international phone number, selected services and areas, and verification consent." } }, 400);
+    return json({ error: { code: "INVALID_APPLICATION_INPUT", message: "Check your name, phone, WhatsApp number, 11-digit identity number, selected services and work areas." } }, 400);
   }
 
   // Match the same authorization rule as the submit RPC before writing any
@@ -144,26 +153,95 @@ Deno.serve(async (request: Request) => {
     }
   }
 
-  const { data, error } = await admin.rpc("submit_helper_application", {
-    p_user_id: userId,
-    p_full_name: fullName,
-    p_phone_e164: phone,
-    p_service_ids: input.services.map((value: string) => value.trim()),
-    p_area_names: input.areas.map((value: string) => value.trim()),
-    p_available: input.available,
-    p_consent_version: consentVersion,
-  });
-  if (error) {
-    const message = error.message ?? "";
-    if (message.includes("ACTIVE_VERIFIED_ACCOUNT_REQUIRED")) return json({ error: { code: "VERIFIED_ACCOUNT_REQUIRED", message: "Verify your email and sign in before submitting a helper application." } }, 403);
-    if (message.includes("CUSTOMER_ROLE_REQUIRED")) return json({ error: { code: "CUSTOMER_ROLE_REQUIRED", message: "A customer account is required before applying to become a helper." } }, 403);
-    if (message.includes("HELPER_ALREADY_APPROVED")) return json({ error: { code: "HELPER_ALREADY_APPROVED", message: "This account is already approved as a helper." } }, 409);
-    if (message.includes("APPLICATION_ALREADY_UNDER_REVIEW")) return json({ error: { code: "APPLICATION_ALREADY_UNDER_REVIEW", message: "Your helper application is already awaiting review." } }, 409);
-    if (message.includes("INVALID_SERVICES")) return json({ error: { code: "INVALID_SERVICES", message: "One or more selected services are unavailable." } }, 400);
-    if (message.includes("INVALID_AREAS")) return json({ error: { code: "INVALID_AREAS", message: "One or more selected areas are unavailable." } }, 400);
-    if (message.includes("INVALID_HELPER_APPLICATION_INPUT")) return json({ error: { code: "INVALID_APPLICATION_INPUT", message: "Check your application details and try again." } }, 400);
-    console.error("Helper application submission failed", { code: error.code, message });
-    return json({ error: { code: "APPLICATION_SUBMISSION_FAILED", message: "We could not submit your application. Please try again." } }, 503);
+  const serviceIds = (input.services as string[]).map((value) => value.trim());
+  const areaNames = (input.areas as string[]).map((value) => value.trim());
+  const { data: existing, error: existingError } = await admin.from("helper_applications")
+    .select("id,status,full_name,phone_e164,availability_preference,submitted_at")
+    .eq("user_id", userId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (existingError) {
+    console.error("Existing helper application lookup failed", { code: existingError.code });
+    return json({ error: { code: "APPLICATION_LOOKUP_FAILED", message: "We could not check your existing helper application." } }, 503);
   }
-  return json({ data }, 201);
+
+  let application = existing as Record<string, unknown> | null;
+  if (existing && ["submitted", "under_review", "appeal_requested"].includes(existing.status)) {
+    const [existingServices, existingAreas] = await Promise.all([
+      admin.from("helper_application_services").select("service_id").eq("application_id", existing.id),
+      admin.from("helper_application_areas").select("area_id,areas(name)").eq("application_id", existing.id),
+    ]);
+    if (existingServices.error || existingAreas.error) {
+      return json({ error: { code: "APPLICATION_LOOKUP_FAILED", message: "We could not compare your existing application." } }, 503);
+    }
+    const oldServices = (existingServices.data ?? []).map((row: {service_id:string}) => row.service_id).sort();
+    const newServices = [...serviceIds].sort();
+    const oldAreas = (existingAreas.data ?? []).map((row: {areas:{name:string}|null}) => row.areas?.name ?? "").sort();
+    const newAreas = [...areaNames].sort();
+    const unchanged = existing.full_name.trim() === fullName &&
+      existing.phone_e164 === phone &&
+      existing.availability_preference === input.available &&
+      oldServices.join("|") === newServices.join("|") &&
+      oldAreas.join("|") === newAreas.join("|");
+    if (!unchanged) {
+      return json({ error: { code: "APPLICATION_ALREADY_UNDER_REVIEW", message: "Your application is already with the review team. Request an update before changing these details." } }, 409);
+    }
+  } else {
+    const { data, error } = await admin.rpc("submit_helper_application", {
+      p_user_id: userId,
+      p_full_name: fullName,
+      p_phone_e164: phone,
+      p_service_ids: serviceIds,
+      p_area_names: areaNames,
+      p_available: input.available,
+      p_consent_version: consentVersion,
+    });
+    if (error) {
+      const message = error.message ?? "";
+      if (message.includes("ACTIVE_VERIFIED_ACCOUNT_REQUIRED")) return json({ error: { code: "VERIFIED_ACCOUNT_REQUIRED", message: "Verify your email and sign in before submitting a helper application." } }, 403);
+      if (message.includes("CUSTOMER_ROLE_REQUIRED")) return json({ error: { code: "CUSTOMER_ROLE_REQUIRED", message: "A customer account is required before applying to become a helper." } }, 403);
+      if (message.includes("HELPER_ALREADY_APPROVED")) return json({ error: { code: "HELPER_ALREADY_APPROVED", message: "This account is already approved as a helper." } }, 409);
+      if (message.includes("APPLICATION_ALREADY_UNDER_REVIEW")) return json({ error: { code: "APPLICATION_ALREADY_UNDER_REVIEW", message: "Your helper application is already awaiting review." } }, 409);
+      if (message.includes("INVALID_SERVICES")) return json({ error: { code: "INVALID_SERVICES", message: "One or more selected services are unavailable." } }, 400);
+      if (message.includes("INVALID_AREAS")) return json({ error: { code: "INVALID_AREAS", message: "One or more selected areas are unavailable." } }, 400);
+      if (message.includes("INVALID_HELPER_APPLICATION_INPUT")) return json({ error: { code: "INVALID_APPLICATION_INPUT", message: "Check your application details and try again." } }, 400);
+      console.error("Helper application submission failed", { code: error.code, message });
+      return json({ error: { code: "APPLICATION_SUBMISSION_FAILED", message: "We could not submit your application. Please try again." } }, 503);
+    }
+    application = data as Record<string, unknown>;
+  }
+
+  if (!application?.id || typeof application.id !== "string") {
+    return json({ error: { code: "APPLICATION_SUBMISSION_FAILED", message: "The server did not return your application reference." } }, 503);
+  }
+
+  // The unmasked value is sent only to the Vault-backed RPC and is never returned or logged.
+  const { data: identity, error: identityError } = await admin.rpc("store_helper_private_identity", {
+    p_user_id: userId,
+    p_application_id: application.id,
+    p_nin: identityNumber,
+    p_whatsapp_e164: whatsapp,
+  });
+  if (identityError) {
+    const message = identityError.message ?? "";
+    if (message.includes("INVALID_MANUAL_IDENTITY_INPUT")) return json({ error: { code: "INVALID_MANUAL_IDENTITY_INPUT", message: "Check the identity number and WhatsApp number." } }, 400);
+    if (message.includes("CUSTOMER_ACCESS_REQUIRED")) return json({ error: { code: "CUSTOMER_ACCESS_REQUIRED", message: "A verified customer account is required." } }, 403);
+    if (message.includes("APPLICATION_NOT_REVIEWABLE")) return json({ error: { code: "APPLICATION_NOT_REVIEWABLE", message: "This application cannot be submitted for review." } }, 409);
+    console.error("Private manual identity storage failed", { code: identityError.code });
+    return json({ error: { code: "MANUAL_IDENTITY_STORE_FAILED", message: "We received your application but could not securely save the identity details. Please submit again or contact support." } }, 503);
+  }
+
+  return json({ data: {
+    id: application.id,
+    status: application.status ?? "submitted",
+    full_name: fullName,
+    phone_e164: phone,
+    whatsapp_e164: whatsapp,
+    availability_preference: input.available,
+    submitted_at: application.submitted_at ?? new Date().toISOString(),
+    services: serviceIds,
+    areas: areaNames,
+    nin_last4: identity?.nin_last4 ?? identityNumber.slice(-4),
+    manual_nin_status: "pending",
+    review_due_at: identity?.review_due_at ?? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+    evidence_upload_enabled: false,
+  } }, 201);
 });

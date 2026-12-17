@@ -4,7 +4,6 @@ import {
   Switch, Text as NativeText, TextInput as NativeTextInput, View
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { SmileNinVerification, type HelperNinVerificationSession } from "./SmileNinVerification";
 import { palette as C } from "./theme";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
@@ -32,12 +31,9 @@ interface Props {
   onExploreDemo: () => void;
   onOperationsPreview: () => void;
   onHelperDemo: () => void;
-  onHelperApplication: (application: HelperApplicationDraft) => Promise<string>;
-  onStartHelperNinVerification: (applicationId: string) => Promise<HelperNinVerificationSession>;
-  onHelperNinVerificationSubmitted: (applicationId: string, attemptId: string, jobId: string, smileUserId: string) => Promise<void>;
-  onHelperNinVerificationAbandoned: (applicationId: string, attemptId: string) => Promise<void>;
+  onHelperApplication: (application: HelperApplicationDraft, ninNumber: string) => Promise<string>;
 }
-type Route = "welcome" | "login" | "signup" | "forgot" | "forgot-sent" | "verification-pending" | "onboarding" | "helper-application" | "helper-nin-verification" | "helper-review";
+type Route = "welcome" | "login" | "signup" | "forgot" | "forgot-sent" | "verification-pending" | "onboarding" | "helper-application" | "helper-review";
 
 
 function PrimaryButton({ label, onPress, secondary = false, icon, disabled = false }: { label: string; onPress: () => void; secondary?: boolean; icon?: keyof typeof Ionicons.glyphMap; disabled?: boolean }) {
@@ -92,9 +88,9 @@ function normalizeNigeriaPhoneInput(value: string): string {
 }
 function isValidNigeriaPhone(value: string): boolean { return /^[789]\d{9}$/.test(value); }
 function nigeriaPhoneE164(value: string): string { return "+234" + value; }
-function NigeriaPhoneField({ value, onChangeText }: { value: string; onChangeText: (value: string) => void }) {
+function NigeriaPhoneField({ value, onChangeText, label = "Phone number" }: { value: string; onChangeText: (value: string) => void; label?: string }) {
   return <View style={s.fieldWrap}>
-    <Text style={s.fieldLabel}>Phone number</Text>
+    <Text style={s.fieldLabel}>{label}</Text>
     <View style={{ flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: C.line, borderRadius: 14, backgroundColor: "#FFFFFF", paddingLeft: 14, minHeight: 54 }}>
       <Text accessibilityLabel="Country code Nigeria +234" style={{ color: C.ink, fontSize: 16, fontWeight: "700", paddingRight: 12, borderRightWidth: 1, borderRightColor: C.line }}>+234</Text>
       <TextInput accessibilityLabel="Nigerian phone number without leading zero" value={value} onChangeText={(text) => onChangeText(normalizeNigeriaPhoneInput(text))} placeholder="8012345678" placeholderTextColor={C.subtle} keyboardType="phone-pad" autoCorrect={false} maxLength={10} style={{ flex: 1, color: C.ink, fontSize: 16, paddingHorizontal: 13, paddingVertical: 14 }} />
@@ -153,7 +149,7 @@ function EvidenceStatusRow({ title, uri, evidence }: { title: string; uri?: stri
 
 const AnimatedKeyboardAvoidingView = Animated.createAnimatedComponent(KeyboardAvoidingView);
 
-export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess, onRequestPasswordReset, onExploreDemo, onHelperDemo, onHelperApplication, onStartHelperNinVerification, onHelperNinVerificationSubmitted, onHelperNinVerificationAbandoned }: Props) {
+export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess, onRequestPasswordReset, onExploreDemo, onHelperDemo, onHelperApplication }: Props) {
   const [route, setRoute] = useState<Route>("login");
   const [reduceMotion, setReduceMotion] = useState(false);
   const routeOpacity = useRef(new Animated.Value(1)).current;
@@ -187,6 +183,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   const [resetSubmitting, setResetSubmitting] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [whatsappPhone, setWhatsappPhone] = useState("");
   const [area, setArea] = useState("");
   const [address, setAddress] = useState("");
   const [howHeardAboutUs, setHowHeardAboutUs] = useState("");
@@ -206,10 +203,6 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   const [helperAvailable, setHelperAvailable] = useState(true);
   const [verificationConsent, setVerificationConsent] = useState(false);
   const [ninNumber, setNinNumber] = useState("");
-  const [helperApplicationId, setHelperApplicationId] = useState<string | null>(null);
-  const [helperNinSession, setHelperNinSession] = useState<HelperNinVerificationSession | null>(null);
-  const [helperNinError, setHelperNinError] = useState("");
-  const [helperNinLoading, setHelperNinLoading] = useState(false);
   const [profilePhotoUri, setProfilePhotoUri] = useState<string | undefined>();
   const [identityDocumentFrontUri, setIdentityDocumentFrontUri] = useState<string | undefined>();
   const [identityDocumentBackUri, setIdentityDocumentBackUri] = useState<string | undefined>();
@@ -239,16 +232,6 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
           if (helperStep > 0) setHelperStep((step) => step - 1);
           else setRoute("login");
           return true;
-        case "helper-nin-verification":
-          Alert.alert("Leave verification?", "Your application is saved, but your NIN and selfie check is not complete.", [
-            { text: "Continue verification", style: "cancel" },
-            { text: "Leave", style: "destructive", onPress: () => {
-              if (helperApplicationId && helperNinSession) void onHelperNinVerificationAbandoned(helperApplicationId, helperNinSession.attemptId).catch(() => undefined);
-              setHelperNinSession(null);
-              setRoute("helper-review");
-            } },
-          ]);
-          return true;
         case "forgot-sent":
         case "verification-pending":
         case "helper-review":
@@ -263,7 +246,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     });
 
     return () => subscription.remove();
-  }, [route, onboardingStep, helperStep, helperNinSession, helperApplicationId, onHelperNinVerificationAbandoned]);
+  }, [route, onboardingStep, helperStep]);
 
 
   const captureCustomerLocation = async () => {
@@ -413,24 +396,14 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     } finally { setHelperLocationLoading(false); }
   };
 
-  const startHelperNinFlow = async (applicationId: string) => {
-    setHelperNinLoading(true);
-    setHelperNinError("");
-    try {
-      const session = await onStartHelperNinVerification(applicationId);
-      setHelperNinSession(session);
-    } catch (error) {
-      setHelperNinSession(null);
-      setHelperNinError(error instanceof Error ? error.message : "Secure NIN verification is not available yet. Please try again.");
-    } finally {
-      setHelperNinLoading(false);
-    }
-  };
-
   const submitHelperApplication = async () => {
     if (authSubmitting) return;
     if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || !isValidNigeriaPhone(phone)) {
-      Alert.alert("Complete your details", "Add your name, valid email and a valid 10-digit Nigerian phone number first."); return;
+      Alert.alert("Complete your details", "Add your full name, valid email and primary Nigerian phone number first."); return;
+    }
+    if (!isValidNigeriaPhone(whatsappPhone)) {
+      Alert.alert("Add your WhatsApp number", "Enter the 10 digits for a WhatsApp number we can use to contact you.");
+      return;
     }
     if (!/^\d{11}$/.test(ninNumber)) {
       Alert.alert("Check your NIN", "Enter the 11 digits of your National Identification Number."); return;
@@ -439,20 +412,29 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
       Alert.alert("Choose your coverage", "Select at least one service and one area."); return;
     }
     if (!verificationConsent) {
-      Alert.alert("Verification consent needed", "You must consent to the NIN identity check and live selfie verification before continuing."); return;
+      Alert.alert("Review consent needed", "Confirm that Neighbourhood Help may manually review your NIN and contact you by phone or WhatsApp."); return;
     }
     const application: HelperApplicationDraft = {
-      fullName: name.trim(), email: email.trim().toLowerCase(), phone: nigeriaPhoneE164(phone),
-      services: selectedServices, areas: selectedAreas, available: helperAvailable,
-      verificationConsent: true, status: "pending", submittedAt: new Date().toISOString()
+      fullName: name.trim(),
+      email: email.trim().toLowerCase(),
+      phone: nigeriaPhoneE164(phone),
+      whatsappPhone: nigeriaPhoneE164(whatsappPhone),
+      services: selectedServices,
+      areas: selectedAreas,
+      available: helperAvailable,
+      verificationConsent: true,
+      status: "pending",
+      submittedAt: new Date().toISOString(),
     };
     try {
       setAuthSubmitting(true);
-      const applicationId = await onHelperApplication(application);
-      setHelperApplicationId(applicationId);
-      setHelperNinSession(null);
-      setRoute("helper-nin-verification");
-      await startHelperNinFlow(applicationId);
+      const applicationId = await onHelperApplication(application, ninNumber);
+      setNinNumber("");
+      setRoute("helper-review");
+      Alert.alert(
+        "Application received",
+        "Your reference is " + applicationId + ". Our team will manually review your NIN and contact details within 24 hours. We may call or message you on WhatsApp."
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : "Please sign in with a verified customer account before applying.";
       const needsAccount = message.toLowerCase().includes("sign in or create a customer account");
@@ -601,10 +583,10 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   if (route === "helper-application") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
     <BackBar onBack={() => helperStep === 0 ? setRoute("login") : setHelperStep(helperStep - 1)} label="Previous" />
     <Text style={s.stepEyebrow}>HELPER APPLICATION · STEP {helperStep + 1} OF 4</Text><Progress step={helperStep} total={4} />
-    {helperStep === 0 ? <><Text style={s.formTitle}>Let's get to know you.</Text><Text style={s.formDescription}>These details help us identify your application and contact you during review.</Text><Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" /><Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" /><NigeriaPhoneField value={phone} onChangeText={setPhone} /></> : null}
-    {helperStep === 1 ? <><Text style={s.formTitle}>Verify your NIN.</Text><Text style={s.formDescription}>Enter your 11-digit National Identification Number. You will not need to photograph your NIN card or slip.</Text>
+    {helperStep === 0 ? <><Text style={s.formTitle}>Let's get to know you.</Text><Text style={s.formDescription}>Use your real details. Our team may call or message you on WhatsApp during the manual review.</Text><Field label="Full legal name" value={name} onChangeText={setName} placeholder="Name on your identity record" autoCapitalize="words" /><Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" /><NigeriaPhoneField label="Primary phone number" value={phone} onChangeText={setPhone} /><NigeriaPhoneField label="WhatsApp number" value={whatsappPhone} onChangeText={setWhatsappPhone} /><Pressable accessibilityRole="button" onPress={() => setWhatsappPhone(phone)} style={{ alignSelf: "flex-start", paddingVertical: 8 }}><Text style={{ color: C.primary, fontSize: 12, fontWeight: "700" }}>My WhatsApp is the same as my phone</Text></Pressable></> : null}
+    {helperStep === 1 ? <><Text style={s.formTitle}>Enter your NIN.</Text><Text style={s.formDescription}>Enter your 11-digit National Identification Number. Our authorised team will check it manually before approving your helper profile.</Text>
       <Field label="11-digit National Identification Number" value={ninNumber} onChangeText={(value) => setNinNumber(value.replace(/\D/g, "").slice(0, 11))} placeholder="Enter your NIN" keyboardType="phone-pad" autoCapitalize="none" />
-      <View style={s.mediaNotice}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={s.mediaNoticeText}>After you submit, Smile ID will check your NIN and guide you through a live selfie with liveness detection. Your full NIN is not saved in your Neighbourhood Help profile.</Text></View>
+      <View style={s.mediaNotice}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={s.mediaNoticeText}>Your NIN is encrypted and kept private. Only an authorised reviewer can open it. No selfie, face scan or biometric check is required.</Text></View>
     </> : null}
     {helperStep === 2 ? <><Text style={s.formTitle}>What can you help with?</Text><Text style={s.formDescription}>Choose every service you can confidently provide. You can update these later.</Text><View style={s.serviceChoices}>{SERVICES.map((item) => { const chosen = selectedServices.includes(item.id); return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: chosen }} accessibilityLabel={item.name} key={item.id} onPress={() => toggleItem(selectedServices, item.id, setSelectedServices)} style={[s.serviceChoice, chosen && s.serviceChoiceActive]}><View style={[s.serviceChoiceIcon, { backgroundColor: item.background }]}><Ionicons name={item.icon as keyof typeof Ionicons.glyphMap} size={18} color={item.color} /></View><Text style={[s.serviceChoiceText, chosen && s.choiceTextActive]}>{item.name}</Text><Ionicons name={chosen ? "checkbox" : "square-outline"} size={19} color={chosen ? C.primary : C.subtle} /></Pressable>; })}</View></> : null}
     {helperStep === 3 ? <><Text style={s.formTitle}>Where do you work?</Text><Text style={s.formDescription}>Search for any street, neighbourhood or city. We’ll look up its address and add the neighbourhood to your coverage.</Text>
@@ -614,54 +596,50 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
       {helperLocationMessage ? <Text style={s.demoNoteText}>{helperLocationMessage}</Text> : null}
       <Text style={s.fieldLabel}>Popular areas (optional shortcuts)</Text><View style={s.choiceGrid}>{SERVICE_AREAS.map((item) => { const chosen = selectedAreas.includes(item); return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: chosen }} accessibilityLabel={item} key={item} onPress={() => toggleItem(selectedAreas, item, setSelectedAreas)} style={[s.choiceChip, chosen && s.choiceChipActive]}><Text style={[s.choiceText, chosen && s.choiceTextActive]}>{item}</Text>{chosen ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}</Pressable>; })}</View>
       {selectedAreas.length ? <View style={s.mediaNotice}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={s.mediaNoticeText}>Your work coverage: {selectedAreas.join(" · ")}</Text></View> : null}
-      <View style={s.availabilityCard}><View style={{ flex: 1 }}><Text style={s.valueTitle}>Ready to receive work</Text><Text style={s.valueDetail}>You can change your availability whenever you need.</Text></View><Switch accessibilityLabel="Available for work" value={helperAvailable} onValueChange={setHelperAvailable} trackColor={{ false: C.line, true: C.primarySoft }} thumbColor={helperAvailable ? C.primary : "#FFFFFF"} /></View><Pressable accessibilityRole="checkbox" accessibilityState={{ checked: verificationConsent }} accessibilityLabel="Agree to helper verification checks" onPress={() => setVerificationConsent(!verificationConsent)} style={s.consentRow}><Ionicons name={verificationConsent ? "checkbox" : "square-outline"} size={22} color={verificationConsent ? C.primary : C.subtle} /><Text style={s.consentText}>I consent to Neighbourhood Help and its identity-verification provider checking my NIN and processing a live selfie for identity and liveness verification. I understand this is required before I can receive real customer requests.</Text></Pressable></> : null}
-    <PrimaryButton label={authSubmitting ? "Saving application…" : helperStep === 3 ? "Submit application" : "Continue"} icon={helperStep === 3 ? "send-outline" : "arrow-forward"} disabled={authSubmitting} onPress={() => { if (helperStep === 0 && (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || phone.trim().length < 7)) { Alert.alert("Complete your details", "Add your name, valid email and phone number."); return; } if (helperStep === 1 && !/^\d{11}$/.test(ninNumber)) { Alert.alert("Check your NIN", "Enter all 11 digits of your National Identification Number."); return; } if (helperStep === 2 && !selectedServices.length) { Alert.alert("Choose your services", "Select at least one service you can provide."); return; } if (helperStep === 3 && !selectedAreas.length) { Alert.alert("Choose your coverage", "Select at least one neighbourhood you can cover."); return; } if (helperStep === 3 && !verificationConsent) { Alert.alert("Verification consent needed", "Consent to the NIN and live selfie verification before submitting."); return; } if (helperStep < 3) setHelperStep(helperStep + 1); else submitHelperApplication(); }} />
+      <View style={s.availabilityCard}><View style={{ flex: 1 }}><Text style={s.valueTitle}>Ready to receive work</Text><Text style={s.valueDetail}>You can change your availability whenever you need.</Text></View><Switch accessibilityLabel="Available for work" value={helperAvailable} onValueChange={setHelperAvailable} trackColor={{ false: C.line, true: C.primarySoft }} thumbColor={helperAvailable ? C.primary : "#FFFFFF"} /></View><Pressable accessibilityRole="checkbox" accessibilityState={{ checked: verificationConsent }} accessibilityLabel="Agree to helper verification checks" onPress={() => setVerificationConsent(!verificationConsent)} style={s.consentRow}><Ionicons name={verificationConsent ? "checkbox" : "square-outline"} size={22} color={verificationConsent ? C.primary : C.subtle} /><Text style={s.consentText}>I consent to Neighbourhood Help securely storing my NIN for manual review and contacting me by phone or WhatsApp to confirm my identity and contact details. I understand my helper profile and job access stay hidden until the team approves my application.</Text></Pressable></> : null}
+    <PrimaryButton label={authSubmitting ? "Saving application…" : helperStep === 3 ? "Submit application" : "Continue"} icon={helperStep === 3 ? "send-outline" : "arrow-forward"} disabled={authSubmitting} onPress={() => { if (helperStep === 0 && (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || !isValidNigeriaPhone(phone) || !isValidNigeriaPhone(whatsappPhone))) { Alert.alert("Complete your details", "Add your full name, valid email, phone number and WhatsApp number."); return; } if (helperStep === 1 && !/^\d{11}$/.test(ninNumber)) { Alert.alert("Check your NIN", "Enter all 11 digits of your National Identification Number."); return; } if (helperStep === 2 && !selectedServices.length) { Alert.alert("Choose your services", "Select at least one service you can provide."); return; } if (helperStep === 3 && !selectedAreas.length) { Alert.alert("Choose your coverage", "Select at least one neighbourhood you can cover."); return; } if (helperStep === 3 && !verificationConsent) { Alert.alert("Verification consent needed", "Consent to manual identity review and contact before submitting."); return; } if (helperStep < 3) setHelperStep(helperStep + 1); else submitHelperApplication(); }} />
   </ScrollView></AnimatedKeyboardAvoidingView>;
 
-  if (route === "helper-nin-verification") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView contentContainerStyle={s.formPage} keyboardShouldPersistTaps="handled">
-    <BackBar onBack={() => { if (helperApplicationId && helperNinSession) void onHelperNinVerificationAbandoned(helperApplicationId, helperNinSession.attemptId).catch(() => undefined); setHelperNinSession(null); setRoute("helper-application"); }} label="Back to application" />
-    <Text style={s.stepEyebrow}>SECURE IDENTITY CHECK</Text>
-    <Text style={s.formTitle}>Verify your identity.</Text>
-    <Text style={s.formDescription}>Your NIN is checked by Smile ID. You will be asked to take a live selfie so the provider can perform its biometric and liveness checks. No NIN-card photo is required.</Text>
-    {helperNinSession ? <SmileNinVerification
-      session={helperNinSession}
-      applicationId={helperApplicationId ?? ""}
-      ninNumber={ninNumber}
-      fullName={name}
-      email={email}
-      onSubmitted={(jobId, smileUserId) => {
-        void onHelperNinVerificationSubmitted(helperApplicationId ?? "", helperNinSession.attemptId, jobId, smileUserId)
-          .then(() => { setHelperNinSession(null); setHelperNinError(""); setRoute("helper-review"); })
-          .catch((error) => { setHelperNinSession(null); setHelperNinError(error instanceof Error ? error.message : "Your verification was submitted, but we could not refresh its status. Open your application status to check again."); });
-      }}
-      onFailure={(message) => { if (helperApplicationId && helperNinSession) void onHelperNinVerificationAbandoned(helperApplicationId, helperNinSession.attemptId).catch(() => undefined); setHelperNinSession(null); setHelperNinError(message); }}
-      onCancelled={() => { if (helperApplicationId && helperNinSession) void onHelperNinVerificationAbandoned(helperApplicationId, helperNinSession.attemptId).catch(() => undefined); setHelperNinSession(null); setHelperNinError("You cancelled the identity check. Your application is saved; you can restart verification when ready."); }}
-      onCaptured={() => { if (helperApplicationId && helperNinSession) void onHelperNinVerificationAbandoned(helperApplicationId, helperNinSession.attemptId).catch(() => undefined); setHelperNinSession(null); setHelperNinError("The selfie was captured but was not submitted. Reconnect to the internet and try again."); }}
-    /> : null}
-    {!helperNinSession ? <PrimaryButton label={helperNinLoading ? "Preparing verification…" : "Start NIN and selfie check"} icon="shield-checkmark-outline" disabled={helperNinLoading || !helperApplicationId} onPress={() => { if (helperApplicationId) void startHelperNinFlow(helperApplicationId); }} /> : null}
-    <PrimaryButton label="Return to application status" secondary onPress={() => { if (helperApplicationId && helperNinSession) void onHelperNinVerificationAbandoned(helperApplicationId, helperNinSession.attemptId).catch(() => undefined); setHelperNinSession(null); setRoute("helper-review"); }} />
-    <Text style={s.bottomNote}>Do not close the app while the provider is submitting your verification. A submission acknowledgement is not final approval; the signed provider result must arrive first.</Text>
-  </ScrollView></AnimatedKeyboardAvoidingView>;
-
-  const currentNinStatus = hasApplication?.ninVerificationStatus ?? "not_started";
-  const identityStatusTitle = hasApplication?.remoteStatus === "approved" ? "Approved by review"
-    : hasApplication?.remoteStatus === "rejected" ? "Review decision recorded"
-    : hasApplication?.remoteStatus === "more_information_required" ? "More information needed"
-    : currentNinStatus === "verified" ? "NIN and selfie verified · awaiting review"
-    : currentNinStatus === "submitted" ? "NIN and selfie submitted · waiting for result"
-    : currentNinStatus === "under_review" ? "Identity check needs review"
-    : currentNinStatus === "rejected" ? "NIN verification was not successful"
-    : hasApplication?.remoteStatus === "under_review" ? "Under review" : "Awaiting identity verification";
-
+  const statusIsApproved = hasApplication?.remoteStatus === "approved";
+  const statusIsRejected = hasApplication?.remoteStatus === "rejected";
+  const needsInfo = hasApplication?.remoteStatus === "more_information_required";
+  const statusTitle = statusIsApproved ? "Application approved"
+    : statusIsRejected ? "Application not approved"
+    : needsInfo ? "More information needed"
+    : "We’ll get back to you within 24 hours";
+  const statusDescription = statusIsApproved
+    ? "Your helper application has been approved. You can now continue with helper setup."
+    : statusIsRejected
+      ? "Your application was not approved. Contact support if you need clarification."
+      : needsInfo
+        ? "Our review team needs an additional detail. Check your account or contact support."
+        : "Your application is received. Our team is manually checking your NIN and phone details. We may call or message you on WhatsApp during the next 24 hours.";
   return <Animated.View style={[s.centerPage, routeMotionStyle]}>
-    <View style={s.successIcon}><Ionicons name="time-outline" size={31} color={C.primary} /></View>
-    <Text style={s.reviewEyebrow}>APPLICATION RECEIVED</Text><Text style={s.formTitle}>Thanks for stepping up.</Text>
-    <Text style={s.formDescription}>{hasApplication?.remoteStatus ? "Your application has been saved. The NIN and live selfie result is checked securely by our verification provider before a reviewer can approve you." : "Your application was received. Your NIN and live selfie verification must be completed before the team can approve your helper account."}</Text>
-    <View style={s.reviewStatus}><View style={s.pendingDot} /><View style={{ flex: 1 }}><Text style={s.valueTitle}>{identityStatusTitle}</Text><Text style={s.valueDetail}>{currentNinStatus === "submitted" ? "Smile ID has accepted the submission. This is not yet a verified result; wait for its signed callback, then refresh your status." : currentNinStatus === "verified" ? "Your NIN and live selfie result passed. An authorised Neighbourhood Help reviewer must still approve the application before live requests can be assigned." : currentNinStatus === "rejected" ? "The provider could not verify this attempt. Re-enter your NIN and retry, or contact support if you believe the result is wrong." : "Only a signed verified NIN and selfie result, plus a separate helper approval, can unlock live customer requests."}</Text></View></View>
-    {hasApplication ? <View style={s.summaryCard}><Text style={s.summaryLabel}>APPLICATION DETAILS</Text><Text style={s.summaryValue}>{hasApplication.fullName}</Text><Text style={s.summaryDetail}>{hasApplication.email}</Text><Text style={s.summaryDetail}>{hasApplication.services.map((id) => SERVICES.find((service) => service.id === id)?.shortName ?? id).join(" · ")}</Text><Text style={s.summaryDetail}>{hasApplication.areas.join(" · ")}</Text></View> : null}
+    <View style={s.successIcon}><Ionicons name={statusIsApproved ? "checkmark-circle-outline" : "time-outline"} size={31} color={C.primary} /></View>
+    <Text style={s.reviewEyebrow}>APPLICATION RECEIVED</Text>
+    <Text style={s.formTitle}>{statusTitle}</Text>
+    <Text style={s.formDescription}>{statusDescription}</Text>
+    <View style={s.reviewStatus}>
+      <View style={s.pendingDot} />
+      <View style={{ flex: 1 }}>
+        <Text style={s.valueTitle}>{statusIsApproved ? "Approved by Neighbourhood Help" : statusIsRejected ? "Review decision recorded" : needsInfo ? "Action required" : "Manual review pending"}</Text>
+        <Text style={s.valueDetail}>{statusIsApproved ? "Your helper profile can now be activated." : "You can still sign in and use the customer side of the app while we review. Your helper profile will not be shown to customers and you cannot receive jobs until approval."}</Text>
+      </View>
+    </View>
+    {hasApplication ? <View style={s.summaryCard}>
+      <Text style={s.summaryLabel}>APPLICATION DETAILS</Text>
+      <Text style={s.summaryValue}>{hasApplication.fullName}</Text>
+      <Text style={s.summaryDetail}>{hasApplication.email}</Text>
+      <Text style={s.summaryDetail}>Phone: {hasApplication.phone}</Text>
+      <Text style={s.summaryDetail}>WhatsApp: {hasApplication.whatsappPhone || hasApplication.phone}</Text>
+      {hasApplication.ninLast4 ? <Text style={s.summaryDetail}>NIN ending {hasApplication.ninLast4}</Text> : null}
+      <Text style={s.summaryDetail}>Submitted: {new Date(hasApplication.submittedAt).toLocaleString()}</Text>
+      {hasApplication.reviewDueAt ? <Text style={s.summaryDetail}>Review due: {new Date(hasApplication.reviewDueAt).toLocaleString()}</Text> : <Text style={s.summaryDetail}>Review target: within 24 hours</Text>}
+      <Text style={s.summaryDetail}>{hasApplication.services.map((id) => SERVICES.find((service) => service.id === id)?.shortName ?? id).join(" · ")}</Text>
+      <Text style={s.summaryDetail}>{hasApplication.areas.join(" · ")}</Text>
+    </View> : null}
     <PrimaryButton label="Open customer app" icon="arrow-forward" onPress={onExploreDemo} />
-    <PrimaryButton label="Preview the approved helper demo" secondary icon="briefcase-outline" onPress={onHelperDemo} />
-    <Text style={s.bottomNote}>Submission does not automatically grant helper access. Live requests remain locked until every required verification check is accepted.</Text>
+    <Text style={s.bottomNote}>Submitting an application does not make you a helper automatically. Your helper profile and job access remain hidden until an authorised reviewer approves you.</Text>
   </Animated.View>;
 }
 
@@ -674,15 +652,21 @@ export function HelperApplicationStatusScreen({ application, onBack, onEdit, onP
   onRefresh?: () => void;
 }) {
   const remoteStatus = application.remoteStatus;
-  const ninStatus = application.ninVerificationStatus ?? "not_started";
-  const statusTitle = remoteStatus === "approved" ? "Application approved" : remoteStatus === "rejected" ? "Application not approved" : remoteStatus === "more_information_required" ? "More information needed" : ninStatus === "verified" ? "Identity verified · awaiting review" : ninStatus === "submitted" ? "Waiting for NIN verification result" : ninStatus === "under_review" ? "Identity check needs review" : remoteStatus === "under_review" ? "Under review" : "NIN verification required";
-  const statusDescription = remoteStatus
-    ? ninStatus === "submitted" ? "Smile ID accepted your NIN and selfie submission. This is not yet a verified result. Refresh this page to check the signed provider verdict." : ninStatus === "verified" && remoteStatus !== "approved" ? "Your NIN and live selfie result passed. An authorised reviewer still needs to approve your helper application before live customer requests can be assigned." : ninStatus === "rejected" ? "This NIN verification attempt was not successful. You can re-enter your NIN and retry, or contact support if you think the result is wrong." : "Your application is saved to your account. Live customer work stays locked until identity verification and the separate helper approval are complete."
-    : "This is a local preview only. No application has been submitted to a reviewer.";
+  const statusTitle = remoteStatus === "approved" ? "Application approved"
+    : remoteStatus === "rejected" ? "Application not approved"
+    : remoteStatus === "more_information_required" ? "More information needed"
+    : "We’ll get back to you within 24 hours";
+  const statusDescription = remoteStatus === "approved"
+    ? "Your helper application has been approved."
+    : remoteStatus === "rejected"
+      ? "Your application was not approved. Contact support if you need clarification."
+      : remoteStatus === "more_information_required"
+        ? "Our review team needs an additional detail. Please check your account."
+        : "Our team is manually checking your NIN and contact details. We may call or WhatsApp you during the next 24 hours.";
   return <ScrollView style={s.screen} contentContainerStyle={s.statusScroll} showsVerticalScrollIndicator={false}>
     <View style={{ paddingTop: 4, alignSelf: "stretch" }}><BackBar onBack={onBack} /></View>
     <View style={s.statusContent}>
-      <View style={s.successIcon}><Ionicons name="time-outline" size={31} color={C.primary} /></View>
+      <View style={s.successIcon}><Ionicons name={remoteStatus === "approved" ? "checkmark-circle-outline" : "time-outline"} size={31} color={C.primary} /></View>
       <Text style={s.reviewEyebrow}>HELPER APPLICATION</Text>
       <Text style={[s.formTitle, { textAlign: "center", marginTop: 8 }]}>{statusTitle}</Text>
       <Text style={[s.formDescription, { textAlign: "center" }]}>{statusDescription}</Text>
@@ -690,11 +674,14 @@ export function HelperApplicationStatusScreen({ application, onBack, onEdit, onP
         <Text style={s.summaryLabel}>APPLICATION DETAILS</Text>
         <Text style={s.summaryValue}>{application.fullName}</Text>
         <Text style={s.summaryDetail}>{application.email}</Text>
-        <Text style={s.summaryDetail}>{application.phone}</Text>
+        <Text style={s.summaryDetail}>Phone: {application.phone}</Text>
+        <Text style={s.summaryDetail}>WhatsApp: {application.whatsappPhone || application.phone}</Text>
+        {application.ninLast4 ? <Text style={s.summaryDetail}>NIN ending {application.ninLast4}</Text> : null}
         <View style={s.summaryDivider} />
-        <Text style={s.summaryLabel}>NIN AND SELFIE VERIFICATION</Text>
-        <Text style={s.summaryDetail}>Result: {(application.ninVerificationStatus ?? "not_started").replaceAll("_", " ")}</Text>
-        <Text style={s.mediaStatusNote}>Your 11-digit NIN is checked by Smile ID with a live selfie and liveness test. Neighbourhood Help does not store your full NIN or require a photo of your NIN card.</Text>
+        <Text style={s.summaryLabel}>MANUAL REVIEW</Text>
+        <Text style={s.summaryDetail}>Status: {(application.manualNinStatus ?? "pending").replaceAll("_", " ")}</Text>
+        <Text style={s.summaryDetail}>Your NIN is encrypted. Only an authorised reviewer can view it.</Text>
+        {application.reviewDueAt ? <Text style={s.summaryDetail}>Review due: {new Date(application.reviewDueAt).toLocaleString()}</Text> : <Text style={s.summaryDetail}>Our team aims to review it within 24 hours.</Text>}
         <View style={s.summaryDivider} />
         <Text style={s.summaryLabel}>SERVICES</Text>
         <Text style={s.summaryDetail}>{application.services.map((id) => SERVICES.find((item) => item.id === id)?.shortName ?? id).join(" · ")}</Text>
@@ -705,10 +692,10 @@ export function HelperApplicationStatusScreen({ application, onBack, onEdit, onP
         <Text style={s.summaryLabel}>SUBMITTED</Text>
         <Text style={s.summaryDetail}>{new Date(application.submittedAt).toLocaleString()}</Text>
       </View>
-      <View style={s.reviewStatus}><View style={s.pendingDot} /><View style={{ flex: 1 }}><Text style={s.valueTitle}>{remoteStatus === "approved" ? "Approved by review" : remoteStatus === "rejected" ? "Review decision recorded" : remoteStatus === "more_information_required" ? "Action required" : "Verification still required"}</Text><Text style={s.valueDetail}>Only helpers with a verified NIN and selfie result, plus an approved application, can receive real customer requests. Submission does not automatically grant access.</Text></View></View>
-      {onRefresh ? <PrimaryButton label="Refresh verification status" secondary icon="refresh-outline" onPress={onRefresh} /> : null}
+      <View style={s.reviewStatus}><View style={s.pendingDot} /><View style={{ flex: 1 }}><Text style={s.valueTitle}>{remoteStatus === "approved" ? "Approved by review" : remoteStatus === "rejected" ? "Review decision recorded" : "Manual review pending"}</Text><Text style={s.valueDetail}>You can still use your customer account while we review. Your helper profile and job access remain hidden until an authorised reviewer approves the application.</Text></View></View>
+      {onRefresh ? <PrimaryButton label="Refresh application status" secondary icon="refresh-outline" onPress={onRefresh} /> : null}
       <PrimaryButton label="Edit application details" secondary icon="create-outline" onPress={onEdit} />
-      <PrimaryButton label="Preview the approved helper demo" secondary icon="briefcase-outline" onPress={onPreviewHelper} />
+      {remoteStatus === "approved" ? <PrimaryButton label="Open helper workspace preview" secondary icon="briefcase-outline" onPress={onPreviewHelper} /> : null}
     </View>
   </ScrollView>;
 }

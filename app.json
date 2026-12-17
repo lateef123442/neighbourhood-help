@@ -11,7 +11,7 @@
       "bundleIdentifier": "com.neighbourhoodhelp.app",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Neighbourhood Help uses your location to add a service address and share a helper's trip while a job is active.",
-        "NSCameraUsageDescription": "Neighbourhood Help uses the camera for your live selfie and liveness check during helper identity verification."
+        "NSCameraUsageDescription": "Neighbourhood Help uses the camera only when you choose to take an optional photo in the app."
       }
     },
     "android": {
@@ -38,7 +38,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Choose an optional photo when requested in the app.",
-          "cameraPermission": "Use your camera for optional photos and secure live identity verification."
+          "cameraPermission": "Allow optional photos when you choose to add them in the app."
         }
       ],
       [
@@ -47,14 +47,7 @@
           "defaultChannel": "service-updates",
           "color": "#0B5B45"
         }
-      ],
-      [
-        "@smileid/usesmileid_mlkit_face",
-        {
-          "kspVersion": "2.3.6"
-        }
-      ],
-      "@smileid/usesmileid_vision_face"
+      ]
     ],
     "extra": {
       "eas": {

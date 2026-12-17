@@ -19,8 +19,10 @@ verify_jwt = false
 [functions.neighbourhood-help-helper-schedule]
 verify_jwt = false
 
-[functions.neighbourhood-help-nin-verification]
-verify_jwt = false
-
 [functions.neighbourhood-help-helper-support]
 verify_jwt = false
+[functions.neighbourhood-help-helper-applications]
+verify_jwt = true
+
+[functions.neighbourhood-help-verification-review]
+verify_jwt = true

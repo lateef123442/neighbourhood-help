@@ -35,6 +35,11 @@ export interface HelperApplicationDraft {
   fullName: string;
   email: string;
   phone: string;
+  whatsappPhone: string;
+  ninLast4?: string;
+  manualNinStatus?: string;
+  reviewDueAt?: string | null;
+  phoneVerifiedAt?: string | null;
   services: string[];
   areas: string[];
   available: boolean;
@@ -45,7 +50,6 @@ export interface HelperApplicationDraft {
   status: "pending";
   submittedAt: string;
   remoteStatus?: string;
-  ninVerificationStatus?: string;
   evidenceStatus?: HelperEvidenceStatus[];
 }
 export interface AppState {

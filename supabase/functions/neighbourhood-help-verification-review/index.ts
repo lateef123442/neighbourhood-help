@@ -53,6 +53,36 @@ Deno.serve(async (request: Request) => {
     return json({ error: { code: "INVALID_JSON", message: "The request body must be valid JSON." } }, 400);
   }
 
+  if (input.action === "nin-reveal") {
+    if (!isUuid(input.applicationId)) return json({ error: { code: "INVALID_APPLICATION_ID", message: "Choose a valid helper application." } }, 400);
+    const { data, error } = await admin.rpc("get_helper_application_nin", {
+      p_reviewer_id: reviewerId, p_application_id: input.applicationId,
+    });
+    if (error) {
+      const message = error.message ?? "";
+      if (message.includes("REVIEWER_ACCESS_REQUIRED")) return json({ error: { code: "REVIEWER_ACCESS_REQUIRED", message: "This account does not have verification reviewer permission." } }, 403);
+      if (message.includes("MANUAL_NIN_NOT_AVAILABLE")) return json({ error: { code: "MANUAL_NIN_NOT_AVAILABLE", message: "The identity number is not available for review." } }, 404);
+      console.error("Manual identity reveal failed", { code: error.code });
+      return json({ error: { code: "MANUAL_NIN_REVEAL_FAILED", message: "The identity number could not be opened. Refresh the queue and try again." } }, 503);
+    }
+    return json({ data });
+  }
+
+  if (input.action === "contact-verified") {
+    if (!isUuid(input.applicationId)) return json({ error: { code: "INVALID_APPLICATION_ID", message: "Choose a valid helper application." } }, 400);
+    const { data, error } = await admin.rpc("record_helper_contact_verification", {
+      p_reviewer_id: reviewerId, p_application_id: input.applicationId,
+    });
+    if (error) {
+      const message = error.message ?? "";
+      if (message.includes("REVIEWER_ACCESS_REQUIRED")) return json({ error: { code: "REVIEWER_ACCESS_REQUIRED", message: "This account does not have verification reviewer permission." } }, 403);
+      if (message.includes("APPLICATION_NOT_FOUND")) return json({ error: { code: "APPLICATION_NOT_FOUND", message: "The application is not available for review." } }, 404);
+      console.error("Manual contact confirmation failed", { code: error.code });
+      return json({ error: { code: "MANUAL_CONTACT_VERIFICATION_FAILED", message: "The contact confirmation could not be saved." } }, 503);
+    }
+    return json({ data });
+  }
+
   if (input.action === "evidence-link") {
     if (!isUuid(input.evidenceId)) return json({ error: { code: "INVALID_EVIDENCE_ID", message: "The evidence ID is invalid." } }, 400);
     const { data: queueCheck, error: roleError } = await admin.rpc("get_helper_review_queue", { p_reviewer_id: reviewerId });
@@ -113,7 +143,8 @@ Deno.serve(async (request: Request) => {
   if (error) {
     const message = error.message ?? "";
     if (message.includes("REVIEWER_ACCESS_REQUIRED")) return json({ error: { code: "REVIEWER_ACCESS_REQUIRED", message: "This account does not have verification reviewer permission." } }, 403);
-    if (message.includes("VERIFIED_EVIDENCE_REQUIRED")) return json({ error: { code: "VERIFIED_EVIDENCE_REQUIRED", message: "Approval requires a verified Smile ID NIN result, or accepted legacy identity evidence that has passed security scanning." } }, 409);
+    if (message.includes("MANUAL_NIN_REVIEW_REQUIRED")) return json({ error: { code: "MANUAL_NIN_REVIEW_REQUIRED", message: "Open and review the applicant's identity number before approval." } }, 409);
+    if (message.includes("MANUAL_CONTACT_REVIEW_REQUIRED")) return json({ error: { code: "MANUAL_CONTACT_REVIEW_REQUIRED", message: "Call or WhatsApp the applicant, then mark the contact as confirmed before approval." } }, 409);
     if (message.includes("APPLICATION_NOT_FOUND")) return json({ error: { code: "APPLICATION_NOT_FOUND", message: "The application could not be found." } }, 404);
     if (message.includes("APPLICATION_NOT_REVIEWABLE")) return json({ error: { code: "APPLICATION_NOT_REVIEWABLE", message: "This application is no longer awaiting a review decision." } }, 409);
     if (message.includes("INVALID_REVIEW_DECISION")) return json({ error: { code: "INVALID_REVIEW_DECISION", message: "Check the decision and reason code." } }, 400);

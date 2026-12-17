@@ -36,7 +36,6 @@ jobs:
           supabase/functions/neighbourhood-help-helper-schedule/index.ts
           supabase/functions/neighbourhood-help-helper-support/index.ts
           supabase/functions/neighbourhood-help-location/index.ts
-          supabase/functions/neighbourhood-help-nin-verification/index.ts
           supabase/functions/neighbourhood-help-notifications/index.ts
           supabase/functions/neighbourhood-help-payments/index.ts
           supabase/functions/neighbourhood-help-price-negotiation/index.ts
