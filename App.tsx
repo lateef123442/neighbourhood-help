@@ -2994,7 +2994,7 @@ function HelperApplicationEditScreen({ application, onBack, onSubmit }: {
     <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
       <Text style={styles.formTitle}>Your helper application.</Text>
       <Text style={styles.formSubtitle}>Choose the services you can provide and the neighbourhoods you can cover. Your application is submitted to the secure review queue after server validation.</Text>
-      {applicationDetailsLocked ? <View style={styles.noticeBox}><Ionicons name="lock-closed-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Your details are locked while the review team checks your application. You can still upload an item that is missing or was rejected.</Text></View> : null}
+      {applicationDetailsLocked ? <View style={styles.noticeBox}><Ionicons name="lock-closed-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Your application details are with the review team. You can still update your NIN or WhatsApp number if they are missing or need correction.</Text></View> : null}
       <Text style={styles.inputLabel}>Full name</Text>
       <TextInput accessibilityLabel="Full name" value={fullName} editable={!applicationDetailsLocked} onChangeText={setFullName} autoCapitalize="words" style={styles.textInput} placeholder="Your full name" placeholderTextColor={C.subtle} />
       <Text style={styles.inputLabel}>Email address</Text>
@@ -3029,7 +3029,7 @@ function HelperApplicationEditScreen({ application, onBack, onSubmit }: {
           {selected ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}
         </Pressable>;
       })}</View>
-      <Text style={styles.inputLabel}>Verification documents</Text>
+      <Text style={styles.inputLabel}>Manual NIN review</Text>
       <Text style={styles.formSubtitle}>Our authorised team will review your details and contact you by phone or WhatsApp within 24 hours.</Text>
       <View style={styles.noticeBox}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Your NIN is encrypted and only an authorised reviewer can open it. No selfie or face verification is used. Your helper profile stays hidden until approval.</Text></View>
       <View style={styles.opsListCard}><Text style={styles.cardTitle}>Manual review status</Text><Text style={styles.opsCardDetail}>{(application.manualNinStatus ?? "pending").replaceAll("_", " ")}</Text><Text style={styles.smallMuted}>Our team aims to review your details and contact you within 24 hours. You will not receive jobs until approval.</Text></View>
