@@ -76,6 +76,62 @@ Deno.serve(async (request: Request) => {
       } });
     }
 
+
+    if (action === "users") {
+      if (!requireRole(actor.roles, ["operations_admin"])) return fail("ADMIN_ACCESS_REQUIRED", "An operations administrator account is required.", 403);
+      const requestedPage = Number(urlObj.searchParams.get("page") ?? "1");
+      const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, 10000) : 1;
+      const pageSize = 50;
+      const start = (page - 1) * pageSize;
+      const { data: accounts, error: accountsError, count } = await db.from("users")
+        .select("id,email,phone_e164,status,email_verified_at,phone_verified_at,created_at,deleted_at", { count: "exact" })
+        .order("created_at", { ascending: false })
+        .range(start, start + pageSize - 1);
+      if (accountsError) return fail("ADMIN_USERS_UNAVAILABLE", "The user directory could not be loaded.", 503);
+      const accountRows = (accounts ?? []) as Array<Record<string, any>>;
+      const ids = accountRows.map((item) => item.id);
+      if (!ids.length) return json({ data: { users: [], total: count ?? 0, page, page_size: pageSize } });
+      const [customers, helpers, roleRows] = await Promise.all([
+        db.from("customer_profiles").select("user_id,display_name").in("user_id", ids),
+        db.from("helper_profiles").select("user_id,public_name,approval_state,availability_state,rating_average,completed_jobs").in("user_id", ids),
+        db.from("user_roles").select("user_id,role").in("user_id", ids),
+      ]);
+      if (customers.error || helpers.error || roleRows.error) return fail("ADMIN_USERS_UNAVAILABLE", "User profile and role information could not be loaded.", 503);
+      const customerById = new Map((customers.data ?? []).map((item: Record<string, any>) => [item.user_id, item]));
+      const helperById = new Map((helpers.data ?? []).map((item: Record<string, any>) => [item.user_id, item]));
+      const rolesById = new Map<string, string[]>();
+      for (const item of roleRows.data ?? []) {
+        const current = rolesById.get(item.user_id) ?? [];
+        current.push(item.role);
+        rolesById.set(item.user_id, current);
+      }
+      return json({ data: {
+        users: accountRows.map((account) => {
+          const customer = customerById.get(account.id);
+          const helper = helperById.get(account.id);
+          return {
+            id: account.id,
+            email: account.email,
+            phone_e164: account.phone_e164,
+            status: account.status,
+            email_verified_at: account.email_verified_at,
+            phone_verified_at: account.phone_verified_at,
+            created_at: account.created_at,
+            deleted_at: account.deleted_at,
+            display_name: customer?.display_name ?? helper?.public_name ?? null,
+            helper_approval_state: helper?.approval_state ?? null,
+            helper_availability_state: helper?.availability_state ?? null,
+            helper_rating_average: helper?.rating_average ?? null,
+            helper_completed_jobs: helper?.completed_jobs ?? null,
+            roles: rolesById.get(account.id) ?? [],
+          };
+        }),
+        total: count ?? 0,
+        page,
+        page_size: pageSize,
+      } });
+    }
+
     if (action === "jobs") {
       if (!requireRole(actor.roles, ["operations_admin"])) return fail("ADMIN_ACCESS_REQUIRED", "An operations administrator account is required.", 403);
       const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();

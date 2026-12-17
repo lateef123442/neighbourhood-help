@@ -5,11 +5,11 @@ import {
   probeCapabilities, reviewerGet, reviewerPost, shortId, supabase,
   type HelperApplication, type JobRow, type OverviewData, type PaymentData,
   type ReviewQueue, type SupportCase, type SupportMessage, type SupportQueue,
-  type TrackingData,
+  type TrackingData, type UserDirectoryData,
 } from "./api";
 import type { Session } from "@supabase/supabase-js";
 
-type Tab = "overview" | "jobs" | "helpers" | "complaints" | "payments" | "services";
+type Tab = "overview" | "jobs" | "helpers" | "complaints" | "payments" | "services" | "users";
 type Capabilities = { operations: boolean; support: boolean; reviewer: boolean };
 const EMPTY_CAPS: Capabilities = { operations: false, support: false, reviewer: false };
 const TILE_URL = import.meta.env.VITE_MAP_TILE_URL || "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
@@ -149,6 +149,9 @@ export default function App() {
   const [reply, setReply] = useState("");
   const [supportBusy, setSupportBusy] = useState(false);
   const [payments, setPayments] = useState<PaymentData | null>(null);
+  const [userDirectory, setUserDirectory] = useState<UserDirectoryData | null>(null);
+  const [userPage, setUserPage] = useState(1);
+  const [userSearch, setUserSearch] = useState("");
 
   const allowedTabs = useMemo(() => {
     const result: Array<{ id: Tab; label: string; icon: string }> = [];
@@ -157,6 +160,7 @@ export default function App() {
       { id: "jobs", label: "Live jobs", icon: "⌖" },
       { id: "payments", label: "Payments", icon: "₦" },
       { id: "services", label: "Services", icon: "▦" },
+      { id: "users", label: "Users", icon: "♙" },
     );
     if (capabilities.reviewer) result.push({ id: "helpers", label: "Helper reviews", icon: "✓" });
     if (capabilities.support) result.push({ id: "complaints", label: "Complaints", icon: "✉" });
@@ -284,6 +288,12 @@ export default function App() {
     setPayments(result);
   }, [session]);
 
+  const loadUsers = useCallback(async () => {
+    if (!session) return;
+    const result = await adminGet<UserDirectoryData>(session, "action=users&page=" + userPage);
+    setUserDirectory(result);
+  }, [session, userPage]);
+
   useEffect(() => {
     if (!session || capabilityChecking) return;
     let active = true;
@@ -297,6 +307,7 @@ export default function App() {
         else if (tab === "complaints" && capabilities.support) await loadSupport(false);
         else if (tab === "payments" && capabilities.operations) await loadPayments();
         else if (tab === "services" && capabilities.operations) await loadOverview();
+        else if (tab === "users" && capabilities.operations) await loadUsers();
       } catch (caught) {
         if (active) setError(caught instanceof Error ? caught.message : "The selected workspace could not be loaded.");
       } finally {
@@ -305,7 +316,7 @@ export default function App() {
     };
     void run();
     return () => { active = false; };
-  }, [session, capabilityChecking, tab, reloadKey, capabilities, loadOverview, loadJobs, loadReviews, loadSupport, loadPayments]);
+  }, [session, capabilityChecking, tab, reloadKey, capabilities, loadOverview, loadJobs, loadReviews, loadSupport, loadPayments, loadUsers]);
 
   useEffect(() => {
     if (!session || tab !== "jobs" || !selectedJobId) { setTracking(null); return; }
@@ -453,7 +464,7 @@ export default function App() {
 
   const tabTitle: Record<Tab, string> = {
     overview: "Overview", jobs: "Live jobs", helpers: "Helper reviews",
-    complaints: "Complaints", payments: "Payments", services: "Services",
+    complaints: "Complaints", payments: "Payments", services: "Services", users: "Users",
   };
   const appError = error;
   const appNotice = notice;
@@ -666,6 +677,42 @@ export default function App() {
           </div>
           <div className="notice-strip"><span>i</span><div><strong>Catalogue editing</strong><p>The existing admin API supports service, area and fixed-price edits. This first portal view is read-only; editing controls can be added after the catalogue validation workflow is tested.</p></div></div>
         </section> : null}
+
+        {tab === "users" && capabilities.operations ? <section className="page-stack">
+          <div className="section-intro"><div><span className="eyebrow">ACCOUNT MANAGEMENT</span><h2>People using Neighbourhood Help</h2><p className="muted">Search customer and helper accounts, check access status and see who has been approved.</p></div><span className="review-count">{(userDirectory?.total ?? 0).toLocaleString("en-NG")} accounts</span></div>
+          <div className="user-directory-toolbar">
+            <label className="user-search"><span>⌕</span><input value={userSearch} onChange={(event) => setUserSearch(event.target.value)} placeholder="Search this page by name, email, phone or user ID…" aria-label="Search current page of users" /></label>
+            <span className="muted">Page {userDirectory?.page ?? userPage} · 50 accounts per page</span>
+          </div>
+          <div className="panel table-panel">
+            <div className="panel-heading"><div><h3>User directory</h3><p>Account and helper profile details. Identity numbers and live location are not shown here.</p></div><button className="icon-button" onClick={() => void loadUsers()} title="Refresh users">↻</button></div>
+            <div className="table-scroll"><table><thead><tr><th>Person</th><th>Phone</th><th>Roles</th><th>Account</th><th>Email</th><th>Helper status</th><th>Joined</th></tr></thead><tbody>
+              {(userDirectory?.users ?? []).filter((user) => {
+                const value = [user.display_name, user.email, user.phone_e164, user.id, ...(user.roles ?? [])].filter(Boolean).join(" ").toLowerCase();
+                return value.includes(userSearch.trim().toLowerCase());
+              }).map((user) => <tr key={user.id}>
+                <td><strong>{user.display_name || user.email || "Unnamed account"}</strong><small>{shortId(user.id)} · {user.email || "No email"}</small></td>
+                <td>{user.phone_e164 || "—"}</td>
+                <td><div className="user-role-list">{(user.roles ?? []).length ? user.roles.map((role) => <span className="service-tag" key={role}>{role.replaceAll("_", " ")}</span>) : <span className="muted">Customer</span>}</div></td>
+                <td><Pill value={user.deleted_at ? "deleted" : user.status} /></td>
+                <td><Pill value={user.email_verified_at ? "verified" : "unverified"} /></td>
+                <td>{user.helper_approval_state ? <><Pill value={user.helper_approval_state} /><small className="table-subline">{user.helper_availability_state ? user.helper_availability_state.replaceAll("_", " ") : "offline"}</small></> : "Not a helper"}</td>
+                <td>{formatDate(user.created_at)}</td>
+              </tr>)}
+            </tbody></table></div>
+            {!userDirectory?.users.length ? <Empty title="No accounts on this page" detail="User accounts will appear here when they register." /> : null}
+            {userDirectory?.users.length && userDirectory.users.every((user) => {
+              const value = [user.display_name, user.email, user.phone_e164, user.id, ...(user.roles ?? [])].filter(Boolean).join(" ").toLowerCase();
+              return !value.includes(userSearch.trim().toLowerCase());
+            }) ? <p className="table-empty">No accounts on this page match that search.</p> : null}
+            <div className="directory-pagination">
+              <span>Showing {userDirectory?.users.length ?? 0} of {(userDirectory?.total ?? 0).toLocaleString("en-NG")} accounts</span>
+              <div><Button variant="secondary" disabled={userPage <= 1 || loading} onClick={() => setUserPage((page) => Math.max(1, page - 1))}>Previous</Button><strong>{userDirectory?.page ?? userPage}</strong><Button variant="secondary" disabled={Boolean(userDirectory && userDirectory.page * userDirectory.page_size >= userDirectory.total) || loading} onClick={() => setUserPage((page) => page + 1)}>Next</Button></div>
+            </div>
+          </div>
+          <div className="notice-strip"><span>i</span><div><strong>Account safety</strong><p>This directory is read-only. Staff roles, account suspension and permanent account deletion are not exposed as casual one-click actions; deletion requests must follow the privacy and audit workflow.</p></div></div>
+        </section> : null}
+
       </div>
       <footer className="footer"><span>Neighbourhood Help Operations</span><span>Staff-only workspace · Request-scoped location access</span></footer>
     </main>

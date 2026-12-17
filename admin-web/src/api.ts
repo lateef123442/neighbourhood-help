@@ -229,6 +229,25 @@ export type PaymentData = {
   }>;
 };
 
+
+export type UserDirectoryRow = {
+  id: string;
+  email?: string | null;
+  phone_e164?: string | null;
+  status: string;
+  email_verified_at?: string | null;
+  phone_verified_at?: string | null;
+  created_at: string;
+  deleted_at?: string | null;
+  display_name?: string | null;
+  helper_approval_state?: string | null;
+  helper_availability_state?: string | null;
+  helper_rating_average?: number | null;
+  helper_completed_jobs?: number | null;
+  roles: string[];
+};
+export type UserDirectoryData = { users: UserDirectoryRow[]; total: number; page: number; page_size: number };
+
 export type OverviewData = {
   services: Array<{ id: string; name: string; description: string; active: boolean }>;
   areas: Array<{ id: string; name: string; active: boolean }>;

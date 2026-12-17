@@ -9,6 +9,8 @@ on:
       - "src/**"
       - "assets/**"
       - "app.json"
+      - "app.config.js"
+      - ".env.maps.example"
       - "package.json"
       - "package-lock.json"
       - "babel.config.js"
@@ -53,6 +55,8 @@ jobs:
         run: npx tsc --noEmit
 
       - name: Generate Android project
+        env:
+          GOOGLE_MAPS_ANDROID_API_KEY: ${{ secrets.GOOGLE_MAPS_ANDROID_API_KEY }}
         run: npx expo prebuild --platform android --no-install --clean
 
       - name: Build release APK with bundled JavaScript
