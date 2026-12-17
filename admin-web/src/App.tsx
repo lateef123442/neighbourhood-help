@@ -1,0 +1,689 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { CircleMarker, MapContainer, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
+import type { LatLngExpression } from "leaflet";
+import {
+  adminGet, adminPost, cleanPhone, configurationReady, formatDate, money,
+  probeCapabilities, reviewerGet, reviewerPost, shortId, supabase,
+  type HelperApplication, type JobRow, type OverviewData, type PaymentData,
+  type ReviewQueue, type SupportCase, type SupportMessage, type SupportQueue,
+  type TrackingData,
+} from "./api";
+import type { Session } from "@supabase/supabase-js";
+
+type Tab = "overview" | "jobs" | "helpers" | "complaints" | "payments" | "services";
+type Capabilities = { operations: boolean; support: boolean; reviewer: boolean };
+const EMPTY_CAPS: Capabilities = { operations: false, support: false, reviewer: false };
+const TILE_URL = import.meta.env.VITE_MAP_TILE_URL || "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+
+function initials(value?: string) {
+  return (value ?? "NH").trim().split(/s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "NH";
+}
+
+function statusTone(value?: string) {
+  const normalized = (value ?? "").toLowerCase();
+  if (["completed", "captured", "paid", "approved", "resolved", "verified", "succeeded"].includes(normalized)) return "good";
+  if (["cancelled", "failed", "rejected", "refunded", "closed"].includes(normalized)) return "bad";
+  if (["urgent", "disputed", "pending", "matching", "open", "created", "requires_action", "in_progress"].includes(normalized)) return "warn";
+  return "neutral";
+}
+
+function Pill({ value }: { value?: string | null }) {
+  const text = value?.replaceAll("_", " ") || "unknown";
+  return <span className={"pill " + statusTone(value ?? undefined)}>{text}</span>;
+}
+
+function Button({ children, onClick, variant = "primary", disabled = false, busy = false, type = "button" }: {
+  children: React.ReactNode; onClick?: () => void; variant?: "primary" | "secondary" | "quiet" | "danger";
+  disabled?: boolean; busy?: boolean; type?: "button" | "submit";
+}) {
+  return <button className={"button " + variant} type={type} disabled={disabled || busy} onClick={onClick}>
+    {busy ? <span className="spinner" /> : null}{children}
+  </button>;
+}
+
+function Field({ label, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+  return <label className="field"><span>{label}</span><input {...props} /></label>;
+}
+
+function Empty({ title, detail }: { title: string; detail: string }) {
+  return <div className="empty-state"><span className="empty-icon">⌁</span><strong>{title}</strong><p>{detail}</p></div>;
+}
+
+function MapFit({ points }: { points: LatLngExpression[] }) {
+  const map = useMap();
+  const signature = points.map((point) => Array.isArray(point) ? point.join(",") : String(point)).join("|");
+  useEffect(() => {
+    if (points.length > 1) map.fitBounds(points, { padding: [36, 36], maxZoom: 15 });
+    else if (points.length === 1) map.setView(points[0], 15);
+  }, [map, signature]);
+  return null;
+}
+
+function RouteMap({ tracking }: { tracking: TrackingData }) {
+  const route: LatLngExpression[] = tracking.route_points.map((point) => [point.latitude, point.longitude]);
+  const customer = tracking.customer.latitude !== null && tracking.customer.latitude !== undefined
+    && tracking.customer.longitude !== null && tracking.customer.longitude !== undefined
+    ? [tracking.customer.latitude, tracking.customer.longitude] as LatLngExpression : null;
+  const helper = route.length ? route[route.length - 1] : null;
+  const fitPoints = [...route, ...(customer ? [customer] : [])];
+  const hasCoordinates = fitPoints.length > 0;
+  return <div className="map-shell">
+    {hasCoordinates ? <MapContainer center={fitPoints[0]} zoom={12} scrollWheelZoom className="route-map">
+      <TileLayer url={TILE_URL} attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' />
+      <MapFit points={fitPoints} />
+      {route.length > 1 ? <Polyline positions={route} pathOptions={{ color: "#0b8068", weight: 5, opacity: 0.86 }} /> : null}
+      {route.length ? <CircleMarker center={route[0]} radius={8} pathOptions={{ color: "#ffffff", weight: 3, fillColor: "#5878c8", fillOpacity: 1 }}>
+        <Popup>First recorded helper position</Popup>
+      </CircleMarker> : null}
+      {helper ? <CircleMarker center={helper} radius={9} pathOptions={{ color: "#ffffff", weight: 3, fillColor: "#0b8068", fillOpacity: 1 }}>
+        <Popup>Latest helper GPS position</Popup>
+      </CircleMarker> : null}
+      {customer ? <CircleMarker center={customer} radius={9} pathOptions={{ color: "#ffffff", weight: 3, fillColor: "#d88a32", fillOpacity: 1 }}>
+        <Popup>Customer service address</Popup>
+      </CircleMarker> : null}
+    </MapContainer> : <div className="map-unavailable"><span>◎</span><strong>No GPS coordinates received</strong><p>The helper must start location sharing for this active request. The address can still be viewed in the request details.</p></div>}
+    <div className="map-legend">
+      <span><i className="legend-helper" /> Helper route</span>
+      <span><i className="legend-customer" /> Customer location</span>
+      <span className="map-provider">OpenStreetMap</span>
+    </div>
+  </div>;
+}
+
+function LoginScreen({ onLogin, busy, error }: { onLogin: (email: string, password: string) => void; busy: boolean; error: string }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    onLogin(email.trim(), password);
+  };
+  return <main className="login-layout">
+    <section className="login-brand">
+      <div className="brand-lockup"><span className="brand-mark">N</span><span>Neighbourhood <b>Help</b></span></div>
+      <div className="login-copy">
+        <span className="eyebrow light">OPERATIONS WORKSPACE</span>
+        <h1>Keep every neighbourhood service moving.</h1>
+        <p>One secure place to review helpers, resolve customer issues and monitor active jobs.</p>
+      </div>
+      <div className="login-foot">Staff access only · Secure Supabase session</div>
+    </section>
+    <section className="login-panel">
+      <form className="login-card" onSubmit={submit}>
+        <div className="login-icon">↗</div>
+        <span className="eyebrow">WELCOME BACK</span>
+        <h2>Sign in to operations</h2>
+        <p className="muted">Use your pre-approved staff account.</p>
+        <Field label="Work email" type="email" autoComplete="username" placeholder="you@company.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <Field label="Password" type="password" autoComplete="current-password" placeholder="Enter your password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        {error ? <div className="inline-error">{error}</div> : null}
+        <Button type="submit" busy={busy} disabled={!email || !password}>Sign in securely <span>→</span></Button>
+        <div className="login-note"><span>♢</span> Staff permissions are checked by the server for every action.</div>
+      </form>
+    </section>
+  </main>;
+}
+
+export default function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
+  const [capabilities, setCapabilities] = useState<Capabilities>(EMPTY_CAPS);
+  const [capabilityChecking, setCapabilityChecking] = useState(false);
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [loginError, setLoginError] = useState("");
+  const [tab, setTab] = useState<Tab>("overview");
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [overview, setOverview] = useState<OverviewData | null>(null);
+  const [jobs, setJobs] = useState<JobRow[]>([]);
+  const [selectedJobId, setSelectedJobId] = useState("");
+  const [tracking, setTracking] = useState<TrackingData | null>(null);
+  const [trackingLoading, setTrackingLoading] = useState(false);
+  const [reviewQueue, setReviewQueue] = useState<ReviewQueue | null>(null);
+  const [selectedApplicationId, setSelectedApplicationId] = useState("");
+  const [revealedNin, setRevealedNin] = useState<{ id: string; value: string } | null>(null);
+  const [ninBusy, setNinBusy] = useState(false);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [supportQueue, setSupportQueue] = useState<SupportQueue | null>(null);
+  const [selectedCaseId, setSelectedCaseId] = useState("");
+  const [reply, setReply] = useState("");
+  const [supportBusy, setSupportBusy] = useState(false);
+  const [payments, setPayments] = useState<PaymentData | null>(null);
+
+  const allowedTabs = useMemo(() => {
+    const result: Array<{ id: Tab; label: string; icon: string }> = [];
+    if (capabilities.operations) result.push(
+      { id: "overview", label: "Overview", icon: "◫" },
+      { id: "jobs", label: "Live jobs", icon: "⌖" },
+      { id: "payments", label: "Payments", icon: "₦" },
+      { id: "services", label: "Services", icon: "▦" },
+    );
+    if (capabilities.reviewer) result.push({ id: "helpers", label: "Helper reviews", icon: "✓" });
+    if (capabilities.support) result.push({ id: "complaints", label: "Complaints", icon: "✉" });
+    return result;
+  }, [capabilities]);
+
+  const selectedJob = useMemo(() => jobs.find((job) => job.id === selectedJobId) ?? null, [jobs, selectedJobId]);
+  const selectedApplication = useMemo(() => reviewQueue?.applications.find((item) => item.id === selectedApplicationId) ?? null, [reviewQueue, selectedApplicationId]);
+  const selectedCase = useMemo(() => supportQueue?.support_cases.find((item) => item.id === selectedCaseId) ?? null, [supportQueue, selectedCaseId]);
+  const selectedMessages = useMemo(() => (supportQueue?.support_messages ?? []).filter((message) => message.case_id === selectedCaseId), [supportQueue, selectedCaseId]);
+
+  const flash = useCallback((message: string) => {
+    setNotice(message);
+    window.setTimeout(() => setNotice(""), 3600);
+  }, []);
+
+  const refresh = useCallback(() => setReloadKey((value) => value + 1), []);
+
+  const getSession = useCallback(() => session, [session]);
+
+  useEffect(() => {
+    if (!supabase) {
+      setAuthChecking(false);
+      return;
+    }
+    let active = true;
+    supabase.auth.getSession().then(({ data, error: sessionError }) => {
+      if (!active) return;
+      if (sessionError) setLoginError(sessionError.message);
+      setSession(data.session);
+      setAuthChecking(false);
+    }).catch((caught: Error) => {
+      if (active) { setLoginError(caught.message); setAuthChecking(false); }
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      if (!nextSession) {
+        setCapabilities(EMPTY_CAPS);
+        setRevealedNin(null);
+      }
+    });
+    return () => { active = false; listener.subscription.unsubscribe(); };
+  }, []);
+
+  useEffect(() => {
+    if (!session) {
+      setCapabilities(EMPTY_CAPS);
+      setCapabilityChecking(false);
+      return;
+    }
+    let active = true;
+    setCapabilityChecking(true);
+    probeCapabilities(session).then((result) => {
+      if (!active) return;
+      setCapabilities(result);
+      setCapabilityChecking(false);
+      if (result.operations) setTab("overview");
+      else if (result.reviewer) setTab("helpers");
+      else if (result.support) setTab("complaints");
+    }).catch((caught: Error) => {
+      if (active) {
+        setError(caught.message);
+        setCapabilityChecking(false);
+      }
+    });
+    return () => { active = false; };
+  }, [session]);
+
+  const loadOverview = useCallback(async () => {
+    if (!session) return;
+    const result = await adminGet<OverviewData>(session, "action=overview");
+    setOverview(result);
+  }, [session]);
+
+  const loadJobs = useCallback(async (showSpinner = true) => {
+    if (!session) return;
+    if (showSpinner) setLoading(true);
+    try {
+      const result = await adminGet<JobRow[]>(session, "action=jobs");
+      setJobs(result);
+      setSelectedJobId((current) => current && result.some((job) => job.id === current) ? current : result[0]?.id ?? "");
+    } finally {
+      if (showSpinner) setLoading(false);
+    }
+  }, [session]);
+
+  const loadTracking = useCallback(async (requestId: string, showSpinner = true) => {
+    if (!session || !requestId) { setTracking(null); return; }
+    if (showSpinner) setTrackingLoading(true);
+    try {
+      const result = await adminGet<TrackingData>(session, "action=tracking&requestId=" + encodeURIComponent(requestId));
+      setTracking(result);
+    } finally {
+      if (showSpinner) setTrackingLoading(false);
+    }
+  }, [session]);
+
+  const loadReviews = useCallback(async (showSpinner = true) => {
+    if (!session) return;
+    if (showSpinner) setLoading(true);
+    try {
+      const result = await reviewerGet<ReviewQueue>(session);
+      setReviewQueue(result);
+      setSelectedApplicationId((current) => current && result.applications.some((item) => item.id === current) ? current : result.applications[0]?.id ?? "");
+    } finally {
+      if (showSpinner) setLoading(false);
+    }
+  }, [session]);
+
+  const loadSupport = useCallback(async (showSpinner = true) => {
+    if (!session) return;
+    if (showSpinner) setLoading(true);
+    try {
+      const result = await adminGet<SupportQueue>(session, "action=support");
+      setSupportQueue(result);
+      setSelectedCaseId((current) => current && result.support_cases.some((item) => item.id === current) ? current : result.support_cases[0]?.id ?? "");
+    } finally {
+      if (showSpinner) setLoading(false);
+    }
+  }, [session]);
+
+  const loadPayments = useCallback(async () => {
+    if (!session) return;
+    const result = await adminGet<PaymentData>(session, "action=payments");
+    setPayments(result);
+  }, [session]);
+
+  useEffect(() => {
+    if (!session || capabilityChecking) return;
+    let active = true;
+    const run = async () => {
+      setLoading(true);
+      setError("");
+      try {
+        if (tab === "overview" && capabilities.operations) await loadOverview();
+        else if (tab === "jobs" && capabilities.operations) await loadJobs(false);
+        else if (tab === "helpers" && capabilities.reviewer) await loadReviews(false);
+        else if (tab === "complaints" && capabilities.support) await loadSupport(false);
+        else if (tab === "payments" && capabilities.operations) await loadPayments();
+        else if (tab === "services" && capabilities.operations) await loadOverview();
+      } catch (caught) {
+        if (active) setError(caught instanceof Error ? caught.message : "The selected workspace could not be loaded.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void run();
+    return () => { active = false; };
+  }, [session, capabilityChecking, tab, reloadKey, capabilities, loadOverview, loadJobs, loadReviews, loadSupport, loadPayments]);
+
+  useEffect(() => {
+    if (!session || tab !== "jobs" || !selectedJobId) { setTracking(null); return; }
+    void loadTracking(selectedJobId, true).catch((caught: Error) => setError(caught.message));
+  }, [session, tab, selectedJobId, loadTracking]);
+
+  useEffect(() => {
+    if (!session || tab !== "jobs") return;
+    const timer = window.setInterval(() => {
+      void loadJobs(false).catch(() => undefined);
+      if (selectedJobId) void loadTracking(selectedJobId, false).catch(() => undefined);
+    }, 12000);
+    return () => window.clearInterval(timer);
+  }, [session, tab, selectedJobId, loadJobs, loadTracking]);
+
+  const signIn = async (email: string, password: string) => {
+    if (!supabase) return;
+    setLoginBusy(true);
+    setLoginError("");
+    try {
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+      if (signInError) throw signInError;
+      if (!data.session) throw new Error("No secure session was created.");
+      setSession(data.session);
+    } catch (caught) {
+      setLoginError(caught instanceof Error ? caught.message : "Unable to sign in.");
+    } finally {
+      setLoginBusy(false);
+    }
+  };
+
+  const signOut = async () => {
+    setRevealedNin(null);
+    if (supabase) await supabase.auth.signOut();
+    setSession(null);
+    setReviewQueue(null);
+    setSupportQueue(null);
+    setTracking(null);
+    setPayments(null);
+  };
+
+  const revealNin = async (application: HelperApplication) => {
+    if (!session) return;
+    setNinBusy(true);
+    setError("");
+    try {
+      const result = await reviewerPost<{ application_id: string; nin_number: string }>(session, { action: "nin-reveal", applicationId: application.id });
+      setRevealedNin({ id: application.id, value: result.nin_number });
+      await loadReviews(false);
+      flash("NIN opened. This access has been recorded in the audit log.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "NIN could not be opened.");
+    } finally {
+      setNinBusy(false);
+    }
+  };
+
+  const confirmContact = async (application: HelperApplication) => {
+    if (!session) return;
+    setReviewBusy(true);
+    try {
+      await reviewerPost(session, { action: "contact-verified", applicationId: application.id });
+      await loadReviews(false);
+      flash("Contact confirmation saved.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Contact confirmation could not be saved.");
+    } finally {
+      setReviewBusy(false);
+    }
+  };
+
+  const decideApplication = async (application: HelperApplication, decision: "approved" | "rejected" | "more_information_required") => {
+    if (!session) return;
+    if (decision === "approved" && (!application.nin_last_viewed_at && revealedNin?.id !== application.id)) {
+      setError("Open and inspect the NIN before approving this helper.");
+      return;
+    }
+    if (decision === "approved" && !application.phone_verified_at) {
+      setError("Call or WhatsApp the applicant and confirm contact before approval.");
+      return;
+    }
+    const reasonCode = decision === "approved" ? "verification_completed" : decision === "rejected" ? "verification_failed" : "additional_information_required";
+    setReviewBusy(true);
+    try {
+      await reviewerPost(session, { applicationId: application.id, decision, reasonCode });
+      setRevealedNin(null);
+      await loadReviews(false);
+      flash(decision === "approved" ? "Helper approved. They can now be activated by the matching system." : "Application decision recorded.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The decision could not be saved.");
+    } finally {
+      setReviewBusy(false);
+    }
+  };
+
+  const claimCase = async (item: SupportCase) => {
+    if (!session) return;
+    setSupportBusy(true);
+    try {
+      await adminPost(session, { action: "claim_support", caseId: item.id });
+      await loadSupport(false);
+      flash("Complaint assigned to your staff account.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "This complaint could not be claimed.");
+    } finally {
+      setSupportBusy(false);
+    }
+  };
+
+  const sendReply = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!session || !selectedCase || !reply.trim()) return;
+    setSupportBusy(true);
+    try {
+      await adminPost(session, { action: "reply_support", caseId: selectedCase.id, message: reply.trim() });
+      setReply("");
+      await loadSupport(false);
+      flash("Reply sent.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The reply could not be sent.");
+    } finally {
+      setSupportBusy(false);
+    }
+  };
+
+  const closeCase = async (item: SupportCase) => {
+    if (!session || !window.confirm("Mark this complaint as resolved and close it?")) return;
+    setSupportBusy(true);
+    try {
+      await adminPost(session, { action: "close_support", caseId: item.id, resolved: true });
+      await loadSupport(false);
+      flash("Complaint marked as resolved.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The complaint could not be closed.");
+    } finally {
+      setSupportBusy(false);
+    }
+  };
+
+  if (authChecking) return <div className="boot-screen"><div className="boot-mark">N</div><span>Preparing secure workspace…</span></div>;
+  if (!configurationReady) return <div className="config-screen"><div className="config-card"><div className="brand-mark">N</div><h1>Connect the admin portal</h1><p>Add the Supabase project URL and publishable key in the hosting environment variables.</p><code>VITE_SUPABASE_URL</code><code>VITE_SUPABASE_PUBLISHABLE_KEY</code><small>Never add the service-role key to this website.</small></div></div>;
+  if (!session) return <LoginScreen onLogin={signIn} busy={loginBusy} error={loginError} />;
+  if (capabilityChecking) return <div className="boot-screen"><div className="boot-mark">N</div><span>Checking staff permissions…</span></div>;
+  if (!capabilities.operations && !capabilities.support && !capabilities.reviewer) return <div className="config-screen"><div className="config-card"><div className="brand-mark">N</div><h1>Staff access required</h1><p>This account does not have an active operations_admin, verification_reviewer or support_agent role.</p><p>Ask an existing administrator to grant the appropriate staff role.</p><Button variant="secondary" onClick={() => void signOut()}>Sign out</Button></div></div>;
+
+  const tabTitle: Record<Tab, string> = {
+    overview: "Overview", jobs: "Live jobs", helpers: "Helper reviews",
+    complaints: "Complaints", payments: "Payments", services: "Services",
+  };
+  const appError = error;
+  const appNotice = notice;
+  const applications = reviewQueue?.applications ?? [];
+  const cases = supportQueue?.support_cases ?? [];
+  const activeCount = jobs.filter((job) => ["assigned", "on_the_way", "in_progress"].includes(job.status)).length;
+  const onlineCount = jobs.filter((job) => job.location_is_live).length;
+  const paymentTotal = (payments?.payments ?? []).filter((item) => item.status === "captured").reduce((total, item) => total + item.amount_minor, 0);
+
+  return <div className="app-shell">
+    <aside className="sidebar">
+      <div className="brand-lockup"><span className="brand-mark">N</span><span>Neighbourhood <b>Help</b></span></div>
+      <div className="workspace-label">OPERATIONS</div>
+      <nav className="side-nav">
+        {allowedTabs.map((item) => <button key={item.id} className={"nav-item " + (tab === item.id ? "active" : "")} onClick={() => { setTab(item.id); setError(""); }}>
+          <span className="nav-icon">{item.icon}</span><span>{item.label}</span>
+          {item.id === "helpers" && applications.length > 0 ? <small>{applications.length}</small> : null}
+          {item.id === "complaints" && cases.filter((item) => !["resolved", "closed"].includes(item.status)).length > 0 ? <small>{cases.filter((item) => !["resolved", "closed"].includes(item.status)).length}</small> : null}
+        </button>)}
+      </nav>
+      <div className="sidebar-bottom">
+        <div className="secure-note"><span>♢</span><div><strong>Secure workspace</strong><small>Staff actions are role-checked and audited.</small></div></div>
+        <div className="user-strip"><span className="avatar">{initials(session.user.email)}</span><div className="user-meta"><strong>{session.user.email}</strong><small>{capabilities.operations ? "Operations admin" : capabilities.reviewer ? "Verification reviewer" : "Support agent"}</small></div><button className="icon-button" title="Sign out" onClick={() => void signOut()}>↗</button></div>
+      </div>
+    </aside>
+
+    <main className="main-area">
+      <header className="topbar">
+        <div><div className="breadcrumbs">Neighbourhood Help <span>/</span> Operations</div><h1>{tabTitle[tab]}</h1></div>
+        <div className="topbar-actions">
+          <span className="live-indicator"><i /> Connected</span>
+          <button className="refresh-button" onClick={refresh} title="Refresh current view">↻ <span>Refresh</span></button>
+          <span className="top-date">{new Date().toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short" })}</span>
+        </div>
+      </header>
+
+      {appNotice ? <div className="toast success">{appNotice}</div> : null}
+      {appError ? <div className="alert error"><span>!</span><div>{appError}</div><button onClick={() => setError("")}>×</button></div> : null}
+
+      <div className="content-area">
+        {tab === "overview" && capabilities.operations ? <section className="page-stack">
+          <div className="welcome-row"><div><span className="eyebrow">YOUR OPERATIONS AT A GLANCE</span><h2>Good day. Here’s what needs attention.</h2><p className="muted">A live overview of requests, service coverage and support operations.</p></div><Button variant="secondary" onClick={() => { setTab("jobs"); }}>Monitor live jobs <span>→</span></Button></div>
+          <div className="metric-grid">
+            <Metric icon="⌖" label="Active jobs" value={activeCount || overview?.requests?.length || 0} detail="Matching and assigned work" tone="green" />
+            <Metric icon="◉" label="GPS sharing" value={onlineCount} detail="Active consented location feeds" tone="blue" />
+            <Metric icon="✉" label="Open complaints" value={cases.filter((item) => !["resolved", "closed"].includes(item.status)).length} detail="Cases awaiting attention" tone="amber" />
+            <Metric icon="₦" label="Captured payments" value={money(paymentTotal)} detail="From latest loaded payment records" tone="purple" />
+          </div>
+          <div className="overview-grid">
+            <div className="panel">
+              <div className="panel-heading"><div><h3>Service coverage</h3><p>Published services and active neighbourhoods</p></div><span className="panel-icon">▦</span></div>
+              <div className="coverage-numbers"><div><strong>{overview?.services?.filter((item) => item.active).length ?? "—"}</strong><span>Active services</span></div><div><strong>{overview?.areas?.filter((item) => item.active).length ?? "—"}</strong><span>Service areas</span></div></div>
+              <div className="tag-list">{(overview?.services ?? []).filter((item) => item.active).slice(0, 8).map((item) => <span className="service-tag" key={item.id}>{item.name}</span>)}</div>
+              <button className="text-link" onClick={() => setTab("services")}>Manage catalogue <span>→</span></button>
+            </div>
+            <div className="panel">
+              <div className="panel-heading"><div><h3>Requests requiring attention</h3><p>New requests waiting for a suitable helper</p></div><span className="panel-icon amber">◷</span></div>
+              {(overview?.requests ?? []).slice(0, 5).map((item) => <div className="mini-row" key={item.id}><div><strong>{item.task_title}</strong><small>#{shortId(item.id)}</small></div><Pill value={item.payment_state} /></div>)}
+              {!overview?.requests?.length ? <Empty title="No unmatched requests" detail="New requests will appear here when matching is in progress." /> : null}
+              <button className="text-link" onClick={() => setTab("jobs")}>Open job monitor <span>→</span></button>
+            </div>
+          </div>
+          <div className="notice-strip"><span>i</span><div><strong>Location privacy</strong><p>Only helper positions shared for an active, consented request appear on the map. Route points expire after 24 hours.</p></div></div>
+        </section> : null}
+
+        {tab === "jobs" && capabilities.operations ? <section className="page-stack">
+          <div className="section-intro"><div><span className="eyebrow">FIELD OPERATIONS</span><h2>Track active service journeys</h2><p className="muted">Follow the helper’s recorded GPS trail to the customer’s service location.</p></div><Pill value={onlineCount + " live GPS feeds"} /></div>
+          <div className="jobs-layout">
+            <div className="panel jobs-list-panel">
+              <div className="panel-heading"><div><h3>Recent requests</h3><p>{jobs.length} active or recently finished jobs</p></div><span className="count-badge">{jobs.length}</span></div>
+              <div className="job-list">
+                {jobs.map((job) => <button key={job.id} className={"job-item " + (selectedJobId === job.id ? "selected" : "")} onClick={() => setSelectedJobId(job.id)}>
+                  <span className="job-symbol">{job.location_is_live ? "⌖" : "↗"}</span>
+                  <span className="job-main"><strong>{job.service_name || job.task_title}</strong><small>{job.customer_name} · {job.area_name || "Area not set"}</small><small>#{shortId(job.id)}</small></span>
+                  <span className="job-side"><Pill value={job.status} />{job.location_is_live ? <small className="gps-live">● Live GPS</small> : <small>{job.has_route_history ? "Route saved" : "No GPS"}</small>}</span>
+                </button>)}
+                {!jobs.length ? <Empty title="No service jobs found" detail="Requests will appear when customers book a service." /> : null}
+              </div>
+              <div className="list-foot"><span>Automatically refreshes every 12 seconds</span><button onClick={() => void loadJobs()}>Refresh list</button></div>
+            </div>
+            <div className="panel tracking-panel">
+              {trackingLoading ? <div className="loading-panel"><span className="spinner" />Loading request map…</div> : tracking ? <>
+                <div className="tracking-heading"><div><span className="eyebrow">REQUEST #{shortId(tracking.request.id)}</span><h3>{tracking.request.service_name}</h3><p>{tracking.request.area_name || "Service area"} · {tracking.request.status.replaceAll("_", " ")}</p></div><Pill value={tracking.tracking.is_live ? "live GPS" : tracking.tracking.point_count ? "route history" : "GPS unavailable"} /></div>
+                <RouteMap tracking={tracking} />
+                <div className="route-stats">
+                  <div><span>Helper position</span><strong>{tracking.tracking.is_live ? "Updating" : tracking.tracking.last_seen_at ? "Last recorded" : "Unavailable"}</strong><small>{formatDate(tracking.tracking.last_seen_at)}</small></div>
+                  <div><span>Recorded points</span><strong>{tracking.tracking.point_count}</strong><small>{tracking.tracking.consented ? "Consent session recorded" : "No consent session"}</small></div>
+                  <div><span>Request status</span><strong>{tracking.request.status.replaceAll("_", " ")}</strong><small>{tracking.request.payment_state.replaceAll("_", " ")}</small></div>
+                </div>
+                <div className="participants-grid">
+                  <div className="participant-card"><span className="participant-avatar customer">C</span><div><small>CUSTOMER</small><strong>{tracking.customer.name}</strong><span>{tracking.customer.phone || "No phone on file"}</span></div></div>
+                  <div className="participant-card"><span className="participant-avatar helper">H</span><div><small>ASSIGNED HELPER</small><strong>{tracking.helper?.name || "Not assigned"}</strong><span>{tracking.helper?.phone || "No helper contact"}</span></div></div>
+                </div>
+                <div className="address-strip"><span>◎</span><div><small>SERVICE ADDRESS</small><strong>{addressLabel(tracking.customer.address)}</strong></div></div>
+                <div className="tracking-disclaimer">The green line is the helper’s actual recorded GPS trail, not a predicted road route. Sharing ends when the job reaches a terminal status. No background tracking is used.</div>
+              </> : <Empty title="Select a service request" detail="Choose a job to view its customer, assigned helper and consented GPS history." />}
+            </div>
+          </div>
+        </section> : null}
+
+        {tab === "helpers" && capabilities.reviewer ? <section className="page-stack">
+          <div className="section-intro"><div><span className="eyebrow">TRUST & SAFETY</span><h2>Review helper applications</h2><p className="muted">Manually inspect the submitted NIN, contact the applicant and record your decision.</p></div><span className="review-count">{applications.length} waiting</span></div>
+          <div className="review-layout">
+            <div className="panel review-list">
+              <div className="panel-heading"><div><h3>Review queue</h3><p>Pending manual identity checks</p></div><button className="icon-button" onClick={() => void loadReviews()} title="Refresh queue">↻</button></div>
+              {applications.map((application) => <button className={"review-list-item " + (selectedApplicationId === application.id ? "selected" : "")} key={application.id} onClick={() => { setSelectedApplicationId(application.id); setRevealedNin(null); }}>
+                <span className="avatar">{initials(application.full_name)}</span><span className="review-person"><strong>{application.full_name}</strong><small>{application.email}</small><small>Submitted {formatDate(application.submitted_at)}</small></span><span className="review-arrow">›</span>
+              </button>)}
+              {!applications.length ? <Empty title="Review queue is clear" detail="New helper applications will appear here." /> : null}
+            </div>
+            <div className="panel review-detail">
+              {selectedApplication ? <>
+                <div className="detail-heading"><div><span className="eyebrow">HELPER APPLICATION</span><h3>{selectedApplication.full_name}</h3><p>{selectedApplication.email}</p></div><Pill value={selectedApplication.status} /></div>
+                <div className="review-section-title">Contact details</div>
+                <div className="detail-grid">
+                  <Detail label="Phone number" value={selectedApplication.phone_e164} />
+                  <Detail label="WhatsApp" value={selectedApplication.whatsapp_e164 || selectedApplication.phone_e164} />
+                  <Detail label="Review target" value={formatDate(selectedApplication.review_due_at)} />
+                  <Detail label="Submitted" value={formatDate(selectedApplication.submitted_at)} />
+                </div>
+                <div className="review-section-title">Identity check</div>
+                <div className="nin-card">
+                  <div><small>11-DIGIT NIN</small><strong>{revealedNin?.id === selectedApplication.id ? revealedNin.value : "•••• ••• •" + (selectedApplication.nin_last4 || "••••")}</strong><span>{selectedApplication.nin_last_viewed_at ? "Opened by an authorised reviewer" : "Not opened yet"}</span></div>
+                  <Button variant="secondary" busy={ninBusy} onClick={() => void revealNin(selectedApplication)}>{revealedNin?.id === selectedApplication.id ? "Refresh NIN" : "Open NIN"}</Button>
+                  {revealedNin?.id === selectedApplication.id ? <button className="hide-link" onClick={() => setRevealedNin(null)}>Hide NIN</button> : null}
+                </div>
+                <div className="review-section-title">Services and neighbourhoods</div>
+                <div className="tag-list">{selectedApplication.services.map((service) => <span className="service-tag" key={service.id}>{service.name}</span>)}{selectedApplication.areas.map((area) => <span className="service-tag neutral-tag" key={area}>{area}</span>)}</div>
+                <div className="review-section-title">Manual contact confirmation</div>
+                <div className="contact-card">
+                  <div><strong>Speak to the applicant directly</strong><p>Call or WhatsApp the number provided. Only mark contact confirmed after you have completed the check.</p></div>
+                  <div className="contact-actions">
+                    <a className="button secondary" href={"tel:" + (selectedApplication.phone_e164 || "")}>Call applicant</a>
+                    <a className="button secondary" target="_blank" rel="noreferrer" href={"https://wa.me/" + cleanPhone(selectedApplication.whatsapp_e164 || selectedApplication.phone_e164)}>WhatsApp</a>
+                  </div>
+                  {selectedApplication.phone_verified_at ? <div className="confirmed-line">✓ Contact confirmed {formatDate(selectedApplication.phone_verified_at)}</div> : <Button variant="secondary" busy={reviewBusy} onClick={() => void confirmContact(selectedApplication)}>I have contacted this applicant</Button>}
+                </div>
+                <div className="review-gates">
+                  <span className={selectedApplication.nin_last_viewed_at || revealedNin?.id === selectedApplication.id ? "done" : ""}>1. NIN opened</span>
+                  <span className={selectedApplication.phone_verified_at ? "done" : ""}>2. Contact confirmed</span>
+                </div>
+                <div className="decision-row">
+                  <Button variant="danger" disabled={reviewBusy} onClick={() => void decideApplication(selectedApplication, "rejected")}>Reject</Button>
+                  <Button variant="secondary" disabled={reviewBusy} onClick={() => void decideApplication(selectedApplication, "more_information_required")}>Request information</Button>
+                  <Button disabled={reviewBusy || !(selectedApplication.nin_last_viewed_at || revealedNin?.id === selectedApplication.id) || !selectedApplication.phone_verified_at} busy={reviewBusy} onClick={() => void decideApplication(selectedApplication, "approved")}>Approve helper</Button>
+                </div>
+              </> : <Empty title="Choose an application" detail="Select a helper from the queue to start a manual review." />}
+            </div>
+          </div>
+        </section> : null}
+
+        {tab === "complaints" && capabilities.support ? <section className="page-stack">
+          <div className="section-intro"><div><span className="eyebrow">CUSTOMER CARE</span><h2>Complaints and support</h2><p className="muted">Receive, assign and resolve customer issues with their request history attached.</p></div><span className="review-count">{cases.filter((item) => !["resolved", "closed"].includes(item.status)).length} open cases</span></div>
+          <div className="support-layout">
+            <div className="panel support-list-panel">
+              <div className="panel-heading"><div><h3>Complaint inbox</h3><p>Latest customer support cases</p></div><button className="icon-button" onClick={() => void loadSupport()}>↻</button></div>
+              {cases.map((item) => <button className={"support-case-item " + (selectedCaseId === item.id ? "selected" : "")} key={item.id} onClick={() => setSelectedCaseId(item.id)}>
+                <div className="case-top"><strong>{item.category.replaceAll("_", " ")}</strong><Pill value={item.priority} /></div>
+                <span>{item.customer_name || "Customer"} · #{shortId(item.id)}</span>
+                <small>{formatDate(item.updated_at)} · {item.status.replaceAll("_", " ")}</small>
+              </button>)}
+              {!cases.length ? <Empty title="No complaints received" detail="Customer support cases will appear here as they are submitted." /> : null}
+            </div>
+            <div className="panel support-detail">
+              {selectedCase ? <>
+                <div className="support-detail-head"><div><span className="eyebrow">CASE #{shortId(selectedCase.id)}</span><h3>{selectedCase.category.replaceAll("_", " ")}</h3><p>{selectedCase.customer_name || "Customer"} · {selectedCase.customer_phone || "No phone"}</p></div><Pill value={selectedCase.status} /></div>
+                <div className="case-context"><div><small>PRIORITY</small><strong>{selectedCase.priority}</strong></div><div><small>REQUEST</small><strong>{selectedCase.request_id ? shortId(selectedCase.request_id) : "General"}</strong></div><div><small>OPENED</small><strong>{formatDate(selectedCase.created_at)}</strong></div></div>
+                {!selectedCase.assigned_agent_id ? <div className="claim-banner"><span>This complaint is waiting for an agent.</span><Button busy={supportBusy} onClick={() => void claimCase(selectedCase)}>Claim complaint</Button></div> : <div className="assigned-banner">Assigned to {selectedCase.assigned_agent_id === session.user.id ? "you" : "another staff member"}.</div>}
+                <div className="conversation">
+                  {selectedMessages.map((message) => <div className={"message-row " + (message.author_id === selectedCase.customer_id ? "customer-message" : "staff-message")} key={message.id}>
+                    <span className="message-author">{message.author_id === selectedCase.customer_id ? "Customer" : "Staff"} · {formatDate(message.created_at)}</span>
+                    <div className="message-bubble">{message.body}</div>
+                  </div>)}
+                  {!selectedMessages.length ? <Empty title="No messages yet" detail="The customer has not added a message to this case." /> : null}
+                </div>
+                {!["resolved", "closed"].includes(selectedCase.status) ? <>
+                  <form className="reply-form" onSubmit={sendReply}><textarea rows={3} placeholder="Write a helpful reply to the customer…" value={reply} onChange={(event) => setReply(event.target.value)} /><div><span>Keep replies respectful and specific.</span><Button type="submit" busy={supportBusy} disabled={!reply.trim()}>Send reply <span>→</span></Button></div></form>
+                  {selectedCase.assigned_agent_id === session.user.id || capabilities.operations ? <button className="resolve-link" onClick={() => void closeCase(selectedCase)} disabled={supportBusy}>Mark complaint as resolved</button> : null}
+                </> : <div className="resolved-banner">✓ This case has been closed.</div>}
+              </> : <Empty title="Select a complaint" detail="Choose a case to read the conversation and take action." />}
+            </div>
+          </div>
+        </section> : null}
+
+        {tab === "payments" && capabilities.operations ? <section className="page-stack">
+          <div className="section-intro"><div><span className="eyebrow">FINANCE OPERATIONS</span><h2>Payments and settlement</h2><p className="muted">Review checkout records, refunds and helper payout records.</p></div><Pill value="reconciliation view" /></div>
+          <div className="metric-grid three">
+            <Metric icon="₦" label="Captured payments" value={(payments?.payments ?? []).filter((item) => item.status === "captured").length} detail={money(paymentTotal)} tone="green" />
+            <Metric icon="↩" label="Refund records" value={payments?.refunds.length ?? 0} detail="Provider status records" tone="amber" />
+            <Metric icon="⇧" label="Payout records" value={payments?.payouts.length ?? 0} detail="Helper settlement ledger" tone="blue" />
+          </div>
+          <div className="panel table-panel"><div className="panel-heading"><div><h3>Customer payments</h3><p>Most recent provider transactions</p></div></div>
+            <div className="table-scroll"><table><thead><tr><th>Reference</th><th>Request</th><th>Provider</th><th>Amount</th><th>Status</th><th>Paid</th></tr></thead><tbody>
+              {(payments?.payments ?? []).map((item) => <tr key={item.id}><td><strong>{item.provider_reference || shortId(item.id)}</strong><small>{shortId(item.id)}</small></td><td>{shortId(item.request_id)}</td><td>{item.provider}</td><td>{money(item.amount_minor, item.currency)}</td><td><Pill value={item.status} /></td><td>{formatDate(item.paid_at)}</td></tr>)}
+            </tbody></table></div>
+            {!payments?.payments.length ? <Empty title="No payment records" detail="Customer checkout records will show here when created." /> : null}
+          </div>
+          <div className="two-panels">
+            <div className="panel table-panel"><div className="panel-heading"><div><h3>Refund records</h3><p>Recorded refund requests</p></div></div><div className="table-scroll"><table><thead><tr><th>Payment</th><th>Amount</th><th>Reason</th><th>Status</th></tr></thead><tbody>{(payments?.refunds ?? []).map((item) => <tr key={item.id}><td>{shortId(item.payment_intent_id)}</td><td>{money(item.amount_minor)}</td><td>{item.reason_code}</td><td><Pill value={item.status} /></td></tr>)}</tbody></table></div>{!payments?.refunds.length ? <p className="table-empty">No refund records.</p> : null}</div>
+            <div className="panel table-panel"><div className="panel-heading"><div><h3>Helper payouts</h3><p>Settlement ledger records</p></div></div><div className="table-scroll"><table><thead><tr><th>Helper</th><th>Request</th><th>Net amount</th><th>Status</th></tr></thead><tbody>{(payments?.payouts ?? []).map((item) => <tr key={item.id}><td>{shortId(item.helper_id)}</td><td>{shortId(item.request_id)}</td><td>{money(item.net_minor, item.currency)}</td><td><Pill value={item.status} /></td></tr>)}</tbody></table></div>{!payments?.payouts.length ? <p className="table-empty">No payout records.</p> : null}</div>
+          </div>
+          <div className="notice-strip"><span>i</span><div><strong>Provider integration status</strong><p>This page reads the payment ledger. Paystack requires its private key to be configured in Supabase. Automated refunds and bank transfers are separate provider workflows and are not activated by this monitoring page.</p></div></div>
+        </section> : null}
+
+        {tab === "services" && capabilities.operations ? <section className="page-stack">
+          <div className="section-intro"><div><span className="eyebrow">MARKETPLACE SETUP</span><h2>Services and neighbourhoods</h2><p className="muted">Review the current service catalogue and supported operating areas.</p></div></div>
+          <div className="two-panels">
+            <div className="panel"><div className="panel-heading"><div><h3>Service catalogue</h3><p>{overview?.services?.length ?? 0} services configured</p></div></div>{(overview?.services ?? []).map((item) => <div className="catalogue-row" key={item.id}><span className="catalogue-icon">▦</span><div><strong>{item.name}</strong><small>{item.description}</small></div><Pill value={item.active ? "active" : "inactive"} /></div>)}</div>
+            <div className="panel"><div className="panel-heading"><div><h3>Neighbourhood coverage</h3><p>{overview?.areas?.length ?? 0} areas configured</p></div></div><div className="area-grid">{(overview?.areas ?? []).map((item) => <div className="area-chip" key={item.id}><span>⌖</span>{item.name}<i className={item.active ? "area-active" : ""} /></div>)}</div></div>
+          </div>
+          <div className="notice-strip"><span>i</span><div><strong>Catalogue editing</strong><p>The existing admin API supports service, area and fixed-price edits. This first portal view is read-only; editing controls can be added after the catalogue validation workflow is tested.</p></div></div>
+        </section> : null}
+      </div>
+      <footer className="footer"><span>Neighbourhood Help Operations</span><span>Staff-only workspace · Request-scoped location access</span></footer>
+    </main>
+  </div>;
+}
+
+function Metric({ icon, label, value, detail, tone }: { icon: string; label: string; value: string | number; detail: string; tone: string }) {
+  return <div className="metric-card"><span className={"metric-icon " + tone}>{icon}</span><span className="metric-label">{label}</span><strong className="metric-value">{value}</strong><small>{detail}</small></div>;
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return <div className="detail-cell"><small>{label}</small><strong>{value || "—"}</strong></div>;
+}
+
+function addressLabel(address?: Record<string, unknown>) {
+  if (!address) return "Address unavailable";
+  const keys = ["address_line", "address", "street", "formatted_address", "label", "instructions"];
+  const parts = keys.map((key) => address[key]).filter((value) => typeof value === "string" && value.trim()) as string[];
+  return parts.join(", ") || Object.values(address).filter((value) => typeof value === "string").slice(0, 3).join(", ") || "Address unavailable";
+}
