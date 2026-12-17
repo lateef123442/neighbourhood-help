@@ -23,7 +23,7 @@ The app already requests notification permission, obtains an Expo push token, re
 
 1. Create a Firebase project and add an Android app using package ID `com.ahmedabdullateef.neighbourhoodhelp`.
 2. Add the Android SHA-1 fingerprint from the EAS Android keystore. For a Play Store release, also add the Google Play **App signing key** SHA-1.
-3. Download `google-services.json`. Keep it in the project root for a local build; this project ignores it from Git. The dynamic Expo config automatically adds it when the file exists.
+3. Download `google-services.json`. Keep it in the project root for a local build; this project ignores it from Git. The dynamic Expo config automatically adds it to `android.googleServicesFile` when the file exists. The Nitro Google Sign-In config plugin is deliberately not added to an Android-only build because the plugin requires an iOS URL scheme or both platform Firebase config files; Android receives the explicit Web Client ID at runtime. Expo's Android `googleServicesFile` config handles the FCM Gradle integration.
 4. In Firebase Console → Project settings → Service accounts, generate a service-account private JSON key. Give the service account the Firebase Cloud Messaging API Admin role.
 5. Upload that service-account JSON in Expo Dashboard → Project → Credentials → Android → FCM V1 service account key (or `eas credentials` for this EAS project). Do not commit the service-account JSON.
 6. For the GitHub APK workflow, add a GitHub Actions secret named `GOOGLE_SERVICES_JSON_BASE64`, containing the base64-encoded contents of `google-services.json`. For example, locally run `base64 -w 0 google-services.json` and save its output as the secret. The workflow recreates the file only inside the build runner.
@@ -33,7 +33,7 @@ The app already requests notification permission, obtains an Expo push token, re
 
 ## 3. Android Google sign-in (Credential Manager → Supabase)
 
-Google sign-in is implemented in the app using `react-native-nitro-google-signin`, which uses Android Credential Manager. It obtains a Google ID token with a fresh nonce and exchanges that token with Supabase Auth using `signInWithIdToken`. This requires a native rebuild; Expo Go cannot load this native module.
+Google sign-in is implemented in the app using `react-native-nitro-google-signin`, which uses Android Credential Manager. It obtains a Google ID token with a fresh nonce and exchanges that token with Supabase Auth using `signInWithIdToken`. The native module is autolinked and receives the explicit Web Client ID at runtime. Android builds do not add the Nitro config plugin until its iOS configuration is available; the Android `google-services.json` is still attached using Expo's built-in Android config. This requires a native rebuild; Expo Go cannot load this native module.
 
 1. In Google Cloud Console / Firebase, create a **Web OAuth client ID** and an **Android OAuth client ID** for package `com.ahmedabdullateef.neighbourhoodhelp` with the SHA-1 fingerprint from the EAS keystore. Add the Play app-signing SHA-1 before store release.
 2. In Supabase Dashboard → Authentication → Providers → Google, enable Google and enter the Web Client ID and Web Client Secret. The authorized callback URI in Google must include Supabase's callback URL shown on that Supabase provider page (normally `https://czfkfufhpigdxgaooaua.supabase.co/auth/v1/callback`).
