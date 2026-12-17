@@ -27,6 +27,7 @@ interface Props {
   hasApplication?: HelperApplicationDraft | null;
   localCustomerEmail?: string | null;
   onCustomerAccess: (profile: CustomerEntryProfile, password: string, intent: "login" | "signup") => Promise<{ verificationRequired: boolean }>;
+  onGoogleAccess: () => Promise<void>;
   onRequestPasswordReset: (email: string) => Promise<void>;
   onExploreDemo: () => void;
   onOperationsPreview: () => void;
@@ -331,6 +332,19 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     }
     void toCustomer("login");
   };
+  const submitGoogleAccess = async () => {
+    if (authSubmitLock.current) return;
+    authSubmitLock.current = true;
+    setAuthSubmitting(true);
+    try {
+      await onGoogleAccess();
+    } catch (error) {
+      Alert.alert("Google sign-in failed", error instanceof Error ? error.message : "Please try again or use email sign-in.");
+    } finally {
+      authSubmitLock.current = false;
+      setAuthSubmitting(false);
+    }
+  };
   const submitSignup = () => {
     if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || !isValidNigeriaPhone(phone) || !howHeardAboutUs || password.length < 10) {
       Alert.alert("Complete your details", "Add your name, valid email, a valid 10-digit Nigerian phone number, how you heard about us and a password with at least 10 characters."); return;
@@ -461,12 +475,12 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
       <View style={s.welcomeTrustChip}><Ionicons name="navigate-outline" size={14} color={C.primary} /><Text style={s.welcomeTrustText}>Live tracking</Text></View>
     </View>
     <PrimaryButton label="Continue with phone number" icon="call-outline" onPress={startSignup} />
-    <PrimaryButton label="Continue with Google" secondary icon="logo-google" onPress={() => Alert.alert("Google sign-in isn't connected yet", "Use your phone number to begin account setup. Google sign-in will be available after its provider is configured.")} />
+    <PrimaryButton label={authSubmitting ? "Connecting to Google…" : "Continue with Google"} secondary icon="logo-google" disabled={authSubmitting} onPress={() => { void submitGoogleAccess(); }} />
     <View style={s.authSwitch}><Text style={s.authSwitchText}>Already have an account?</Text><Pressable accessibilityRole="button" onPress={() => setRoute("login")}><Text style={s.authSwitchAction}>Log in</Text></Pressable></View>
     <Pressable accessibilityRole="button" onPress={startHelperSignup} style={s.helperLink}><Ionicons name="briefcase-outline" size={17} color={C.primary} /><Text style={s.helperLinkText}>Want to earn? Join as a helper</Text><Ionicons name="chevron-forward" size={16} color={C.primary} /></Pressable>
     {hasApplication ? <Pressable accessibilityRole="button" onPress={() => setRoute("helper-review")} style={s.reviewLink}><Text style={s.reviewLinkText}>Check my helper application status</Text><Ionicons name="chevron-forward" size={15} color={C.primary} /></Pressable> : null}
     <Pressable accessibilityRole="button" onPress={onExploreDemo} style={s.demoLink}><Text style={s.demoLinkText}>Explore app preview</Text></Pressable>
-    <Text style={s.bottomNote}>Phone-first account setup is shown here. SMS OTP and Google authentication still need provider configuration; account creation currently uses email confirmation.</Text>
+    <Text style={s.bottomNote}>Phone-first account setup is shown here. Google sign-in requires the Google provider credentials to be configured; account creation currently uses email confirmation.</Text>
   </Animated.ScrollView>;
   if (route === "login") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
     <Logo />

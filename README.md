@@ -87,3 +87,7 @@ The completion code appears only in the customer view after the helper marks a j
 A separate Node.js/TypeScript API and PostgreSQL database foundation live in `backend/`. The Node API itself has not been deployed. The Expo app currently connects directly to the Supabase project using a client-safe publishable key and authenticated Supabase Edge Functions. The `neighbourhood-help-api` Edge Function exposes the public health, service-catalogue and area reads; authenticated workflows use dedicated Edge Functions.
 
 Never put `DATABASE_URL`, JWT secrets, SMTP credentials, storage secrets or the Supabase service-role key in the Expo client or commit them to Git. Keep customer-facing previews clearly labelled until the remaining production and device-QA gates are closed.
+
+## Provider integrations
+
+See [docs/INTEGRATIONS_SETUP.md](docs/INTEGRATIONS_SETUP.md) for Paystack, Firebase push notifications and Android Google sign-in setup.

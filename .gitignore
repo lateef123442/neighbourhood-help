@@ -16,3 +16,7 @@ ios/
 *.p8
 *.p12
 *.mobileprovision
+google-services.json
+GoogleService-Info.plist
+*firebase-service-account*.json
+*service-account*.json

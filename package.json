@@ -35,7 +35,11 @@
     "expo-keep-awake": "*",
     "expo-screen-orientation": "*",
     "lottie-react-native": "*",
-    "react-native-svg": "*"
+    "react-native-svg": "*",
+    "expo-crypto": "*",
+    "expo-dev-client": "*",
+    "react-native-nitro-google-signin": "^2.3.1",
+    "react-native-nitro-modules": "^0.37.0"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",

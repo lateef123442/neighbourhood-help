@@ -3,6 +3,8 @@ import "react-native-url-polyfill/auto";
 import { AppState, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient, type User } from "@supabase/supabase-js";
+import * as Crypto from "expo-crypto";
+import { GoogleOneTapSignIn, isCancelledResponse, isNoSavedCredentialFoundResponse, isSuccessResponse } from "react-native-nitro-google-signin";
 
 export interface CustomerAuthInput { name: string; email: string; phone: string; area: string; address: string; howHeardAboutUs?: string; accountType?: "customer" | "helper"; latitude?: number; longitude?: number; }
 export interface AuthenticatedProfile { id: string; name: string; email: string; phone: string; area: string; address: string; accountType: "customer" | "helper"; }
@@ -33,10 +35,10 @@ function mapAuthUser(user: User): AuthenticatedProfile {
   const metadata = user.user_metadata ?? {};
   return {
     id: user.id,
-    name: typeof metadata.display_name === "string" ? metadata.display_name : (user.email?.split("@")[0] ?? "Neighbour"),
+    name: typeof metadata.display_name === "string" ? metadata.display_name : (typeof metadata.full_name === "string" ? metadata.full_name : (typeof metadata.name === "string" ? metadata.name : (user.email?.split("@")[0] ?? "Neighbour"))),
     email: user.email ?? "",
     phone: typeof metadata.phone_e164 === "string" ? metadata.phone_e164 : "",
-    area: typeof metadata.default_area === "string" ? metadata.default_area : "Yaba",
+    area: typeof metadata.default_area === "string" ? metadata.default_area : "",
     address: typeof metadata.address_line === "string" ? metadata.address_line : "",
     accountType: metadata.account_type === "helper" ? "helper" : "customer",
   };
@@ -62,6 +64,43 @@ export async function signInCustomer(email: string, password: string): Promise<A
   const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
   if (error) throw error;
   if (!data.user) throw new Error("Supabase did not return an account. Please try again.");
+  return mapAuthUser(data.user);
+}
+
+/** Native Google sign-in for Android/iOS development and production builds. */
+export async function signInWithGoogle(): Promise<AuthenticatedProfile> {
+  const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim();
+  if (!webClientId) {
+    throw new Error("Google sign-in is not configured yet. Add EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID to the app build environment first.");
+  }
+
+  // Supabase expects the raw nonce; Google receives its SHA-256 hex digest.
+  const randomBytes = await Crypto.getRandomBytesAsync(32);
+  const rawNonce = Array.from(randomBytes, (value) => value.toString(16).padStart(2, "0")).join("");
+  const hashedNonce = await Crypto.digestStringAsync(
+    Crypto.CryptoDigestAlgorithm.SHA256,
+    rawNonce,
+    { encoding: Crypto.CryptoEncoding.HEX },
+  );
+
+  GoogleOneTapSignIn.configure({ webClientId, nonce: hashedNonce });
+  await GoogleOneTapSignIn.checkPlayServices();
+
+  let response = await GoogleOneTapSignIn.signIn();
+  if (isNoSavedCredentialFoundResponse(response)) response = await GoogleOneTapSignIn.createAccount();
+  if (isNoSavedCredentialFoundResponse(response)) response = await GoogleOneTapSignIn.presentExplicitSignIn();
+  if (isCancelledResponse(response)) throw new Error("Google sign-in was cancelled.");
+  if (!isSuccessResponse(response) || !response.data.idToken) {
+    throw new Error("Google did not return a valid sign-in token. Please try again.");
+  }
+
+  const { data, error } = await supabase.auth.signInWithIdToken({
+    provider: "google",
+    token: response.data.idToken,
+    nonce: rawNonce,
+  });
+  if (error) throw error;
+  if (!data.user) throw new Error("Supabase did not return an account after Google sign-in.");
   return mapAuthUser(data.user);
 }
 
