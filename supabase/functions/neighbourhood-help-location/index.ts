@@ -20,7 +20,7 @@ const uuid = (value: unknown) => typeof value === "string"
 const ACTIVE_ASSIGNMENT_STATES = ["assigned", "on_the_way", "in_progress"];
 const ACTIVE_REQUEST_STATES = ["assigned", "on_the_way", "in_progress"];
 const CONSENT_VERSION = "neighbourhood-help-location-v1";
-const LOCATION_TTL_MS = 5 * 60 * 1000;
+const LOCATION_TTL_MS = 24 * 60 * 60 * 1000;
 const MIN_UPDATE_INTERVAL_MS = 5_000;
 
 type PointInput = { latitude: unknown; longitude: unknown; accuracyM?: unknown };
@@ -45,7 +45,7 @@ function pointValues(input: PointInput) {
 async function insertLocation(sessionId: string, input: PointInput) {
   const { error } = await db.from("location_updates").insert({ session_id: sessionId, ...pointValues(input) });
   if (error) throw error;
-  // Remove expired rows from this session as new points arrive.
+  // Keep a short, request-scoped route breadcrumb for operations and customer support; the database retention job removes points after 24 hours.
   await db.from("location_updates").delete().eq("session_id", sessionId).lt("expires_at", new Date().toISOString());
 }
 async function getActiveAssignment(requestId: string, helperId: string) {

@@ -75,6 +75,160 @@ Deno.serve(async (request: Request) => {
         support_contact: settings.data?.setting_value ?? { phone_e164: null },
       } });
     }
+
+    if (action === "jobs") {
+      if (!requireRole(actor.roles, ["operations_admin"])) return fail("ADMIN_ACCESS_REQUIRED", "An operations administrator account is required.", 403);
+      const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const fields = "id,customer_id,service_id,area_id,task_title,description,address_snapshot,scheduled_at,status,payment_state,customer_latitude,customer_longitude,agreed_price_minor,agreed_currency,created_at,updated_at,completed_at,cancelled_at,services(name),areas(name)";
+      const [active, completed, cancelled] = await Promise.all([
+        db.from("service_requests").select(fields).in("status", ["matching","assigned","on_the_way","in_progress","awaiting_confirmation"]).order("created_at", { ascending: false }).limit(150),
+        db.from("service_requests").select(fields).eq("status", "completed").gte("completed_at", cutoff).order("completed_at", { ascending: false }).limit(30),
+        db.from("service_requests").select(fields).eq("status", "cancelled").gte("cancelled_at", cutoff).order("cancelled_at", { ascending: false }).limit(20),
+      ]);
+      if (active.error || completed.error || cancelled.error) return fail("ADMIN_JOBS_UNAVAILABLE", "Service jobs could not be loaded.", 503);
+      const requestMap = new Map<string, Record<string, any>>();
+      for (const row of [...(active.data ?? []), ...(completed.data ?? []), ...(cancelled.data ?? [])] as Array<Record<string, any>>) requestMap.set(row.id, row);
+      const rows = Array.from(requestMap.values()).sort((a,b) => Date.parse(b.created_at) - Date.parse(a.created_at)).slice(0,200);
+      if (!rows.length) return json({ data: [] });
+      const requestIds = rows.map((row) => row.id);
+      const customerIds = Array.from(new Set(rows.map((row) => row.customer_id)));
+      const [assignments, customerProfiles, customerUsers, sessions] = await Promise.all([
+        db.from("assignments").select("request_id,helper_id,status,assigned_at,ended_at").in("request_id", requestIds).order("assigned_at", { ascending: false }),
+        db.from("customer_profiles").select("user_id,display_name").in("user_id", customerIds),
+        db.from("users").select("id,phone_e164").in("id", customerIds),
+        db.from("location_sessions").select("id,request_id,helper_id,started_at,stopped_at").in("request_id", requestIds).order("started_at", { ascending: false }),
+      ]);
+      if (assignments.error || customerProfiles.error || customerUsers.error || sessions.error) return fail("ADMIN_JOBS_UNAVAILABLE", "Job participants or location sessions could not be loaded.", 503);
+      const assignmentByRequest = new Map<string, Record<string, any>>();
+      for (const item of assignments.data ?? []) if (!assignmentByRequest.has(item.request_id)) assignmentByRequest.set(item.request_id, item);
+      const helperIds = Array.from(new Set(Array.from(assignmentByRequest.values()).map((item) => item.helper_id)));
+      const [helperProfiles, helperUsers] = await Promise.all([
+        helperIds.length ? db.from("helper_profiles").select("user_id,public_name,approval_state").in("user_id", helperIds) : Promise.resolve({ data: [], error: null }),
+        helperIds.length ? db.from("users").select("id,phone_e164").in("id", helperIds) : Promise.resolve({ data: [], error: null }),
+      ]);
+      if (helperProfiles.error || helperUsers.error) return fail("ADMIN_JOBS_UNAVAILABLE", "Helper contact details could not be loaded.", 503);
+      const sessionByRequest = new Map<string, Record<string, any>>();
+      for (const item of sessions.data ?? []) {
+        const assignment = assignmentByRequest.get(item.request_id);
+        if (assignment && assignment.helper_id === item.helper_id && !sessionByRequest.has(item.request_id)) sessionByRequest.set(item.request_id, item);
+      }
+      const sessionIds = Array.from(new Set(Array.from(sessionByRequest.values()).map((item) => item.id)));
+      const now = new Date().toISOString();
+      const { data: points, error: pointsError } = sessionIds.length
+        ? await db.from("location_updates").select("session_id,latitude,longitude,accuracy_m,recorded_at,expires_at").in("session_id", sessionIds).gt("expires_at", now).order("recorded_at", { ascending: false }).limit(10000)
+        : { data: [], error: null };
+      if (pointsError) return fail("ADMIN_LOCATION_UNAVAILABLE", "Recent route positions could not be loaded.", 503);
+      const latestBySession = new Map<string, Record<string, any>>();
+      for (const point of points ?? []) if (!latestBySession.has(point.session_id)) latestBySession.set(point.session_id, point);
+      const customers = new Map((customerProfiles.data ?? []).map((item: Record<string, any>) => [item.user_id, item]));
+      const customerPhones = new Map((customerUsers.data ?? []).map((item: Record<string, any>) => [item.id, item.phone_e164]));
+      const helpers = new Map((helperProfiles.data ?? []).map((item: Record<string, any>) => [item.user_id, item]));
+      const helperPhones = new Map((helperUsers.data ?? []).map((item: Record<string, any>) => [item.id, item.phone_e164]));
+      return json({ data: rows.map((row) => {
+        const assignment = assignmentByRequest.get(row.id);
+        const session = sessionByRequest.get(row.id);
+        const point = session ? latestBySession.get(session.id) : null;
+        const customer = customers.get(row.customer_id);
+        const helper = assignment ? helpers.get(assignment.helper_id) : null;
+        return {
+          ...row,
+          service_name: row.services?.name ?? row.task_title,
+          area_name: row.areas?.name ?? null,
+          customer_name: customer?.display_name ?? "Customer",
+          customer_phone: customerPhones.get(row.customer_id) ?? null,
+          assignment: assignment ? { helper_id: assignment.helper_id, status: assignment.status, assigned_at: assignment.assigned_at } : null,
+          helper_name: helper?.public_name ?? null,
+          helper_phone: assignment ? helperPhones.get(assignment.helper_id) ?? null : null,
+          location_session_started_at: session?.started_at ?? null,
+          location_session_stopped_at: session?.stopped_at ?? null,
+          location_is_live: Boolean(session && !session.stopped_at && point && Date.now() - Date.parse(point.recorded_at) < 90000),
+          latest_location: point ? { latitude: Number(point.latitude), longitude: Number(point.longitude), accuracy_m: point.accuracy_m, recorded_at: point.recorded_at } : null,
+          has_route_history: Boolean(session && point),
+        };
+      }) });
+    }
+    if (action === "tracking") {
+      if (!requireRole(actor.roles, ["operations_admin"])) return fail("ADMIN_ACCESS_REQUIRED", "An operations administrator account is required.", 403);
+      const requestId = urlObj.searchParams.get("requestId");
+      if (!isUuid(requestId)) return fail("INVALID_REQUEST_ID", "A valid service request ID is required.");
+      const { data: job, error: jobError } = await db.from("service_requests")
+        .select("id,customer_id,service_id,area_id,task_title,description,address_snapshot,scheduled_at,status,payment_state,customer_latitude,customer_longitude,agreed_price_minor,agreed_currency,created_at,updated_at,completed_at,cancelled_at,services(name),areas(name)")
+        .eq("id", requestId).maybeSingle();
+      if (jobError) return fail("ADMIN_TRACKING_UNAVAILABLE", "The service request could not be loaded.", 503);
+      if (!job) return fail("REQUEST_NOT_FOUND", "This service request was not found.", 404);
+      const [assignmentResult, customerProfileResult, customerUserResult, sessionResult] = await Promise.all([
+        db.from("assignments").select("id,helper_id,status,assigned_at,ended_at").eq("request_id", requestId).order("assigned_at", { ascending: false }).limit(1).maybeSingle(),
+        db.from("customer_profiles").select("display_name").eq("user_id", job.customer_id).maybeSingle(),
+        db.from("users").select("phone_e164").eq("id", job.customer_id).maybeSingle(),
+        db.from("location_sessions").select("id,helper_id,started_at,stopped_at,consent_version").eq("request_id", requestId).order("started_at", { ascending: false }).limit(1).maybeSingle(),
+      ]);
+      if (assignmentResult.error || customerProfileResult.error || customerUserResult.error || sessionResult.error) return fail("ADMIN_TRACKING_UNAVAILABLE", "Tracking participants could not be loaded.", 503);
+      const assignment = assignmentResult.data;
+      const session = sessionResult.data;
+      let helper: Record<string, any> | null = null;
+      let helperPhone: string | null = null;
+      if (assignment) {
+        const [profileResult, userResult] = await Promise.all([
+          db.from("helper_profiles").select("public_name,approval_state").eq("user_id", assignment.helper_id).maybeSingle(),
+          db.from("users").select("phone_e164").eq("id", assignment.helper_id).maybeSingle(),
+        ]);
+        if (profileResult.error || userResult.error) return fail("ADMIN_TRACKING_UNAVAILABLE", "The assigned helper could not be loaded.", 503);
+        helper = profileResult.data;
+        helperPhone = userResult.data?.phone_e164 ?? null;
+      }
+      const { data: routePoints, error: routeError } = session
+        ? await db.from("location_updates").select("latitude,longitude,accuracy_m,recorded_at,expires_at").eq("session_id", session.id).gt("expires_at", new Date().toISOString()).order("recorded_at", { ascending: true }).limit(1800)
+        : { data: [], error: null };
+      if (routeError) return fail("ADMIN_TRACKING_UNAVAILABLE", "The consented route history could not be loaded.", 503);
+      const points = (routePoints ?? []).map((point: Record<string, any>) => ({
+        latitude: Number(point.latitude), longitude: Number(point.longitude),
+        accuracy_m: point.accuracy_m === null ? null : Number(point.accuracy_m),
+        recorded_at: point.recorded_at,
+      }));
+      const latest = points.length ? points[points.length - 1] : null;
+      const address = job.address_snapshot && typeof job.address_snapshot === "object" ? job.address_snapshot : {};
+      return json({ data: {
+        request: {
+          id: job.id, task_title: job.task_title, description: job.description,
+          service_name: job.services?.name ?? job.task_title, area_name: job.areas?.name ?? null,
+          status: job.status, payment_state: job.payment_state, scheduled_at: job.scheduled_at,
+          created_at: job.created_at, completed_at: job.completed_at, cancelled_at: job.cancelled_at,
+          agreed_price_minor: job.agreed_price_minor, agreed_currency: job.agreed_currency,
+        },
+        customer: {
+          name: customerProfileResult.data?.display_name ?? "Customer",
+          phone: customerUserResult.data?.phone_e164 ?? null,
+          address,
+          latitude: job.customer_latitude === null ? null : Number(job.customer_latitude),
+          longitude: job.customer_longitude === null ? null : Number(job.customer_longitude),
+        },
+        helper: helper ? {
+          id: assignment.helper_id, name: helper.public_name, phone: helperPhone,
+          approval_state: helper.approval_state,
+          assignment_status: assignment.status, assigned_at: assignment.assigned_at,
+        } : null,
+        tracking: {
+          consented: Boolean(session?.consent_version),
+          started_at: session?.started_at ?? null,
+          stopped_at: session?.stopped_at ?? null,
+          is_live: Boolean(session && !session.stopped_at && latest && Date.now() - Date.parse(latest.recorded_at) < 90000),
+          last_seen_at: latest?.recorded_at ?? null,
+          point_count: points.length,
+        },
+        route_points: points,
+      } });
+    }
+    if (action === "payments") {
+      if (!requireRole(actor.roles, ["operations_admin"])) return fail("ADMIN_ACCESS_REQUIRED", "An operations administrator account is required.", 403);
+      const [intents, refunds, payouts] = await Promise.all([
+        db.from("payment_intents").select("id,request_id,customer_id,provider,provider_reference,amount_minor,currency,status,created_at,updated_at,paid_at").order("created_at", { ascending: false }).limit(200),
+        db.from("refunds").select("id,payment_intent_id,amount_minor,reason_code,status,provider_reference,created_at").order("created_at", { ascending: false }).limit(100),
+        db.from("helper_payouts").select("id,helper_id,request_id,gross_minor,fee_minor,net_minor,currency,status,provider_reference,created_at,updated_at").order("created_at", { ascending: false }).limit(100),
+      ]);
+      if (intents.error || refunds.error || payouts.error) return fail("ADMIN_PAYMENTS_UNAVAILABLE", "Payment, refund and payout records could not be loaded.", 503);
+      return json({ data: { payments: intents.data ?? [], refunds: refunds.data ?? [], payouts: payouts.data ?? [] } });
+    }
+
     if (action === "support") {
       if (!requireRole(actor.roles, ["support_agent", "operations_admin"])) return fail("SUPPORT_ACCESS_REQUIRED", "A support-agent account is required.", 403);
       let caseQuery = db.from("support_cases").select("id,customer_id,request_id,category,priority,status,assigned_agent_id,created_at,updated_at").order("updated_at", { ascending: false }).limit(100);
@@ -82,11 +236,22 @@ Deno.serve(async (request: Request) => {
       const { data: cases, error: casesError } = await caseQuery;
       if (casesError) return fail("SUPPORT_QUEUE_UNAVAILABLE", "Support cases could not be loaded.", 503);
       const ids = (cases ?? []).map((item: { id: string }) => item.id);
-      const { data: messages, error: messagesError } = ids.length
-        ? await db.from("support_messages").select("id,case_id,author_id,body,created_at").in("case_id", ids).order("created_at", { ascending: true }).limit(1500)
-        : { data: [], error: null };
-      if (messagesError) return fail("SUPPORT_MESSAGES_UNAVAILABLE", "Support conversations could not be loaded.", 503);
-      return json({ data: { support_cases: cases ?? [], support_messages: messages ?? [] } });
+      const customerIds = Array.from(new Set((cases ?? []).map((item: Record<string, any>) => item.customer_id)));
+      const [messagesResult, profilesResult, usersResult] = await Promise.all([
+        ids.length
+          ? db.from("support_messages").select("id,case_id,author_id,body,created_at").in("case_id", ids).order("created_at", { ascending: true }).limit(1500)
+          : Promise.resolve({ data: [], error: null }),
+        customerIds.length ? db.from("customer_profiles").select("user_id,display_name").in("user_id", customerIds) : Promise.resolve({ data: [], error: null }),
+        customerIds.length ? db.from("users").select("id,phone_e164").in("id", customerIds) : Promise.resolve({ data: [], error: null }),
+      ]);
+      if (messagesResult.error || profilesResult.error || usersResult.error) return fail("SUPPORT_MESSAGES_UNAVAILABLE", "Support conversations could not be loaded.", 503);
+      const customerNames = new Map((profilesResult.data ?? []).map((item: Record<string, any>) => [item.user_id, item.display_name]));
+      const customerPhones = new Map((usersResult.data ?? []).map((item: Record<string, any>) => [item.id, item.phone_e164]));
+      const enrichedCases = (cases ?? []).map((item: Record<string, any>) => ({
+        ...item, customer_name: customerNames.get(item.customer_id) ?? "Customer",
+        customer_phone: customerPhones.get(item.customer_id) ?? null,
+      }));
+      return json({ data: { support_cases: enrichedCases, support_messages: messagesResult.data ?? [] } });
     }
     return fail("NOT_FOUND", "This admin route does not exist.", 404);
   }
@@ -136,6 +301,25 @@ Deno.serve(async (request: Request) => {
     if (!isUuid(input.quoteId) || !["approved", "rejected"].includes(String(input.decision))) return fail("INVALID_QUOTE_DECISION", "Choose approve or reject for this quote.");
     return await runRpc("customer_respond_service_quote", { p_customer_id: actor.id, p_quote_id: input.quoteId, p_decision: input.decision });
   }
+
+  if (action === "claim_support") {
+    if (!requireRole(actor.roles, ["support_agent", "operations_admin"])) return fail("SUPPORT_ACCESS_REQUIRED", "A support-agent account is required.", 403);
+    if (!isUuid(input.caseId)) return fail("INVALID_SUPPORT_CASE_INPUT", "Choose a valid complaint case.");
+    const { data: claimed, error } = await db.from("support_cases")
+      .update({ assigned_agent_id: actor.id, status: "in_progress", updated_at: new Date().toISOString() })
+      .eq("id", input.caseId)
+      .or("assigned_agent_id.is.null,assigned_agent_id.eq." + actor.id)
+      .select("id,customer_id,request_id,category,priority,status,assigned_agent_id,created_at,updated_at")
+      .maybeSingle();
+    if (error) return fail("SUPPORT_CASE_CLAIM_FAILED", "The complaint could not be assigned to this account.", 503);
+    if (!claimed) return fail("SUPPORT_CASE_ALREADY_ASSIGNED", "Another support agent already owns this complaint.", 409);
+    await db.from("audit_events").insert({
+      actor_id: actor.id, action: "support.case_claimed", resource_type: "support_case",
+      resource_id: claimed.id, reason_code: "staff_claimed_case",
+    });
+    return json({ data: claimed });
+  }
+
   if (action === "reply_support") {
     if (!requireRole(actor.roles, ["support_agent", "operations_admin"])) return fail("SUPPORT_ACCESS_REQUIRED", "A support-agent account is required.", 403);
     if (!isUuid(input.caseId) || !safeText(input.message, 1, 5000)) return fail("INVALID_SUPPORT_MESSAGE_INPUT", "Enter a message of up to 5,000 characters.");
