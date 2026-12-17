@@ -218,14 +218,11 @@ export async function cancelCustomerRequest(requestId: string): Promise<void> {
 
 export interface RemoteHelperApplication {
   id: string; status: string; full_name: string; phone_e164: string;
+  whatsapp_e164?: string | null; nin_last4?: string | null; manual_nin_status?: string | null;
+  phone_verified_at?: string | null; nin_last_viewed_at?: string | null; review_due_at?: string | null;
   availability_preference: boolean; consent_version?: string; submitted_at?: string | null;
   reviewed_at?: string | null; decision_reason_code?: string | null;
   services: string[]; areas: string[]; evidence_count?: number; evidence_upload_enabled?: boolean;
-  whatsapp_e164?: string | null;
-  nin_last4?: string | null;
-  manual_nin_status?: string | null;
-  phone_verified_at?: string | null;
-  review_due_at?: string | null;
 }
 
 async function authenticatedHelperApplicationFetch(method: "GET" | "POST", body?: unknown): Promise<unknown> {
@@ -261,6 +258,289 @@ export async function submitHelperApplication(input: {
 }
 
 
+export type HelperEvidenceKind = "profile_photo" | "identity_front" | "identity_back";
+export interface RemoteHelperEvidence {
+  id: string;
+  kind: HelperEvidenceKind;
+  mime_type: string;
+  byte_size: number;
+  scan_state: "quarantined" | "clean" | "rejected";
+  review_state: "pending" | "accepted" | "rejected";
+  created_at: string;
+}
+
+async function authenticatedHelperEvidenceFetch(method: "GET" | "POST", body?: unknown): Promise<unknown> {
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Sign in with a verified customer account to upload verification documents.");
+  const response = await fetch(SUPABASE_URL + "/functions/v1/neighbourhood-help-helper-evidence", {
+    method,
+    headers: {
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+      Authorization: "Bearer " + token,
+      Accept: "application/json",
+      ...(body ? { "Content-Type": "application/json" } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  let payload: { data?: unknown; error?: { code?: string; message?: string } };
+  try { payload = await response.json() as typeof payload; }
+  catch { throw new Error("The private evidence service returned an unreadable response."); }
+  if (!response.ok || payload.error) throw new Error(payload.error?.message ?? "The private evidence service is unavailable.");
+  return payload.data;
+}
+
+export async function getMyHelperEvidence(): Promise<RemoteHelperEvidence[]> {
+  const data = await authenticatedHelperEvidenceFetch("GET");
+  if (!data || typeof data !== "object" || !("evidence" in data)) return [];
+  return (data as { evidence: RemoteHelperEvidence[] }).evidence ?? [];
+}
+
+export async function uploadHelperEvidence(
+  applicationId: string,
+  kind: HelperEvidenceKind,
+  localUri: string,
+): Promise<RemoteHelperEvidence> {
+  const fileResponse = await fetch(localUri);
+  if (!fileResponse.ok) throw new Error("Could not open the selected image on this device.");
+  const file = await fileResponse.blob();
+  if (!file.size || file.size > 8 * 1024 * 1024) throw new Error("Each verification image must be smaller than 8 MB.");
+  const uriWithoutQuery = localUri.split("?")[0].toLowerCase();
+  const mimeType = file.type || (uriWithoutQuery.endsWith(".png") ? "image/png" : uriWithoutQuery.endsWith(".webp") ? "image/webp" : "image/jpeg");
+  if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) throw new Error("Choose a JPG, PNG or WebP image for verification.");
+
+  const prepared = await authenticatedHelperEvidenceFetch("POST", { action: "prepare", applicationId, kind, mimeType });
+  if (!prepared || typeof prepared !== "object" || !("path" in prepared) || !("token" in prepared)) {
+    throw new Error("The server did not prepare a private upload.");
+  }
+  const upload = prepared as { bucket: string; path: string; token: string };
+  const { error: uploadError } = await supabase.storage.from(upload.bucket).uploadToSignedUrl(
+    upload.path,
+    upload.token,
+    file,
+    { contentType: mimeType, upsert: false },
+  );
+  if (uploadError) throw new Error("The private document upload failed. Please retry on a stable connection.");
+
+  const finalized = await authenticatedHelperEvidenceFetch("POST", { action: "finalize", applicationId, kind, path: upload.path, mimeType });
+  if (!finalized || typeof finalized !== "object" || !("id" in finalized)) {
+    throw new Error("The file is private, but the server could not finish its verification record. Contact support before retrying.");
+  }
+  return finalized as RemoteHelperEvidence;
+}
+
+
+export type HelperJobStage = "on_the_way" | "in_progress" | "awaiting_confirmation";
+export interface RemoteHelperOffer {
+  offer_id: string; request_id: string; service_id: string; service_name: string;
+  area: string; task_title: string; description: string; preferred_window: string;
+  scheduled_at: string | null; offered_at: string; expires_at: string;
+  address_snapshot?: { address?: string; area?: string };
+  customer_budget_minor?: number | null; current_offer_minor?: number | null; current_offer_by?: "customer" | "helper" | null; current_offer_message?: string | null;
+}
+export interface RemoteRequestChat {
+  chat_id: string; request_id: string; request_offer_id: string; task_title: string; service_id: string;
+  counterpart_name: string; counterpart_role: "customer" | "helper"; request_status: string;
+  agreed_price_minor: number | null; agreed_currency: string; last_message: string;
+  last_message_type: "text" | "price_offer" | "system"; last_message_at: string;
+  last_sender_id: string | null; created_at: string; actor_role?: "customer" | "helper"; can_send?: boolean;
+}
+export interface RemoteRequestChatMessage {
+  id: string; chat_id: string; sender_id: string | null; message_type: "text" | "price_offer" | "system";
+  body: string; proposal_id: string | null; metadata: Record<string, unknown>; created_at: string;
+}
+export interface RemoteRequestChatThread { chat: RemoteRequestChat; messages: RemoteRequestChatMessage[]; }
+
+export interface RemotePriceProposal {
+  id: string; round_no: number; sender_role: "customer" | "helper"; amount_minor: number;
+  currency: string; message: string; status: "pending" | "countered" | "accepted" | "rejected"; created_at: string;
+}
+export interface RemotePriceNegotiation {
+  request_id: string; customer_budget_minor: number | null; agreed_price_minor: number | null;
+  agreed_currency: string; price_agreed_at: string | null;
+  offers: Array<{ request_offer_id: string; helper_id: string; helper_name: string; expires_at: string; current_proposal: RemotePriceProposal | null }>;
+}
+
+export interface RemoteHelperJob {
+  assignment_id: string; request_id: string;
+  status: "assigned" | "on_the_way" | "in_progress" | "awaiting_confirmation";
+  service_id: string; service_name: string; area: string; task_title: string;
+  description: string; address_snapshot: { address?: string; area?: string };
+  preferred_window: string; scheduled_at: string | null; assigned_at: string;
+  customer_name?: string | null; customer_phone?: string | null;
+  agreed_price_minor?: number | null; agreed_currency?: string | null;
+}
+export interface RemoteHelperWork {
+  availability_state: "online" | "offline" | "busy";
+  offers: RemoteHelperOffer[];
+  jobs: RemoteHelperJob[];
+  generated_at: string;
+}
+
+async function authenticatedFunctionFetch<T>(slug: string, method: "GET" | "POST", body?: unknown): Promise<T> {
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Sign in to use this feature.");
+  const response = await fetch(`${SUPABASE_URL}/functions/v1/${slug}`, {
+    method,
+    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}`, Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  let payload: { data?: T; error?: { code?: string; message?: string } };
+  try { payload = await response.json() as typeof payload; }
+  catch { throw new Error("The service returned an unreadable response."); }
+  if (!response.ok || payload.error) throw new Error(payload.error?.message ?? "The service is unavailable.");
+  return payload.data as T;
+}
+
+export async function getHelperWork(): Promise<RemoteHelperWork> {
+  return authenticatedFunctionFetch<RemoteHelperWork>("neighbourhood-help-helper-jobs", "GET");
+}
+
+export interface RemoteHelperAvailabilitySchedule {
+  days: number[];
+  startTime: string;
+  endTime: string;
+  timezone?: string;
+}
+
+export async function getHelperAvailabilitySchedule(): Promise<RemoteHelperAvailabilitySchedule> {
+  return authenticatedFunctionFetch<RemoteHelperAvailabilitySchedule>("neighbourhood-help-helper-schedule", "GET");
+}
+
+export async function saveHelperAvailabilitySchedule(
+  schedule: RemoteHelperAvailabilitySchedule,
+): Promise<RemoteHelperAvailabilitySchedule> {
+  return authenticatedFunctionFetch<RemoteHelperAvailabilitySchedule>("neighbourhood-help-helper-schedule", "POST", {
+    action: "save", days: schedule.days, startTime: schedule.startTime, endTime: schedule.endTime,
+  });
+}
+
+export async function getRequestPriceNegotiation(requestId: string): Promise<RemotePriceNegotiation> {
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error("Sign in to view price offers.");
+  const response = await fetch(`${SUPABASE_URL}/functions/v1/neighbourhood-help-price-negotiation?requestId=${encodeURIComponent(requestId)}`, {
+    method: "GET", headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}`, Accept: "application/json" },
+  });
+  const payload = await response.json() as { data?: RemotePriceNegotiation; error?: { message?: string } };
+  if (!response.ok || payload.error || !payload.data) throw new Error(payload.error?.message ?? "Price offers could not be loaded.");
+  return payload.data;
+}
+
+export async function sendPriceCounterOffer(requestOfferId: string, amountMinor: number, message = ""): Promise<RemotePriceProposal> {
+  return authenticatedFunctionFetch<RemotePriceProposal>("neighbourhood-help-price-negotiation", "POST", { action: "counter_offer", requestOfferId, amountMinor, message });
+}
+
+export async function acceptNegotiatedPrice(requestOfferId: string): Promise<{ success: boolean; requestId: string; agreedPriceMinor: number; currency: string; assignmentId: string }> {
+  return authenticatedFunctionFetch<{ success: boolean; requestId: string; agreedPriceMinor: number; currency: string; assignmentId: string }>("neighbourhood-help-price-negotiation", "POST", { action: "accept_offer", requestOfferId });
+}
+
+export async function getMyRequestChats(): Promise<RemoteRequestChat[]> {
+  return authenticatedFunctionFetch<RemoteRequestChat[]>("neighbourhood-help-request-chats?list=1", "GET");
+}
+export async function getRequestChat(requestOfferId: string): Promise<RemoteRequestChatThread> {
+  return authenticatedFunctionFetch<RemoteRequestChatThread>("neighbourhood-help-request-chats?requestOfferId=" + encodeURIComponent(requestOfferId), "GET");
+}
+export async function sendRequestChatMessage(chatId: string, message: string): Promise<RemoteRequestChatMessage> {
+  return authenticatedFunctionFetch<RemoteRequestChatMessage>("neighbourhood-help-request-chats", "POST", { action: "send_message", chatId, message });
+}
+export function subscribeToRequestChatMessages(chatId: string, onInsert: (message: RemoteRequestChatMessage) => void): () => void {
+  const channel = supabase.channel("neighbourhood-help-chat-" + chatId)
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "request_chat_messages", filter: "chat_id=eq." + chatId },
+      (payload) => onInsert(payload.new as RemoteRequestChatMessage))
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "request_chat_messages", filter: "chat_id=eq." + chatId },
+      (payload) => onInsert(payload.new as RemoteRequestChatMessage))
+    .subscribe();
+  return () => { void supabase.removeChannel(channel); };
+}
+
+export interface RemoteRequestLiveLocation {
+  latitude: number;
+  longitude: number;
+  accuracy_m: number | null;
+  recorded_at: string;
+  expires_at: string;
+}
+const LIVE_LOCATION_CONSENT_VERSION = "neighbourhood-help-location-v1";
+
+export async function startRequestLocationSharing(
+  requestId: string,
+  point: { latitude: number; longitude: number; accuracyM?: number | null },
+): Promise<void> {
+  await authenticatedFunctionFetch("neighbourhood-help-location", "POST", {
+    action: "start_tracking", requestId, ...point, consentVersion: LIVE_LOCATION_CONSENT_VERSION,
+  });
+}
+export async function publishRequestLocation(
+  requestId: string,
+  point: { latitude: number; longitude: number; accuracyM?: number | null },
+): Promise<void> {
+  await authenticatedFunctionFetch("neighbourhood-help-location", "POST", {
+    action: "update_location", requestId, ...point,
+  });
+}
+export async function stopRequestLocationSharing(requestId: string): Promise<void> {
+  await authenticatedFunctionFetch("neighbourhood-help-location", "POST", {
+    action: "stop_tracking", requestId,
+  });
+}
+export async function getRequestLiveLocation(requestId: string): Promise<RemoteRequestLiveLocation | null> {
+  return authenticatedFunctionFetch<RemoteRequestLiveLocation | null>(
+    "neighbourhood-help-location?requestId=" + encodeURIComponent(requestId), "GET",
+  );
+}
+
+export async function setHelperAvailability(available: boolean, location?: { latitude: number; longitude: number }): Promise<{ availability_state: "online" | "offline" | "busy" }> {
+  if (available && (!location || !Number.isFinite(location.latitude) || !Number.isFinite(location.longitude))) {
+    throw new Error("Allow location access before going online so nearby jobs can be matched to you.");
+  }
+  return authenticatedFunctionFetch("neighbourhood-help-helper-jobs", "POST", {
+    action: "set_availability", available,
+    ...(location ? { latitude: location.latitude, longitude: location.longitude } : {}),
+  });
+}
+
+export async function sendHelperLocationHeartbeat(location: { latitude: number; longitude: number }): Promise<{ accepted: boolean; reason?: string }> {
+  return authenticatedFunctionFetch("neighbourhood-help-helper-jobs", "POST", {
+    action: "location_heartbeat", latitude: location.latitude, longitude: location.longitude,
+  });
+}
+
+export async function respondToHelperOffer(offerId: string, accept: boolean): Promise<{ success: boolean; status?: string; assignmentId?: string; requestId?: string }> {
+  return authenticatedFunctionFetch("neighbourhood-help-helper-jobs", "POST", { action: "respond_offer", offerId, accept });
+}
+
+export async function updateHelperJobStatus(requestId: string, nextStatus: HelperJobStage): Promise<{ success: boolean; requestId: string; status: string }> {
+  return authenticatedFunctionFetch("neighbourhood-help-helper-jobs", "POST", { action: "update_job_status", requestId, nextStatus });
+}
+
+export async function confirmHelperJobCompletion(requestId: string, code: string): Promise<{ success: boolean; requestId: string; status: string }> {
+  return authenticatedFunctionFetch("neighbourhood-help-helper-jobs", "POST", { action: "confirm_completion", requestId, code });
+}
+
+export async function issueCustomerCompletionCode(requestId: string): Promise<{ requestId: string; code: string; expiresAt: string }> {
+  return authenticatedRequestFetch("POST", { action: "issue_completion_code", requestId }) as Promise<{ requestId: string; code: string; expiresAt: string }>;
+}
+
+export interface RemoteReviewEvidence extends RemoteHelperEvidence { application_id: string; }
+export interface RemoteReviewApplication {
+  id: string; status: string; full_name: string; email: string; phone_e164: string | null;
+  whatsapp_e164: string | null; nin_last4: string | null; manual_nin_status: string;
+  nin_last_viewed_at: string | null; phone_verified_at: string | null; review_due_at: string | null;
+  availability_preference: boolean; submitted_at: string | null; created_at: string;
+  services: Array<{ id: string; name: string }>;
+  areas: string[];
+  evidence: RemoteReviewEvidence[];
+}
+export interface RemoteReviewQueue { applications: RemoteReviewApplication[]; generated_at: string; }
+
+export async function getVerificationReviewQueue(): Promise<RemoteReviewQueue> {
+  return authenticatedFunctionFetch<RemoteReviewQueue>("neighbourhood-help-verification-review", "GET");
+}
 export async function revealHelperApplicationNin(applicationId: string): Promise<{
   application_id: string; nin_number: string; nin_last4: string; whatsapp_e164: string;
 }> {
@@ -274,26 +554,6 @@ export async function markHelperContactVerified(applicationId: string): Promise<
   return authenticatedFunctionFetch("neighbourhood-help-verification-review", "POST", {
     action: "contact-verified", applicationId,
   });
-}
-
-export interface RemoteReviewEvidence extends RemoteHelperEvidence { application_id: string; }
-export interface RemoteReviewApplication {
-  id: string; status: string; full_name: string; email: string; phone_e164: string | null;
-  availability_preference: boolean; submitted_at: string | null; created_at: string;
-  services: Array<{ id: string; name: string }>;
-  areas: string[];
-  evidence: RemoteReviewEvidence[];
-  whatsapp_e164: string | null;
-  nin_last4: string | null;
-  manual_nin_status: string;
-  nin_last_viewed_at: string | null;
-  phone_verified_at: string | null;
-  review_due_at: string | null;
-}
-export interface RemoteReviewQueue { applications: RemoteReviewApplication[]; generated_at: string; }
-
-export async function getVerificationReviewQueue(): Promise<RemoteReviewQueue> {
-  return authenticatedFunctionFetch<RemoteReviewQueue>("neighbourhood-help-verification-review", "GET");
 }
 
 export async function getReviewerEvidenceLink(evidenceId: string): Promise<{ evidenceId: string; signedUrl: string; expiresInSeconds: number }> {
