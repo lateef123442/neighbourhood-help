@@ -25,11 +25,11 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, requestPasswordReset, updateMyPassword, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, startHelperNinVerification as startHelperNinVerificationSession, reportHelperNinVerificationSubmitted, abandonHelperNinVerification as abandonHelperNinVerificationSession, getHelperWork, setHelperAvailability, sendHelperLocationHeartbeat, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, getHelperAvailabilitySchedule, saveHelperAvailabilitySchedule, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, getMyHelperSupport, createHelperSupportCase, sendHelperSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signOutCustomer, signUpCustomer, requestPasswordReset, updateMyPassword, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, startHelperNinVerification as startHelperNinVerificationSession, reportHelperNinVerificationSubmitted, abandonHelperNinVerification as abandonHelperNinVerificationSession, getHelperWork, setHelperAvailability, sendHelperLocationHeartbeat, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, getHelperAvailabilitySchedule, saveHelperAvailabilitySchedule, startHelperPhoneVerification, confirmHelperPhoneVerification, getMyCustomerWorkflows, saveMyCustomerAddress, setMyCustomerAddressDefault, deleteMyCustomerAddress, updateMyCustomerProfile, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, getMyHelperSupport, createHelperSupportCase, sendHelperSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import { SmileNinVerification, type HelperNinVerificationSession } from "./src/native/SmileNinVerification";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
-import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, RemotePriceNegotiation, RemoteRequestChat, RemoteRequestChatMessage, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemoteHelperSupportData, RemotePrivacyRequest, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage } from "./src/native/api";
+import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, RemotePriceNegotiation, RemoteRequestChat, RemoteRequestChatMessage, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemoteHelperSupportData, RemotePrivacyRequest, RemoteCustomerAddress, RemoteServiceArea, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage } from "./src/native/api";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -477,6 +477,8 @@ function NativeApp() {
   const [messageFilter, setMessageFilter] = useState<"all" | "chats" | "support">("all");
   const [supportTopicDraft, setSupportTopicDraft] = useState("");
   const [currentAuthUserId, setCurrentAuthUserId] = useState<string | null>(null);
+  const [customerAddressRecords, setCustomerAddressRecords] = useState<RemoteCustomerAddress[]>([]);
+  const [customerServiceAreas, setCustomerServiceAreas] = useState<RemoteServiceArea[]>([]);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const expoPushTokenRef = useRef<string | null>(null);
 
@@ -517,6 +519,34 @@ function NativeApp() {
     return () => subscription.remove();
   }, [loaded, state.entryCompleted, state.mode, view, returnTab, requestChatReturnView]);
 
+
+  const refreshCustomerAddressState = async () => {
+    const workflows = await getMyCustomerWorkflows();
+    const records = workflows.saved_addresses ?? [];
+    setCustomerAddressRecords(records);
+    setCustomerServiceAreas(workflows.service_areas ?? []);
+    setState((previous) => ({
+      ...previous,
+      savedAddresses: records.map((item) => item.address_line),
+      customerName: workflows.customer_profile?.display_name || previous.customerName,
+      phone: workflows.customer_profile?.phone_e164 ?? previous.phone,
+    }));
+  };
+  const persistCustomerAddress = async (input: {
+    addressId?: string | null; label?: string | null; addressLine: string; area: string;
+    instructions?: string | null; isDefault?: boolean;
+  }) => {
+    await saveMyCustomerAddress(input);
+    await refreshCustomerAddressState();
+  };
+  const makeCustomerAddressDefault = async (addressId: string) => {
+    await setMyCustomerAddressDefault(addressId);
+    await refreshCustomerAddressState();
+  };
+  const removeCustomerAddress = async (addressId: string) => {
+    await deleteMyCustomerAddress(addressId);
+    await refreshCustomerAddressState();
+  };
 
   const currentHelper = state.helperProfile ?? HELPERS.find((item) => item.id === CURRENT_HELPER_ID) ?? HELPERS[0];
   const selectedRequest = state.requests.find((item) => item.id === selectedRequestId) ?? null;
@@ -568,6 +598,14 @@ function NativeApp() {
           }
           try {
             const workflows = await getMyCustomerWorkflows();
+            setCustomerAddressRecords(workflows.saved_addresses ?? []);
+            setCustomerServiceAreas(workflows.service_areas ?? []);
+            restoredState = {
+              ...restoredState,
+              savedAddresses: (workflows.saved_addresses ?? []).map((item) => item.address_line),
+              customerName: workflows.customer_profile?.display_name || restoredState.customerName,
+              phone: workflows.customer_profile?.phone_e164 ?? restoredState.phone,
+            };
             const remoteRoutines: Routine[] = workflows.routines.map((item) => ({
               id: item.id, serviceId: item.service_id, title: item.title, address: item.address ?? "",
               frequency: item.frequency as Routine["frequency"], nextDate: new Date(item.next_run_at).toLocaleDateString("en-NG"),
@@ -1026,6 +1064,14 @@ function NativeApp() {
       }
       try {
         const workflows = await getMyCustomerWorkflows();
+        setCustomerAddressRecords(workflows.saved_addresses ?? []);
+        setCustomerServiceAreas(workflows.service_areas ?? []);
+        setState((previous) => ({
+          ...previous,
+          savedAddresses: (workflows.saved_addresses ?? []).map((item) => item.address_line),
+          customerName: workflows.customer_profile?.display_name || previous.customerName,
+          phone: workflows.customer_profile?.phone_e164 ?? previous.phone,
+        }));
         const routines: Routine[] = workflows.routines.map((item) => ({
           id: item.id, serviceId: item.service_id, title: item.title, address: item.address ?? "",
           frequency: item.frequency as Routine["frequency"], nextDate: new Date(item.next_run_at).toLocaleDateString("en-NG"),
@@ -1285,7 +1331,10 @@ function NativeApp() {
         expoPushTokenRef.current = null;
       }
       void signOutCustomer().catch((error) => console.warn("Supabase sign-out failed", error));
-      setState((previous) => ({ ...previous, entryCompleted: false, mode: "customer" }));
+      setCurrentAuthUserId(null);
+      setCustomerAddressRecords([]);
+      setCustomerServiceAreas([]);
+      setState((previous) => ({ ...previous, entryCompleted: false, mode: "customer", savedAddresses: [] }));
       setView("home");
       setTrackingEnabled(false);
       setTrackingRequestId(null);
@@ -2215,8 +2264,36 @@ function NativeApp() {
     ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={() => { void refreshCustomerRequestStatus(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} negotiation={priceNegotiations[selectedRequest.id] ?? null} negotiationLoading={priceNegotiationLoading} onRefreshNegotiation={() => { void refreshPriceNegotiation(selectedRequest.id); }} onOpenChat={(offerId) => { void openRequestChat(offerId); }} chatOfferId={requestChats.find((chat) => chat.request_id === selectedRequest.id)?.request_offer_id} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} onPay={() => { setReturnTab("requests"); setView("payments"); }} onCallHelper={() => { const phone = selectedRequest.helperPhone; if (!phone) return; void Linking.openURL(`tel:${phone}`).catch(() => Alert.alert("Call unavailable", "Your device could not open the phone dialler.")); }} onSafety={() => { setReturnTab("request-detail"); setView("trust-safety"); }} onMakeRoutine={() => { const title = "Weekly " + serviceFor(selectedRequest.serviceId).shortName.toLowerCase(); startRoutineTemplate(selectedRequest.serviceId, title, "Weekly", selectedRequest.address); }} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onStopLocation={() => stopLocationSharing(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} onSupport={openSupport} />;
   else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onPreferences={() => { setReturnTab("notifications"); setView("notification-settings"); }} onOpenRequest={(request) => openDetail(request, "notifications")} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} remoteNotifications={remoteNotifications} loadingRemote={notificationsLoading} onOpenRemote={(notification) => { void openRemoteNotification(notification); }} onMarkAllRead={() => { void markAllRemoteNotificationsRead(); }} />;
-  else if (view === "addresses") body = <AddressesScreen addresses={state.savedAddresses} onBack={goBack} onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))} onUpdate={(oldAddress, nextAddress) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.map((item) => item === oldAddress ? nextAddress : item) }))} onSetDefault={(address) => setState((previous) => ({ ...previous, savedAddresses: [address, ...previous.savedAddresses.filter((item) => item !== address)] }))} onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))} />;
-  else if (view === "profile-edit") body = <ProfileEditScreen name={displayPersonName(state.customerName)} email={state.email} phone={state.phone} onBack={goBack} onSave={(name, email, phone) => { setState((previous) => ({ ...previous, customerName: name, email, phone })); setView("you"); }} />;
+  else if (view === "addresses") body = <AddressesScreen
+    addresses={state.savedAddresses} records={customerAddressRecords} serviceAreas={customerServiceAreas}
+    isLiveCustomer={Boolean(currentAuthUserId && state.mode === "customer")}
+    onBack={goBack}
+    onAdd={(address) => setState((previous) => ({ ...previous, savedAddresses: [...previous.savedAddresses, address] }))}
+    onUpdate={(oldAddress, nextAddress) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.map((item) => item === oldAddress ? nextAddress : item) }))}
+    onSetDefault={(address) => setState((previous) => ({ ...previous, savedAddresses: [address, ...previous.savedAddresses.filter((item) => item !== address)] }))}
+    onRemove={(address) => setState((previous) => ({ ...previous, savedAddresses: previous.savedAddresses.filter((item) => item !== address) }))}
+    onSaveRemote={persistCustomerAddress} onSetDefaultRemote={makeCustomerAddressDefault} onRemoveRemote={removeCustomerAddress}
+  />;
+  else if (view === "profile-edit") body = <ProfileEditScreen
+    name={displayPersonName(state.customerName)} email={state.email} phone={state.phone}
+    isLiveCustomer={Boolean(currentAuthUserId && state.mode === "customer")}
+    onBack={goBack}
+    onSave={async (name, email, phone) => {
+      if (currentAuthUserId && state.mode === "customer") {
+        const result = await updateMyCustomerProfile({ displayName: name, email, phone });
+        setState((previous) => ({ ...previous, customerName: result.display_name, phone: result.phone_e164 ?? "" }));
+        setView("you");
+        if (result.emailChangeRequested) {
+          Alert.alert("Confirm your new email", "Your name and phone were saved. Supabase has sent a confirmation message to " + result.pendingEmail + ". Your sign-in email stays the same until you confirm it.");
+        } else {
+          Alert.alert("Profile updated", "Your name and phone have been saved to your account.");
+        }
+      } else {
+        setState((previous) => ({ ...previous, customerName: name, email, phone }));
+        setView("you");
+      }
+    }}
+  />;
   else if (view === "helper-profile-edit") body = <HelperProfileEditScreen helper={currentHelper} onBack={goBack} onSave={(profile) => { setState((previous) => ({ ...previous, helperProfile: { ...currentHelper, ...profile } })); setView("you"); Alert.alert("Work profile updated", "Your local helper preview profile has been saved."); }} />;
   else if (view === "application-status" && state.helperApplication) body = <HelperApplicationStatusScreen application={state.helperApplication} onBack={goBack} onEdit={() => setView("helper-application-edit")} onPreviewHelper={previewApprovedHelperDemo} onRefresh={() => { void refreshHelperApplicationStatus(); }} />;
   else if (view === "helper-application-edit") body = <HelperApplicationEditScreen application={state.helperApplication ?? { fullName: displayPersonName(state.customerName), email: state.email, phone: state.phone, services: [], areas: [], available: true, verificationConsent: false, status: "pending", submittedAt: new Date().toISOString() }} initialNinNumber={activeHelperNinNumber} onBack={goBack} onSubmit={submitSignedInHelperApplication} />;
@@ -4082,13 +4159,42 @@ function HelperNotificationsScreen({ onBack, onOpenRequest, offers, requests, he
   </View>;
 }
 
-function AddressesScreen(props: { addresses: string[]; onBack: () => void; onAdd: (address: string) => void; onUpdate: (oldAddress: string, nextAddress: string) => void; onSetDefault: (address: string) => void; onRemove: (address: string) => void }) {
+function AddressesScreen(props: {
+  addresses: string[];
+  records: RemoteCustomerAddress[];
+  serviceAreas: RemoteServiceArea[];
+  isLiveCustomer: boolean;
+  onBack: () => void;
+  onAdd: (address: string) => void;
+  onUpdate: (oldAddress: string, nextAddress: string) => void;
+  onSetDefault: (address: string) => void;
+  onRemove: (address: string) => void;
+  onSaveRemote: (input: { addressId?: string | null; label?: string | null; addressLine: string; area: string; instructions?: string | null }) => Promise<void>;
+  onSetDefaultRemote: (addressId: string) => Promise<void>;
+  onRemoveRemote: (addressId: string) => Promise<void>;
+}) {
   const [address, setAddress] = useState("");
   const [editingAddress, setEditingAddress] = useState<string | null>(null);
+  const [editingRecordId, setEditingRecordId] = useState<string | null>(null);
   const [locationArea, setLocationArea] = useState("");
+  const [areaName, setAreaName] = useState("");
+  const [label, setLabel] = useState("Home");
+  const [instructions, setInstructions] = useState("");
   const [point, setPoint] = useState<{ latitude: number; longitude: number } | null>(null);
   const [locating, setLocating] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [locationDenied, setLocationDenied] = useState(false);
+  const savedItems = props.isLiveCustomer
+    ? props.records
+    : props.addresses.map((addressLine, index) => ({
+        id: "local-" + index, label: index === 0 ? "Home" : index === 1 ? "Work" : "Saved location " + (index + 1),
+        address_line: addressLine, area: null, area_id: "", instructions: null,
+        is_default: index === 0, created_at: "", updated_at: "",
+      }));
+  const resetEditor = () => {
+    setEditingAddress(null); setEditingRecordId(null); setAddress(""); setAreaName("");
+    setLocationArea(""); setLabel("Home"); setInstructions(""); setPoint(null);
+  };
   const useCurrentLocation = async () => {
     if (locating) return;
     setLocating(true);
@@ -4104,24 +4210,56 @@ function AddressesScreen(props: { addresses: string[]; onBack: () => void; onAdd
       if (first) {
         const neighbourhood = first.district || first.subregion || first.name || first.city || first.region || "Current location";
         const city = first.city || first.region || "";
-        const area = city && city.toLowerCase() !== neighbourhood.toLowerCase() ? neighbourhood + ", " + city : neighbourhood;
-        const street = [first.name, first.street, first.district, first.city, first.region].filter((value,index,all): value is string => Boolean(value) && all.indexOf(value) === index).join(", ");
-        setLocationArea(area);
-        setAddress(street || area);
-      } else setLocationArea("Current location");
+        const detectedArea = city && city.toLowerCase() !== neighbourhood.toLowerCase() ? neighbourhood + ", " + city : neighbourhood;
+        const street = [first.name, first.street, first.district, first.city, first.region]
+          .filter((value, index, all): value is string => Boolean(value) && all.indexOf(value) === index).join(", ");
+        setLocationArea(detectedArea);
+        setAddress(street || detectedArea);
+        const supportedArea = props.serviceAreas.find((item) => item.name.toLowerCase() === detectedArea.toLowerCase());
+        setAreaName(supportedArea?.name ?? "");
+      } else {
+        setLocationArea("Current location");
+        setAreaName("");
+      }
     } catch {
       setLocationDenied(true);
       Alert.alert("Location unavailable", "Turn on Location on your phone and try again, or enter the address manually.");
     } finally { setLocating(false); }
   };
-  const saveAddress = () => {
+  const saveAddress = async () => {
     const value = address.trim().replace(/\s+/g, " ");
-    if (value.length < 6) { Alert.alert("Add a fuller address", "Include a house or building number, street and neighbourhood or a nearby landmark."); return; }
-    if (props.addresses.some((item) => item !== editingAddress && item.toLowerCase() === value.toLowerCase())) { Alert.alert("Address already saved", "This address is already in your saved locations."); return; }
-    if (editingAddress) props.onUpdate(editingAddress, value);
-    else props.onAdd(value);
-    setEditingAddress(null);
-    setAddress(""); setLocationArea(""); setPoint(null);
+    if (value.length < 6) { Alert.alert("Add a fuller address", "Include a house or building number, street and a nearby landmark."); return; }
+    if (props.isLiveCustomer && !props.serviceAreas.some((item) => item.name.toLowerCase() === areaName.trim().toLowerCase())) {
+      Alert.alert("Choose a supported area", "Select the neighbourhood where this address is located. Only active Neighbourhood Help service areas can be saved.");
+      return;
+    }
+    if (savedItems.some((item) => item.address_line !== editingAddress && item.address_line.toLowerCase() === value.toLowerCase())) {
+      Alert.alert("Address already saved", "This address is already in your saved locations."); return;
+    }
+    setSaving(true);
+    try {
+      if (props.isLiveCustomer) {
+        await props.onSaveRemote({
+          addressId: editingRecordId, label: label.trim() || "Other",
+          addressLine: value, area: areaName, instructions: instructions.trim() || null,
+        });
+      } else if (editingAddress) props.onUpdate(editingAddress, value);
+      else props.onAdd(value);
+      resetEditor();
+      if (!props.isLiveCustomer) Alert.alert("Address saved", "This address is available in your local preview.");
+    } catch (error) {
+      Alert.alert("Address not saved", error instanceof Error ? error.message : "Please try again.");
+    } finally { setSaving(false); }
+  };
+  const beginEdit = (item: RemoteCustomerAddress | (typeof savedItems)[number]) => {
+    setEditingAddress(item.address_line);
+    setEditingRecordId(props.isLiveCustomer ? item.id : null);
+    setAddress(item.address_line);
+    setAreaName(item.area ?? "");
+    setLocationArea(item.area ?? "");
+    setLabel(item.label ?? "Home");
+    setInstructions(item.instructions ?? "");
+    setPoint(null);
   };
   return <View style={styles.flex}>
     <BackHeader title="Saved addresses" onBack={props.onBack} />
@@ -4130,50 +4268,97 @@ function AddressesScreen(props: { addresses: string[]; onBack: () => void; onAdd
       <Text style={styles.formSubtitle}>Save the places where you regularly need help. Add a landmark or gate detail so your helper can find you.</Text>
       <View style={styles.addressPrivacyNote}><Ionicons name="shield-checkmark-outline" size={17} color={C.primary} /><Text style={styles.noticeText}>Your full address is shared with a helper only after they accept your request.</Text></View>
       <SectionHeading title="Saved locations" />
-      {props.addresses.length ? props.addresses.map((item,index) => <View key={item} style={styles.savedAddressCard}>
-        <View style={styles.savedAddressIcon}><Ionicons name={index === 0 ? "home-outline" : index === 1 ? "briefcase-outline" : "location"} size={19} color={C.primary} /></View>
+      {savedItems.length ? savedItems.map((item, index) => <View key={item.id ?? item.address_line} style={styles.savedAddressCard}>
+        <View style={styles.savedAddressIcon}><Ionicons name={item.is_default ? "home-outline" : index === 1 ? "briefcase-outline" : "location"} size={19} color={C.primary} /></View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.savedAddressLabel}>{index === 0 ? "Home · Default" : index === 1 ? "Work" : `Saved location ${index + 1}`}</Text>
-          <Text style={styles.savedAddressValue}>{item}</Text>
+          <Text style={styles.savedAddressLabel}>{item.label || "Saved location " + (index + 1)}{item.is_default ? " · Default" : ""}</Text>
+          <Text style={styles.savedAddressValue}>{item.address_line}</Text>
+          {item.area ? <Text style={styles.smallMuted}>{item.area}</Text> : null}
           <View style={styles.savedAddressActions}>
-            <Pressable accessibilityRole="button" onPress={() => { setEditingAddress(item); setAddress(item); setLocationArea(""); setPoint(null); }} style={styles.savedAddressAction}>
+            <Pressable accessibilityRole="button" onPress={() => beginEdit(item)} style={styles.savedAddressAction}>
               <Ionicons name="create-outline" size={13} color={C.primary} /><Text style={styles.savedAddressActionText}>Edit</Text>
             </Pressable>
-            {index > 0 ? <Pressable accessibilityRole="button" onPress={() => props.onSetDefault(item)} style={styles.savedAddressAction}>
+            {!item.is_default ? <Pressable accessibilityRole="button" onPress={() => {
+              if (props.isLiveCustomer) void props.onSetDefaultRemote(item.id).catch((error) => Alert.alert("Could not change default", error instanceof Error ? error.message : "Please try again."));
+              else props.onSetDefault(item.address_line);
+            }} style={styles.savedAddressAction}>
               <Ionicons name="star-outline" size={13} color={C.primary} /><Text style={styles.savedAddressActionText}>Set as default</Text>
             </Pressable> : null}
           </View>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={"Remove address " + item} onPress={() => Alert.alert("Remove saved address?", item, [{ text: "Keep", style: "cancel" }, { text: "Remove", style: "destructive", onPress: () => { if (editingAddress === item) { setEditingAddress(null); setAddress(""); } props.onRemove(item); } }])} hitSlop={8} style={styles.savedAddressRemove}><Ionicons name="trash-outline" size={17} color={C.danger} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={"Remove address " + item.address_line} onPress={() => Alert.alert("Remove saved address?", item.address_line, [
+          { text: "Keep", style: "cancel" },
+          { text: "Remove", style: "destructive", onPress: () => {
+            if (editingAddress === item.address_line) resetEditor();
+            if (props.isLiveCustomer) void props.onRemoveRemote(item.id).catch((error) => Alert.alert("Could not remove address", error instanceof Error ? error.message : "Please try again."));
+            else props.onRemove(item.address_line);
+          } },
+        ])} hitSlop={8} style={styles.savedAddressRemove}><Ionicons name="trash-outline" size={17} color={C.danger} /></Pressable>
       </View>) : <View style={styles.addressEmptyCard}><Ionicons name="map-outline" size={24} color={C.primary} /><Text style={styles.cardTitle}>No saved locations yet</Text><Text style={styles.cardSub}>Add your home, workplace or another address to use it faster next time.</Text></View>}
       <SectionHeading title={editingAddress ? "Edit saved location" : "Add a new location"} />
-      <Pressable accessibilityRole="button" accessibilityState={{ disabled: locating }} disabled={locating} onPress={useCurrentLocation} style={styles.currentLocationAction}><View style={styles.currentLocationIcon}><Ionicons name="locate-outline" size={20} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.currentLocationTitle}>{locating ? "Finding your location…" : point ? "Current location detected" : "Use my current location"}</Text><Text style={styles.currentLocationSub}>{locationArea || "Use GPS to fill your street and neighbourhood"}</Text></View><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityState={{ disabled: locating }} disabled={locating} onPress={useCurrentLocation} style={styles.currentLocationAction}>
+        <View style={styles.currentLocationIcon}><Ionicons name="locate-outline" size={20} color={C.primary} /></View>
+        <View style={{ flex: 1 }}><Text style={styles.currentLocationTitle}>{locating ? "Finding your location…" : point ? "Current location detected" : "Use my current location"}</Text><Text style={styles.currentLocationSub}>{locationArea || "Use GPS to fill your street and neighbourhood"}</Text></View>
+        <Ionicons name="chevron-forward" size={16} color={C.subtle} />
+      </Pressable>
       {locationDenied ? <AppButton label="Open phone location settings" icon="settings-outline" variant="secondary" onPress={() => { void Linking.openSettings().catch(() => Alert.alert("Settings", "Open Settings → Apps → Neighbourhood Help → Permissions → Location.")); }} /> : null}
       {point ? <View style={styles.addressMapWrap}><MapView style={styles.addressMap} region={{ ...point, latitudeDelta: 0.006, longitudeDelta: 0.006 }} scrollEnabled={false} zoomEnabled={false} rotateEnabled={false} pitchEnabled={false}><Marker coordinate={point} title="Your current location" description={locationArea} pinColor={C.primary} /></MapView><View style={styles.addressMapCaption}><Ionicons name="checkmark-circle" size={15} color={C.primary} /><Text style={styles.addressMapCaptionText}>{locationArea || "GPS location detected"}</Text></View></View> : null}
       <Text style={styles.inputLabel}>House, flat, street or landmark</Text>
       <TextInput accessibilityLabel="New saved address" value={address} onChangeText={setAddress} autoCapitalize="words" style={styles.textInput} placeholder="e.g. Flat 4, 14 Borno Way, Alagomeji" placeholderTextColor={C.subtle} />
       <Text style={styles.addressHelperNote}>Include your building number and a nearby landmark or gate instruction.</Text>
-      <AppButton label={editingAddress ? "Save changes" : "Save address"} icon={editingAddress ? "checkmark" : "add"} disabled={!address.trim() || locating} onPress={saveAddress} />
-      {editingAddress ? <AppButton label="Cancel editing" variant="quiet" onPress={() => { setEditingAddress(null); setAddress(""); setLocationArea(""); setPoint(null); }} /> : null}
+      {props.isLiveCustomer ? <>
+        <Text style={styles.inputLabel}>Neighbourhood / service area</Text>
+        <Text style={styles.formFootnote}>Choose the service area that covers this address. A GPS result is only a suggestion until you select a supported area.</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 9 }}>
+          {props.serviceAreas.map((area) => <Pressable key={area.id} onPress={() => setAreaName(area.name)} style={{ borderWidth: 1, borderColor: areaName === area.name ? C.primary : C.line, backgroundColor: areaName === area.name ? C.primarySoft : C.surface, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 9 }}>
+            <Text style={{ color: areaName === area.name ? C.primaryDark : C.secondary, fontSize: 12, fontWeight: "700" }}>{area.name}</Text>
+          </Pressable>)}
+        </View>
+        <Text style={styles.inputLabel}>Address label</Text>
+        <TextInput accessibilityLabel="Address label" value={label} onChangeText={setLabel} autoCapitalize="words" style={styles.textInput} placeholder="Home, Work or Other" placeholderTextColor={C.subtle} />
+        <Text style={styles.inputLabel}>Gate / access instructions (optional)</Text>
+        <TextInput accessibilityLabel="Address instructions" value={instructions} onChangeText={setInstructions} style={[styles.textInput, { minHeight: 76, textAlignVertical: "top" }]} multiline placeholder="How should your helper find the entrance?" placeholderTextColor={C.subtle} />
+      </> : null}
+      <AppButton label={saving ? "Saving address…" : editingAddress ? "Save changes" : "Save address"} icon={editingAddress ? "checkmark" : "add"} disabled={!address.trim() || locating || saving} loading={saving} onPress={() => { void saveAddress(); }} />
+      {editingAddress ? <AppButton label="Cancel editing" variant="quiet" disabled={saving} onPress={resetEditor} /> : null}
     </ScrollView>
   </View>;
 }
 
-function ProfileEditScreen(props: { name: string; email: string; phone: string; onBack: () => void; onSave: (name: string, email: string, phone: string) => void }) {
+function ProfileEditScreen(props: {
+  name: string; email: string; phone: string; isLiveCustomer?: boolean;
+  onBack: () => void; onSave: (name: string, email: string, phone: string) => Promise<void> | void;
+}) {
   const [name, setName] = useState(props.name);
   const [email, setEmail] = useState(props.email);
   const [phone, setPhone] = useState(props.phone);
+  const [saving, setSaving] = useState(false);
   useEffect(() => {
-    setName(props.name);
-    setEmail(props.email);
-    setPhone(props.phone);
+    setName(props.name); setEmail(props.email); setPhone(props.phone);
   }, [props.name, props.email, props.phone]);
+  const save = async () => {
+    const emailValue = email.trim();
+    const validEmail = /^[A-Z0-9._%+-]+@(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?[.])+[A-Z]{2,}$/i.test(emailValue);
+    const phoneValue = phone.trim();
+    const phoneDigits = phoneValue.split("").filter((character) => character >= "0" && character <= "9").length;
+    const validPhone = !phoneValue || (/^[+]?[0-9][0-9 ()-]*$/.test(phoneValue) && phoneDigits >= 7 && phoneDigits <= 15);
+    if (name.trim().length < 2 || name.trim().length > 100 || !validEmail) {
+      Alert.alert("Check your details", "Enter your full name and a valid email address."); return;
+    }
+    if (!validPhone) {
+      Alert.alert("Check your phone number", "Enter a phone number with 7–15 digits, such as +234 801 234 5678, or leave it blank."); return;
+    }
+    setSaving(true);
+    try { await props.onSave(name.trim(), emailValue.toLowerCase(), phoneValue); }
+    catch (error) { Alert.alert("Profile not saved", error instanceof Error ? error.message : "Please try again."); }
+    finally { setSaving(false); }
+  };
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}><BackHeader title="Edit profile" onBack={props.onBack} /><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.subPageContent}>
     <Text style={styles.inputLabel}>Full name</Text><TextInput accessibilityLabel="Full name" value={name} onChangeText={setName} autoCapitalize="words" style={styles.textInput} placeholder="Your name" placeholderTextColor={C.subtle} />
     <Text style={styles.inputLabel}>Email address</Text><TextInput accessibilityLabel="Email address" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={styles.textInput} placeholder="you@example.com" placeholderTextColor={C.subtle} />
     <Text style={styles.inputLabel}>Phone number (optional)</Text><TextInput accessibilityLabel="Phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.textInput} placeholder="+234 801 234 5678" placeholderTextColor={C.subtle} />
-    <AppButton label="Save changes" onPress={() => { const emailValue = email.trim(); const validEmail = /^[A-Z0-9._%+-]+@(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?[.])+[A-Z]{2,}$/i.test(emailValue); const phoneValue = phone.trim(); const phoneDigits = phoneValue.split("").filter((character) => character >= "0" && character <= "9").length; const validPhone = !phoneValue || (/^[+]?[0-9][0-9 ()-]*$/.test(phoneValue) && phoneDigits >= 7 && phoneDigits <= 15); if (!name.trim() || !validEmail) { Alert.alert("Check your details", "Enter your full name and a valid email address."); return; } if (!validPhone) { Alert.alert("Check your phone number", "Enter a phone number with 7–15 digits, such as +234 801 234 5678, or leave it blank."); return; } props.onSave(name.trim(), emailValue.toLowerCase(), phoneValue); }} />
-    <Text style={styles.formFootnote}>Profile changes are saved on this device in the demo.</Text>
+    <AppButton label={saving ? "Saving changes…" : "Save changes"} loading={saving} disabled={saving} onPress={() => { void save(); }} />
+    <Text style={styles.formFootnote}>{props.isLiveCustomer ? "Name and phone are saved to your account. An email change takes effect only after you confirm the verification message from Supabase." : "Changes in this preview are stored locally on this device."}</Text>
   </ScrollView></KeyboardAvoidingView>;
 }
 

@@ -661,17 +661,110 @@ export interface RemoteCustomerRoutine {
   id: string; service_id: string; area_id: string; area: string | null; service_name: string | null;
   title: string; address: string | null; frequency: string; next_run_at: string; timezone: string; status: string;
 }
+export interface RemoteCustomerAddress {
+  id: string;
+  label: string | null;
+  address_line: string;
+  area_id: string;
+  area: string | null;
+  instructions: string | null;
+  is_default: boolean;
+  created_at: string;
+  updated_at: string;
+}
+export interface RemoteCustomerProfile {
+  display_name: string | null;
+  default_area_id: string | null;
+  phone_e164: string | null;
+  email: string | null;
+}
+export interface RemoteServiceArea {
+  id: string;
+  name: string;
+}
 export interface RemoteCustomerWorkflows {
   reviews: RemoteCustomerReview[];
   support_cases: RemoteSupportCase[];
   support_messages: RemoteSupportMessage[];
   routines: RemoteCustomerRoutine[];
+  saved_addresses: RemoteCustomerAddress[];
+  customer_profile: RemoteCustomerProfile;
+  service_areas: RemoteServiceArea[];
   notification_preferences: { request_updates: boolean; routine_reminders: boolean; community_news: boolean; sms_request_updates: boolean; sms_routine_reminders: boolean };
 }
 
 export async function getMyCustomerWorkflows(): Promise<RemoteCustomerWorkflows> {
   return authenticatedFunctionFetch<RemoteCustomerWorkflows>("neighbourhood-help-customer-workflows", "GET");
 }
+export async function saveMyCustomerAddress(input: {
+  addressId?: string | null;
+  label?: string | null;
+  addressLine: string;
+  area: string;
+  instructions?: string | null;
+  isDefault?: boolean;
+}): Promise<RemoteCustomerAddress> {
+  return authenticatedFunctionFetch<RemoteCustomerAddress>("neighbourhood-help-customer-workflows", "POST", {
+    action: "save_customer_address", ...input,
+  });
+}
+export async function setMyCustomerAddressDefault(addressId: string): Promise<RemoteCustomerAddress> {
+  return authenticatedFunctionFetch<RemoteCustomerAddress>("neighbourhood-help-customer-workflows", "POST", {
+    action: "set_customer_address_default", addressId,
+  });
+}
+export async function deleteMyCustomerAddress(addressId: string): Promise<{ id: string; deleted: boolean }> {
+  return authenticatedFunctionFetch("neighbourhood-help-customer-workflows", "POST", {
+    action: "delete_customer_address", addressId,
+  });
+}
+function normalizeCustomerPhoneE164(value: string): string | null {
+  const raw = value.trim();
+  if (!raw) return null;
+  let normalized = raw.replace(/[\s().-]/g, "");
+  if (/^0[0-9]{10}$/.test(normalized)) normalized = "+234" + normalized.slice(1);
+  else if (/^234[0-9]{10}$/.test(normalized)) normalized = "+" + normalized;
+  else if (/^[789][0-9]{9}$/.test(normalized)) normalized = "+234" + normalized;
+  if (!/^\+[1-9][0-9]{7,14}$/.test(normalized)) {
+    throw new Error("Enter a valid international number, such as +2348012345678.");
+  }
+  return normalized;
+}
+export async function updateMyCustomerProfile(input: {
+  displayName: string;
+  phone: string;
+  email: string;
+}): Promise<{ display_name: string; phone_e164: string | null; emailChangeRequested: boolean; pendingEmail: string | null }> {
+  const displayName = input.displayName.trim();
+  if (displayName.length < 2 || displayName.length > 100) {
+    throw new Error("Your name must contain between 2 and 100 characters.");
+  }
+  const requestedEmail = input.email.trim().toLowerCase();
+  if (!/^[A-Z0-9._%+-]+@(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+[A-Z]{2,}$/i.test(requestedEmail)) {
+    throw new Error("Enter a valid email address.");
+  }
+  const phoneE164 = normalizeCustomerPhoneE164(input.phone);
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const currentEmail = sessionData.session?.user.email?.trim().toLowerCase() ?? "";
+  if (!sessionData.session) throw new Error("Sign in to update your profile.");
+  const profile = await authenticatedFunctionFetch<{ user_id: string; display_name: string; phone_e164: string | null }>(
+    "neighbourhood-help-customer-workflows", "POST",
+    { action: "update_profile", displayName, phoneE164 },
+  );
+  if (requestedEmail === currentEmail) {
+    return { display_name: profile.display_name, phone_e164: profile.phone_e164, emailChangeRequested: false, pendingEmail: null };
+  }
+  const { error: emailError } = await supabase.auth.updateUser(
+    { email: requestedEmail },
+    { emailRedirectTo: AUTH_REDIRECT_URL },
+  );
+  if (emailError) {
+    throw new Error("Your name and phone were saved, but the email change could not be requested: " + emailError.message);
+  }
+  return { display_name: profile.display_name, phone_e164: profile.phone_e164, emailChangeRequested: true, pendingEmail: requestedEmail };
+}
+
 export async function createCustomerReview(input: { requestId: string; rating: number; comment?: string }): Promise<RemoteCustomerReview> {
   return authenticatedFunctionFetch("neighbourhood-help-customer-workflows", "POST", { action: "create_review", ...input });
 }

@@ -33,6 +33,11 @@ async function errorResponse(error: { message?: string; code?: string }) {
     ["INVALID_SUPPORT_MESSAGE_INPUT", 400, "A support message must contain between 1 and 5,000 characters."],
     ["INVALID_ROUTINE_INPUT", 400, "Check the service, area, address, frequency, date and time zone."],
     ["INVALID_ROUTINE_STATUS", 400, "The recurring schedule status is invalid."],
+    ["CUSTOMER_ADDRESS_NOT_FOUND", 404, "That saved address could not be found in your account."],
+    ["INVALID_CUSTOMER_ADDRESS_AREA", 400, "Choose one of the currently supported service areas."],
+    ["INVALID_CUSTOMER_ADDRESS_INPUT", 400, "Check the address, label, neighbourhood and instructions."],
+    ["INVALID_CUSTOMER_PROFILE_INPUT", 400, "Enter a name between 2 and 100 characters and a valid phone number."],
+    ["CUSTOMER_PHONE_ALREADY_USED", 409, "That phone number is already linked to another account."],
   ];
   for (const [code, status, friendly] of map) {
     if (message.includes(code)) return json({ error: { code, message: friendly } }, status);
@@ -50,21 +55,24 @@ Deno.serve(async (request: Request) => {
   const userId = session.user.id;
 
   const [{ data: account, error: accountError }, { data: role, error: roleError }] = await Promise.all([
-    db.from("users").select("id,status,email_verified_at").eq("id", userId).is("deleted_at", null).maybeSingle(),
+    db.from("users").select("id,status,email_verified_at,phone_e164").eq("id", userId).is("deleted_at", null).maybeSingle(),
     db.from("user_roles").select("user_id").eq("user_id", userId).eq("role", "customer").maybeSingle(),
   ]);
   if (accountError || roleError) return json({ error: { code: "ACCOUNT_CHECK_FAILED", message: "Your account could not be verified." } }, 503);
   if (!account || account.status !== "active" || !account.email_verified_at || !role) return json({ error: { code: "CUSTOMER_ACCESS_REQUIRED", message: "Verify your email and sign in with an active customer account." } }, 403);
 
   if (request.method === "GET") {
-    const [reviews, cases, routines, prefs] = await Promise.all([
+    const [reviews, cases, routines, prefs, savedAddresses, customerProfile, serviceAreas] = await Promise.all([
       db.from("reviews").select("id,request_id,helper_id,rating,comment,moderation_state,created_at").eq("customer_id", userId).order("created_at", { ascending: false }).limit(100),
       db.from("support_cases").select("id,request_id,category,priority,status,assigned_agent_id,created_at,updated_at").eq("customer_id", userId).order("created_at", { ascending: false }).limit(100),
       db.from("routine_schedules").select("id,service_id,area_id,title,address_snapshot,frequency_rule,timezone,next_run_at,status,created_at,updated_at").eq("customer_id", userId).order("next_run_at", { ascending: true }).limit(100),
       db.from("notification_preferences").select("request_updates,routine_reminders,community_news,sms_request_updates,sms_routine_reminders").eq("user_id", userId).maybeSingle(),
+      db.from("customer_addresses").select("id,label,address_line,area_id,instructions,is_default,created_at,updated_at").eq("customer_id", userId).order("is_default", { ascending: false }).order("created_at", { ascending: true }).limit(100),
+      db.from("customer_profiles").select("display_name,default_area_id").eq("user_id", userId).maybeSingle(),
+      db.from("areas").select("id,name").eq("active", true).order("name", { ascending: true }),
     ]);
-    if (reviews.error || cases.error || routines.error || prefs.error) {
-      console.error("Customer workflow list failed", { reviews: reviews.error?.code, cases: cases.error?.code, routines: routines.error?.code, prefs: prefs.error?.code });
+    if (reviews.error || cases.error || routines.error || prefs.error || savedAddresses.error || customerProfile.error || serviceAreas.error) {
+      console.error("Customer workflow list failed", { reviews: reviews.error?.code, cases: cases.error?.code, routines: routines.error?.code, prefs: prefs.error?.code, addresses: savedAddresses.error?.code, profile: customerProfile.error?.code, areas: serviceAreas.error?.code });
       return json({ error: { code: "CUSTOMER_WORKFLOWS_UNAVAILABLE", message: "Your reviews, support cases or recurring schedules could not be loaded." } }, 503);
     }
     const caseIds = (cases.data ?? []).map((item: { id: string }) => item.id);
@@ -74,7 +82,10 @@ Deno.serve(async (request: Request) => {
       if (result.error) return json({ error: { code: "SUPPORT_MESSAGES_UNAVAILABLE", message: "Your support messages could not be loaded." } }, 503);
       messages = result.data ?? [];
     }
-    const areaIds = [...new Set((routines.data ?? []).map((item: { area_id: string }) => item.area_id))];
+    const areaIds = [...new Set([
+      ...(routines.data ?? []).map((item: { area_id: string }) => item.area_id),
+      ...(savedAddresses.data ?? []).map((item: { area_id: string }) => item.area_id),
+    ])];
     const serviceIds = [...new Set((routines.data ?? []).map((item: { service_id: string }) => item.service_id))];
     const [areaRows, serviceRows] = await Promise.all([
       areaIds.length ? db.from("areas").select("id,name").in("id", areaIds) : Promise.resolve({ data: [], error: null }),
@@ -96,6 +107,17 @@ Deno.serve(async (request: Request) => {
       support_messages: messages,
       routines: mappedRoutines,
       notification_preferences: prefs.data ?? { request_updates: true, routine_reminders: true, community_news: false, sms_request_updates: false, sms_routine_reminders: false },
+      saved_addresses: (savedAddresses.data ?? []).map((item: Record<string, unknown>) => ({
+        ...item,
+        area: areaMap.get(String(item.area_id)) ?? null,
+      })),
+      customer_profile: {
+        display_name: customerProfile.data?.display_name ?? session.user.user_metadata?.display_name ?? null,
+        default_area_id: customerProfile.data?.default_area_id ?? null,
+        phone_e164: account.phone_e164 ?? null,
+        email: session.user.email ?? null,
+      },
+      service_areas: serviceAreas.data ?? [],
     } });
   }
 
@@ -106,6 +128,70 @@ Deno.serve(async (request: Request) => {
     input = JSON.parse(raw) as Record<string, unknown>;
   } catch {
     return json({ error: { code: "INVALID_JSON", message: "The request body must be valid JSON." } }, 400);
+  }
+
+  if (input.action === "save_customer_address") {
+    const addressId = input.addressId === undefined || input.addressId === null || input.addressId === "" ? null : input.addressId;
+    const label = input.label === undefined || input.label === null || input.label === "" ? null : text(input.label, 1, 40);
+    const addressLine = text(input.addressLine, 6, 300);
+    const area = text(input.area, 1, 80);
+    const instructions = input.instructions === undefined || input.instructions === null || input.instructions === "" ? null : text(input.instructions, 1, 500);
+    const isDefault = input.isDefault === undefined ? false : input.isDefault;
+    if ((addressId !== null && !uuid(addressId)) || (input.label !== undefined && input.label !== null && input.label !== "" && !label) ||
+        !addressLine || !area || (input.instructions !== undefined && input.instructions !== null && input.instructions !== "" && !instructions) || !bool(isDefault)) {
+      return json({ error: { code: "INVALID_CUSTOMER_ADDRESS_INPUT", message: "Check the address, label, neighbourhood and instructions." } }, 400);
+    }
+    const { data, error } = await db.rpc("save_customer_address", {
+      p_customer_id: userId, p_address_id: addressId, p_label: label,
+      p_address_line: addressLine, p_area_name: area, p_instructions: instructions, p_is_default: isDefault,
+    });
+    if (error) {
+      const mapped = await errorResponse(error);
+      if (mapped) return mapped;
+      console.error("Customer address save failed", { code: error.code, message: error.message });
+      return json({ error: { code: "CUSTOMER_ADDRESS_SAVE_FAILED", message: "Your address could not be saved. Please try again." } }, 503);
+    }
+    return json({ data }, addressId ? 200 : 201);
+  }
+
+  if (input.action === "set_customer_address_default") {
+    if (!uuid(input.addressId)) return json({ error: { code: "INVALID_CUSTOMER_ADDRESS_INPUT", message: "Choose a saved address." } }, 400);
+    const { data, error } = await db.rpc("set_customer_address_default", { p_customer_id: userId, p_address_id: input.addressId });
+    if (error) {
+      const mapped = await errorResponse(error);
+      if (mapped) return mapped;
+      console.error("Customer default address update failed", { code: error.code, message: error.message });
+      return json({ error: { code: "CUSTOMER_ADDRESS_DEFAULT_FAILED", message: "The default address could not be changed." } }, 503);
+    }
+    return json({ data });
+  }
+
+  if (input.action === "delete_customer_address") {
+    if (!uuid(input.addressId)) return json({ error: { code: "INVALID_CUSTOMER_ADDRESS_INPUT", message: "Choose a saved address." } }, 400);
+    const { data, error } = await db.rpc("delete_customer_address", { p_customer_id: userId, p_address_id: input.addressId });
+    if (error) {
+      const mapped = await errorResponse(error);
+      if (mapped) return mapped;
+      console.error("Customer address delete failed", { code: error.code, message: error.message });
+      return json({ error: { code: "CUSTOMER_ADDRESS_DELETE_FAILED", message: "The address could not be removed." } }, 503);
+    }
+    return json({ data });
+  }
+
+  if (input.action === "update_profile") {
+    const displayName = text(input.displayName, 2, 100);
+    const phoneE164 = input.phoneE164 === undefined || input.phoneE164 === null || input.phoneE164 === "" ? null : input.phoneE164;
+    if (!displayName || (phoneE164 !== null && (typeof phoneE164 !== "string" || !/^\+[1-9][0-9]{7,14}$/.test(phoneE164)))) {
+      return json({ error: { code: "INVALID_CUSTOMER_PROFILE_INPUT", message: "Enter a name between 2 and 100 characters and a valid international phone number." } }, 400);
+    }
+    const { data, error } = await db.rpc("update_customer_profile", { p_customer_id: userId, p_display_name: displayName, p_phone_e164: phoneE164 });
+    if (error) {
+      const mapped = await errorResponse(error);
+      if (mapped) return mapped;
+      console.error("Customer profile update failed", { code: error.code, message: error.message });
+      return json({ error: { code: "CUSTOMER_PROFILE_UPDATE_FAILED", message: "Your profile could not be saved." } }, 503);
+    }
+    return json({ data });
   }
 
   if (input.action === "create_review") {
