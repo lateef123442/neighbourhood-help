@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode, type InputHTMLAttributes } from "react";
 import { CircleMarker, MapContainer, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
-import type { LatLngExpression } from "leaflet";
 import {
   adminGet, adminPost, cleanPhone, configurationReady, formatDate, money,
   probeCapabilities, reviewerGet, reviewerPost, shortId, supabase,
@@ -49,7 +48,7 @@ function Empty({ title, detail }: { title: string; detail: string }) {
   return <div className="empty-state"><span className="empty-icon">⌁</span><strong>{title}</strong><p>{detail}</p></div>;
 }
 
-function MapFit({ points }: { points: LatLngExpression[] }) {
+function MapFit({ points }: { points: [number, number][] }) {
   const map = useMap();
   const signature = points.map((point) => Array.isArray(point) ? point.join(",") : String(point)).join("|");
   useEffect(() => {
@@ -60,10 +59,10 @@ function MapFit({ points }: { points: LatLngExpression[] }) {
 }
 
 function RouteMap({ tracking }: { tracking: TrackingData }) {
-  const route: LatLngExpression[] = tracking.route_points.map((point) => [point.latitude, point.longitude]);
+  const route: [number, number][] = tracking.route_points.map((point) => [point.latitude, point.longitude]);
   const customer = tracking.customer.latitude !== null && tracking.customer.latitude !== undefined
     && tracking.customer.longitude !== null && tracking.customer.longitude !== undefined
-    ? [tracking.customer.latitude, tracking.customer.longitude] as LatLngExpression : null;
+    ? [tracking.customer.latitude, tracking.customer.longitude] as [number, number] : null;
   const helper = route.length ? route[route.length - 1] : null;
   const fitPoints = [...route, ...(customer ? [customer] : [])];
   const hasCoordinates = fitPoints.length > 0;
