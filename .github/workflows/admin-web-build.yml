@@ -1,0 +1,34 @@
+name: Operations portal checks
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [redesign/match-pdf]
+    paths:
+      - "admin-web/**"
+      - ".github/workflows/admin-web-build.yml"
+  pull_request:
+    branches: [redesign/match-pdf]
+    paths:
+      - "admin-web/**"
+      - ".github/workflows/admin-web-build.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin-web
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: admin-web/package.json
+      - name: Install dependencies
+        run: npm install
+      - name: Type-check and build portal
+        run: npm run build
