@@ -29,7 +29,7 @@ Reviewed the mobile entry/account flow, customer location onboarding, helper wiz
 - The helper evidence endpoint validates owner/application scope, file type/size/signature and checksum, then quarantines uploads.
 - The reviewer endpoint only creates a 120-second signed viewing link for evidence that belongs to an application in the reviewer's queue, is scan-clean and pending human review.
 - Manual typed-NIN storage uses a Vault-backed encrypted record; reviewer reveal is audited.
-- Final approval requires typed NIN inspection and manual contact confirmation. The newly applied migration also requires a clean and accepted `identity_front` evidence record.
+- Final approval requires uploaded NIN-card image inspection and manual contact confirmation. The newly applied migration also requires a clean and accepted `identity_front` evidence record.
 - The original audited manual helper decision procedure was preserved behind a wrapper; service-role can execute the wrapper and cannot execute the renamed original procedure directly.
 - Migration `20261218023000_require_accepted_nin_image` is present in Supabase migration history. The reviewer Edge Function is active v8 with `verify_jwt=true`.
 - At audit time, `helper_applications` had 0 rows and active `verification_evidence` had 0 rows.
@@ -57,3 +57,8 @@ The prior APK attempt failed due to a Firebase secret encoding error; the secret
 ## Download decision
 
 The source is materially improved and core automated mobile checks have passed on a recent commit, but the release is still blocked by operational trust/verification dependencies and missing device QA. Do not install this as a user-ready app yet. A diagnostic APK may be used only by an explicitly informed internal tester, with the scanner/reviewer/email/payment limitations understood; this is not the release the user requested.
+
+
+## Applicant identity entry (updated 18 December 2026)
+
+Applicants do not type their NIN into the app. They upload a clear front image of the NIN card/slip. An additional supporting document image is optional. The required image is private, quarantined until a malware scan passes, then opened through a short-lived reviewer link for a separate accept/reject decision. Contact confirmation is performed separately. No selfie or profile photo is required.
