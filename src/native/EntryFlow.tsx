@@ -1,14 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo, Alert, Animated, BackHandler, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet,
-  Switch, Text as NativeText, TextInput as NativeTextInput, View
+  Text as NativeText, TextInput as NativeTextInput, View
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { palette as C } from "./theme";
-import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import MapView, { Marker } from "react-native-maps";
-import { SERVICES, SERVICE_AREAS } from "./model";
+import { SERVICES } from "./model";
 import type { HelperApplicationDraft } from "./model";
 export type { HelperApplicationDraft } from "./model";
 
@@ -32,9 +31,8 @@ interface Props {
   onExploreDemo: () => void;
   onOperationsPreview: () => void;
   onHelperDemo: () => void;
-  onHelperApplication: (application: HelperApplicationDraft, ninNumber: string) => Promise<string>;
 }
-type Route = "welcome" | "login" | "signup" | "forgot" | "forgot-sent" | "verification-pending" | "onboarding" | "helper-application" | "helper-review";
+type Route = "welcome" | "login" | "signup" | "forgot" | "forgot-sent" | "verification-pending" | "onboarding" | "helper-review";
 
 
 function PrimaryButton({ label, onPress, secondary = false, icon, disabled = false }: { label: string; onPress: () => void; secondary?: boolean; icon?: keyof typeof Ionicons.glyphMap; disabled?: boolean }) {
@@ -150,7 +148,7 @@ function EvidenceStatusRow({ title, uri, evidence }: { title: string; uri?: stri
 
 const AnimatedKeyboardAvoidingView = Animated.createAnimatedComponent(KeyboardAvoidingView);
 
-export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess, onGoogleAccess, onRequestPasswordReset, onExploreDemo, onHelperDemo, onHelperApplication }: Props) {
+export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess, onGoogleAccess, onRequestPasswordReset, onExploreDemo, onHelperDemo }: Props) {
   const [route, setRoute] = useState<Route>("login");
   const [reduceMotion, setReduceMotion] = useState(false);
   const routeOpacity = useRef(new Animated.Value(1)).current;
@@ -183,7 +181,6 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   const [resetSubmitting, setResetSubmitting] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [whatsappPhone, setWhatsappPhone] = useState("");
   const [area, setArea] = useState("");
   const [address, setAddress] = useState("");
   const [howHeardAboutUs, setHowHeardAboutUs] = useState("");
@@ -192,21 +189,8 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   const [locationStatus, setLocationStatus] = useState<"idle" | "loading" | "granted" | "denied" | "error">("idle");
   const [signupStep, setSignupStep] = useState(0);
   const [onboardingStep, setOnboardingStep] = useState(0);
-  const [helperStep, setHelperStep] = useState(0);
 
 
-  const [selectedServices, setSelectedServices] = useState<string[]>(["waste", "water"]);
-  const [selectedAreas, setSelectedAreas] = useState<string[]>([]);
-  const [helperLocationSearch, setHelperLocationSearch] = useState("");
-  const [helperLocationLoading, setHelperLocationLoading] = useState(false);
-  const [helperLocationAddress, setHelperLocationAddress] = useState("");
-  const [helperLocationMessage, setHelperLocationMessage] = useState("");
-  const [helperAvailable, setHelperAvailable] = useState(true);
-  const [verificationConsent, setVerificationConsent] = useState(false);
-  const [ninNumber, setNinNumber] = useState("");
-  const [profilePhotoUri, setProfilePhotoUri] = useState<string | undefined>();
-  const [identityDocumentFrontUri, setIdentityDocumentFrontUri] = useState<string | undefined>();
-  const [identityDocumentBackUri, setIdentityDocumentBackUri] = useState<string | undefined>();
   const [showPassword, setShowPassword] = useState(false);
   const [authSubmitting, setAuthSubmitting] = useState(false);
   const [pendingEmail, setPendingEmail] = useState("");
@@ -229,10 +213,6 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
           if (onboardingStep > 0) setOnboardingStep((step) => step - 1);
           else setRoute("signup");
           return true;
-        case "helper-application":
-          if (helperStep > 0) setHelperStep((step) => step - 1);
-          else setRoute("login");
-          return true;
         case "forgot-sent":
         case "verification-pending":
         case "helper-review":
@@ -249,7 +229,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     });
 
     return () => subscription.remove();
-  }, [route, signupStep, onboardingStep, helperStep]);
+  }, [route, signupStep, onboardingStep]);
 
 
   const captureCustomerLocation = async () => {
@@ -361,115 +341,6 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     if (selectedAccountType === "helper") { void toCustomer("signup"); return; }
     setOnboardingStep(0); setRoute("onboarding");
   };
-  const toggleItem = (list: string[], value: string, setter: (next: string[]) => void) => {
-    setter(list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
-  };
-  const chooseApplicationImage = async (
-    field: "profile" | "front" | "back",
-    source: "camera" | "library"
-  ) => {
-    try {
-      const permission = source === "camera"
-        ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        Alert.alert("Permission needed", source === "camera"
-          ? "Allow camera access to take this photo, or choose an existing image instead."
-          : "Allow photo access to choose an image from your library.");
-        return;
-      }
-      const options: ImagePicker.ImagePickerOptions = {
-        mediaTypes: ["images"], allowsEditing: false, quality: 0.85,
-      };
-      const result = source === "camera"
-        ? await ImagePicker.launchCameraAsync(options)
-        : await ImagePicker.launchImageLibraryAsync(options);
-      if (result.canceled || !result.assets?.[0]?.uri) return;
-      const uri = result.assets[0].uri;
-      if (field === "profile") setProfilePhotoUri(uri);
-      else if (field === "front") setIdentityDocumentFrontUri(uri);
-      else setIdentityDocumentBackUri(uri);
-    } catch {
-      Alert.alert("Couldn't open images", "Check your device permissions and try again.");
-    }
-  };
-  const addHelperCoverageLocation = async () => {
-    const query = helperLocationSearch.trim();
-    if (!query) { Alert.alert("Enter a location", "Search for a street, neighbourhood or city you can cover."); return; }
-    setHelperLocationLoading(true); setHelperLocationMessage("");
-    try {
-      const lookupQuery = /\bnigeria\b/i.test(query) ? query : `${query}, Nigeria`;
-      const matches = await Location.geocodeAsync(lookupQuery);
-      if (!matches.length) { setHelperLocationMessage("We couldn't find that place. Try a nearby street or neighbourhood name."); return; }
-      const point = { latitude: matches[0].latitude, longitude: matches[0].longitude };
-      const places = await Location.reverseGeocodeAsync(point).catch(() => []);
-      const place = places[0];
-      const city = place?.city || place?.subregion || place?.region || "";
-      const neighbourhood = place?.district || place?.subregion || place?.name || city || query;
-      const areaLabel = [neighbourhood, city].filter((value, index, values) => Boolean(value) && values.indexOf(value) === index).join(", ") || query;
-      const fullAddress = [place?.name, place?.street, place?.district, place?.subregion, place?.city, place?.region, place?.country]
-        .filter((value, index, values): value is string => Boolean(value) && values.indexOf(value) === index).join(", ") || query;
-      setSelectedAreas((previous) => previous.includes(areaLabel) ? previous : [...previous, areaLabel]);
-      setHelperLocationAddress(fullAddress);
-      setHelperLocationMessage("Location found and added to your work coverage.");
-      setHelperLocationSearch("");
-    } catch {
-      setHelperLocationMessage("Location search is unavailable right now. Check your connection and try again.");
-    } finally { setHelperLocationLoading(false); }
-  };
-
-  const submitHelperApplication = async () => {
-    if (authSubmitting) return;
-    if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || !isValidNigeriaPhone(phone)) {
-      Alert.alert("Complete your details", "Add your full name, valid email and primary Nigerian phone number first."); return;
-    }
-    if (!isValidNigeriaPhone(whatsappPhone)) {
-      Alert.alert("Add your WhatsApp number", "Enter the 10 digits for a WhatsApp number we can use to contact you.");
-      return;
-    }
-    if (!/^\d{11}$/.test(ninNumber)) {
-      Alert.alert("Check your NIN", "Enter the 11 digits of your National Identification Number."); return;
-    }
-    if (!selectedServices.length || !selectedAreas.length) {
-      Alert.alert("Choose your coverage", "Select at least one service and one area."); return;
-    }
-    if (!verificationConsent) {
-      Alert.alert("Review consent needed", "Confirm that Neighbourhood Help may manually review your NIN and contact you by phone or WhatsApp."); return;
-    }
-    const application: HelperApplicationDraft = {
-      fullName: name.trim(),
-      email: email.trim().toLowerCase(),
-      phone: nigeriaPhoneE164(phone),
-      whatsappPhone: nigeriaPhoneE164(whatsappPhone),
-      services: selectedServices,
-      areas: selectedAreas,
-      available: helperAvailable,
-      verificationConsent: true,
-      status: "pending",
-      submittedAt: new Date().toISOString(),
-    };
-    try {
-      setAuthSubmitting(true);
-      const applicationId = await onHelperApplication(application, ninNumber);
-      setNinNumber("");
-      setRoute("helper-review");
-      Alert.alert(
-        "Application received",
-        "Your reference is " + applicationId + ". Our team will manually review your NIN and contact details within 24 hours. We may call or message you on WhatsApp."
-      );
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Please sign in with a verified customer account before applying.";
-      const needsAccount = message.toLowerCase().includes("sign in or create a customer account");
-      Alert.alert(
-        needsAccount ? "Sign in before applying" : "Application not submitted",
-        needsAccount ? "Your application has not been submitted. Return to sign in or create a customer account, then open Your account → Become a helper." : message,
-        needsAccount ? [{ text: "Stay here", style: "cancel" }, { text: "Back to sign in", onPress: () => setRoute("login") }] : [{ text: "OK" }]
-      );
-    } finally {
-      setAuthSubmitting(false);
-    }
-  };
-
   if (route === "welcome") return <Animated.ScrollView style={[s.screen, routeMotionStyle]} contentContainerStyle={s.welcomeContent} showsVerticalScrollIndicator={false}>
     <View style={s.welcomeHead}><Logo /></View>
     <View style={s.welcomeHero}>
@@ -626,26 +497,6 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
       <View style={s.locationNextCard}><Ionicons name="sparkles-outline" size={19} color={C.primary} /><View style={{ flex: 1 }}><Text style={s.locationNextTitle}>What happens next?</Text><Text style={s.locationNextText}>Once your account is created, choose a service, tell us what you need and we'll look for an available helper nearby. You won't be asked to pay before a helper is matched.</Text></View></View>
     </> : null}
     <PrimaryButton label={onboardingStep === 1 ? "Create my account" : locationStatus === "loading" ? "Finding your location…" : "Continue"} icon={onboardingStep === 1 ? "checkmark" : "arrow-forward"} disabled={authSubmitting || (onboardingStep === 0 && (!locationPoint || locationStatus !== "granted"))} onPress={() => { if (onboardingStep === 0) { if (!locationPoint || locationStatus !== "granted") { void captureCustomerLocation(); return; } setOnboardingStep(1); } else void toCustomer("signup"); }} />
-  </ScrollView></AnimatedKeyboardAvoidingView>;
-
-  if (route === "helper-application") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
-    <BackBar onBack={() => helperStep === 0 ? setRoute("login") : setHelperStep(helperStep - 1)} label="Previous" />
-    <Text style={s.stepEyebrow}>HELPER APPLICATION · STEP {helperStep + 1} OF 4</Text><Progress step={helperStep} total={4} />
-    {helperStep === 0 ? <><Text style={s.formTitle}>Let's get to know you.</Text><Text style={s.formDescription}>Use your real details. Our team may call or message you on WhatsApp during the manual review.</Text><Field label="Full legal name" value={name} onChangeText={setName} placeholder="Name on your identity record" autoCapitalize="words" /><Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" /><NigeriaPhoneField label="Primary phone number" value={phone} onChangeText={setPhone} /><NigeriaPhoneField label="WhatsApp number" value={whatsappPhone} onChangeText={setWhatsappPhone} /><Pressable accessibilityRole="button" onPress={() => setWhatsappPhone(phone)} style={{ alignSelf: "flex-start", paddingVertical: 8 }}><Text style={{ color: C.primary, fontSize: 12, fontWeight: "700" }}>My WhatsApp is the same as my phone</Text></Pressable></> : null}
-    {helperStep === 1 ? <><Text style={s.formTitle}>Enter your NIN.</Text><Text style={s.formDescription}>Enter your 11-digit National Identification Number. Our authorised team will check it manually before approving your helper profile.</Text>
-      <Field label="11-digit National Identification Number" value={ninNumber} onChangeText={(value) => setNinNumber(value.replace(/\D/g, "").slice(0, 11))} placeholder="Enter your NIN" keyboardType="phone-pad" autoCapitalize="none" />
-      <View style={s.mediaNotice}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={s.mediaNoticeText}>Your NIN is encrypted and kept private. Only an authorised reviewer can open it. No selfie, face scan or biometric check is required.</Text></View>
-    </> : null}
-    {helperStep === 2 ? <><Text style={s.formTitle}>What can you help with?</Text><Text style={s.formDescription}>Choose every service you can confidently provide. You can update these later.</Text><View style={s.serviceChoices}>{SERVICES.map((item) => { const chosen = selectedServices.includes(item.id); return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: chosen }} accessibilityLabel={item.name} key={item.id} onPress={() => toggleItem(selectedServices, item.id, setSelectedServices)} style={[s.serviceChoice, chosen && s.serviceChoiceActive]}><View style={[s.serviceChoiceIcon, { backgroundColor: item.background }]}><Ionicons name={item.icon as keyof typeof Ionicons.glyphMap} size={18} color={item.color} /></View><Text style={[s.serviceChoiceText, chosen && s.choiceTextActive]}>{item.name}</Text><Ionicons name={chosen ? "checkbox" : "square-outline"} size={19} color={chosen ? C.primary : C.subtle} /></Pressable>; })}</View></> : null}
-    {helperStep === 3 ? <><Text style={s.formTitle}>Where do you work?</Text><Text style={s.formDescription}>Search for any street, neighbourhood or city. We’ll look up its address and add the neighbourhood to your coverage.</Text>
-      <View style={s.fieldWrap}><Text style={s.fieldLabel}>Search work location</Text><TextInput accessibilityLabel="Search work location" value={helperLocationSearch} onChangeText={setHelperLocationSearch} onSubmitEditing={() => { void addHelperCoverageLocation(); }} returnKeyType="search" placeholder="e.g. Ekosodin, Benin City" placeholderTextColor={C.subtle} autoCapitalize="words" style={s.field} /></View>
-      <PrimaryButton label={helperLocationLoading ? "Searching location…" : "Search and add location"} icon="search-outline" disabled={helperLocationLoading || !helperLocationSearch.trim()} onPress={() => { void addHelperCoverageLocation(); }} />
-      {helperLocationAddress ? <View style={s.mediaNotice}><Ionicons name="location" size={18} color={C.primary} /><View style={{ flex: 1 }}><Text style={s.captureTitle}>Address found</Text><Text style={s.mediaNoticeText}>{helperLocationAddress}</Text></View></View> : null}
-      {helperLocationMessage ? <Text style={s.demoNoteText}>{helperLocationMessage}</Text> : null}
-      <Text style={s.fieldLabel}>Popular areas (optional shortcuts)</Text><View style={s.choiceGrid}>{SERVICE_AREAS.map((item) => { const chosen = selectedAreas.includes(item); return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: chosen }} accessibilityLabel={item} key={item} onPress={() => toggleItem(selectedAreas, item, setSelectedAreas)} style={[s.choiceChip, chosen && s.choiceChipActive]}><Text style={[s.choiceText, chosen && s.choiceTextActive]}>{item}</Text>{chosen ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}</Pressable>; })}</View>
-      {selectedAreas.length ? <View style={s.mediaNotice}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={s.mediaNoticeText}>Your work coverage: {selectedAreas.join(" · ")}</Text></View> : null}
-      <View style={s.availabilityCard}><View style={{ flex: 1 }}><Text style={s.valueTitle}>Ready to receive work</Text><Text style={s.valueDetail}>You can change your availability whenever you need.</Text></View><Switch accessibilityLabel="Available for work" value={helperAvailable} onValueChange={setHelperAvailable} trackColor={{ false: C.line, true: C.primarySoft }} thumbColor={helperAvailable ? C.primary : "#FFFFFF"} /></View><Pressable accessibilityRole="checkbox" accessibilityState={{ checked: verificationConsent }} accessibilityLabel="Agree to helper verification checks" onPress={() => setVerificationConsent(!verificationConsent)} style={s.consentRow}><Ionicons name={verificationConsent ? "checkbox" : "square-outline"} size={22} color={verificationConsent ? C.primary : C.subtle} /><Text style={s.consentText}>I consent to Neighbourhood Help securely storing my NIN for manual review and contacting me by phone or WhatsApp to confirm my identity and contact details. I understand my helper profile and job access stay hidden until the team approves my application.</Text></Pressable></> : null}
-    <PrimaryButton label={authSubmitting ? "Saving application…" : helperStep === 3 ? "Submit application" : "Continue"} icon={helperStep === 3 ? "send-outline" : "arrow-forward"} disabled={authSubmitting} onPress={() => { if (helperStep === 0 && (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || !isValidNigeriaPhone(phone) || !isValidNigeriaPhone(whatsappPhone))) { Alert.alert("Complete your details", "Add your full name, valid email, phone number and WhatsApp number."); return; } if (helperStep === 1 && !/^\d{11}$/.test(ninNumber)) { Alert.alert("Check your NIN", "Enter all 11 digits of your National Identification Number."); return; } if (helperStep === 2 && !selectedServices.length) { Alert.alert("Choose your services", "Select at least one service you can provide."); return; } if (helperStep === 3 && !selectedAreas.length) { Alert.alert("Choose your coverage", "Select at least one neighbourhood you can cover."); return; } if (helperStep === 3 && !verificationConsent) { Alert.alert("Verification consent needed", "Consent to manual identity review and contact before submitting."); return; } if (helperStep < 3) setHelperStep(helperStep + 1); else submitHelperApplication(); }} />
   </ScrollView></AnimatedKeyboardAvoidingView>;
 
   const statusIsApproved = hasApplication?.remoteStatus === "approved";
