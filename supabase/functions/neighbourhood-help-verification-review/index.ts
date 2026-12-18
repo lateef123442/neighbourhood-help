@@ -144,6 +144,7 @@ Deno.serve(async (request: Request) => {
     const message = error.message ?? "";
     if (message.includes("REVIEWER_ACCESS_REQUIRED")) return json({ error: { code: "REVIEWER_ACCESS_REQUIRED", message: "This account does not have verification reviewer permission." } }, 403);
     if (message.includes("MANUAL_NIN_REVIEW_REQUIRED")) return json({ error: { code: "MANUAL_NIN_REVIEW_REQUIRED", message: "Open and review the applicant's identity number before approval." } }, 409);
+    if (message.includes("NIN_DOCUMENT_REVIEW_REQUIRED")) return json({ error: { code: "NIN_DOCUMENT_REVIEW_REQUIRED", message: "The NIN card image must pass the security scan and be accepted by a reviewer before approval." } }, 409);
     if (message.includes("MANUAL_CONTACT_REVIEW_REQUIRED")) return json({ error: { code: "MANUAL_CONTACT_REVIEW_REQUIRED", message: "Call or WhatsApp the applicant, then mark the contact as confirmed before approval." } }, 409);
     if (message.includes("APPLICATION_NOT_FOUND")) return json({ error: { code: "APPLICATION_NOT_FOUND", message: "The application could not be found." } }, 404);
     if (message.includes("APPLICATION_NOT_REVIEWABLE")) return json({ error: { code: "APPLICATION_NOT_REVIEWABLE", message: "This application is no longer awaiting a review decision." } }, 409);
