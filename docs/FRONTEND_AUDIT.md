@@ -17,10 +17,10 @@
 ### Helper application and identity review
 
 - The live helper editor is a five-step wizard: contact details, identity, services, work coverage and review/consent.
-- A typed 11-digit NIN and an image of the NIN card/slip are required. An additional document is optional. No selfie, profile photograph or animal photograph is requested.
+- The applicant uploads a clear image of the front of their NIN card/slip; they do not type or enter NIN digits. An additional supporting document is optional. No selfie, profile photograph or animal photograph is requested.
 - The NIN image is uploaded through the existing authenticated signed-upload path into the private `helper-verification-evidence` bucket. The image is quarantined until malware scanning succeeds.
-- The browser staff portal has a role-gated helper-review queue, audited typed-NIN reveal, call/WhatsApp contact confirmation, a short-lived private image preview, and separate accept/reject evidence decisions.
-- Server-side approval now requires the typed NIN to have been opened by an authorised reviewer, manual contact confirmation, and a scan-clean, reviewer-accepted `identity_front` NIN image. The additional document is not required.
+- The browser staff portal has a role-gated helper-review queue, a short-lived private NIN-card image preview, separate accept/reject evidence decisions and call/WhatsApp contact confirmation. New applicants do not submit typed NIN digits.
+- Server-side approval now requires a scan-clean, reviewer-accepted `identity_front` NIN image and manual contact confirmation. The applicant does not type the NIN; an authorised reviewer inspects the uploaded NIN-card image. The additional document is not required.
 - Helper accounts selected at signup now open in Helper mode after email confirmation. The server still blocks job access until approval and eligibility checks pass.
 
 ### Main customer and helper workspaces
