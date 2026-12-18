@@ -25,7 +25,7 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signInWithGoogle, signOutCustomer, signUpCustomer, requestPasswordReset, updateMyPassword, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, sendHelperLocationHeartbeat, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, revealHelperApplicationNin, markHelperContactVerified, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, getHelperAvailabilitySchedule, saveHelperAvailabilitySchedule, getMyCustomerWorkflows, saveMyCustomerAddress, setMyCustomerAddressDefault, deleteMyCustomerAddress, updateMyCustomerProfile, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, getMyHelperSupport, createHelperSupportCase, sendHelperSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signInWithGoogle, signOutCustomer, signUpCustomer, requestPasswordReset, updateMyPassword, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, sendHelperLocationHeartbeat, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, markHelperContactVerified, reviewHelperEvidence, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, getHelperAvailabilitySchedule, saveHelperAvailabilitySchedule, getMyCustomerWorkflows, saveMyCustomerAddress, setMyCustomerAddressDefault, deleteMyCustomerAddress, updateMyCustomerProfile, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, getMyHelperSupport, createHelperSupportCase, sendHelperSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, RemotePriceNegotiation, RemoteRequestChat, RemoteRequestChatMessage, HelperJobStage, RemoteReviewQueue, RemoteReviewApplication, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemoteHelperSupportData, RemotePrivacyRequest, RemoteCustomerAddress, RemoteServiceArea, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage } from "./src/native/api";
@@ -315,26 +315,12 @@ function OperationsReviewDashboardScreen(props: {
   onOpenEvidence: (evidenceId: string) => void;
   onReviewEvidence: (evidenceId: string, decision: "accepted" | "rejected") => void;
   onDecideApplication: (applicationId: string, decision: "approved" | "rejected" | "more_information_required") => void;
-  onRevealNin: (applicationId: string) => Promise<{ application_id: string; nin_number: string; nin_last4: string; whatsapp_e164: string }>;
   onMarkContactVerified: (applicationId: string) => Promise<void>;
   onOpenAdmin: () => void;
 }) {
   const applications = props.queue?.applications ?? [];
-  const [revealedNumbers, setRevealedNumbers] = useState<Record<string, string>>({});
-  const [revealingId, setRevealingId] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
-  const revealNin = async (applicationId: string) => {
-    setRevealingId(applicationId);
-    try {
-      const result = await props.onRevealNin(applicationId);
-      setRevealedNumbers((previous) => ({ ...previous, [applicationId]: result.nin_number }));
-    } catch (error) {
-      Alert.alert("NIN not opened", error instanceof Error ? error.message : "Refresh the queue and try again.");
-    } finally {
-      setRevealingId(null);
-    }
-  };
   const confirmContact = async (applicationId: string) => {
     setConfirmingId(applicationId);
     try {
@@ -366,7 +352,7 @@ function OperationsReviewDashboardScreen(props: {
       <View style={styles.opsPreviewBanner}>
         <View style={styles.opsPreviewTag}><Ionicons name="shield-checkmark-outline" size={13} color="#FFFFFF" /><Text style={styles.opsPreviewTagText}>ROLE-PROTECTED WORKSPACE</Text></View>
         <Text style={styles.opsPreviewTitle}>Manual helper review</Text>
-        <Text style={styles.opsPreviewSub}>Review the submitted NIN, contact the applicant, then approve or reject the application.</Text>
+        <Text style={styles.opsPreviewSub}>Review the private NIN-card image after its security scan, confirm the applicant's contact details, then approve or reject the application. Applicants do not type their NIN.</Text>
       </View>
       <AppButton label="Open service & support administration" icon="settings-outline" variant="secondary" onPress={props.onOpenAdmin} />
       <AppButton label="Refresh review queue" icon="refresh-outline" variant="secondary" loading={props.loading} onPress={props.onRefresh} />
@@ -375,10 +361,31 @@ function OperationsReviewDashboardScreen(props: {
       {props.loading && !props.queue ? <View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading protected review queue…</Text></View> : null}
       {!props.loading && !props.error && props.queue && !applications.length ? <EmptyState icon="checkmark-done-outline" title="No applications awaiting review" detail="New helper applications will appear here after secure submission." /> : null}
       {applications.map((application) => {
-        const identityOpened = Boolean(application.nin_last_viewed_at || revealedNumbers[application.id]);
+        const evidence = application.evidence ?? [];
+        const ninImages = evidence.filter((item) => item.kind === "identity_front");
+        const extraDocuments = evidence.filter((item) => item.kind === "identity_back");
+        const imageAccepted = ninImages.some((item) => item.scan_state === "clean" && item.review_state === "accepted");
         const contactConfirmed = Boolean(application.phone_verified_at);
-        const canApprove = identityOpened && contactConfirmed;
+        const canApprove = imageAccepted && contactConfirmed;
         const whatsapp = application.whatsapp_e164 || application.phone_e164;
+        const renderEvidence = (item: RemoteReviewEvidence, title: string, required: boolean) => {
+          const scanClean = item.scan_state === "clean";
+          const waiting = item.scan_state === "quarantined";
+          return <View key={item.id} style={styles.opsEvidenceRow}>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={styles.cardTitle}>{title} {required ? "· required" : "· optional"}</Text>
+              <Text style={styles.smallMuted}>{item.mime_type.toUpperCase()} · {(item.byte_size / 1024).toFixed(0)} KB</Text>
+              <Text style={styles.smallMuted}>Security scan: {item.scan_state.replaceAll("_", " ")} · Reviewer: {item.review_state.replaceAll("_", " ")}</Text>
+            </View>
+            {scanClean && item.review_state === "pending" ? <View style={{ gap: 6 }}>
+              <AppButton label="Open private image" compact variant="secondary" onPress={() => props.onOpenEvidence(item.id)} />
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                <AppButton label="Accept" compact onPress={() => props.onReviewEvidence(item.id, "accepted")} />
+                <AppButton label="Reject" compact variant="danger" onPress={() => props.onReviewEvidence(item.id, "rejected")} />
+              </View>
+            </View> : <Text style={[styles.smallMuted, waiting && { color: C.amber }]}>{waiting ? "Waiting for security scan" : scanClean && item.review_state === "accepted" ? "Accepted" : item.review_state === "rejected" || item.scan_state === "rejected" ? "Not accepted" : "Awaiting review"}</Text>}
+          </View>;
+        };
         return <View key={application.id} style={styles.opsSectionCard}>
           <Text style={styles.opsCardTitle}>{application.full_name}</Text>
           <Text style={styles.opsCardDetail}>{application.email}</Text>
@@ -387,18 +394,15 @@ function OperationsReviewDashboardScreen(props: {
           <Text style={styles.opsCardDetail}>Status: {application.status.replaceAll("_", " ")} · {application.availability_preference ? "Available" : "Not currently available"}</Text>
           <Text style={styles.opsCardDetail}>Services: {application.services.map((item) => item.name).join(" · ") || "None"}</Text>
           <Text style={styles.opsCardDetail}>Areas: {application.areas.join(" · ") || "None"}</Text>
-          <Text style={styles.smallMuted}>Review target: {application.review_due_at ? new Date(application.review_due_at).toLocaleString() : "Within 24 hours of submission"}</Text>
           <View style={{ height: 1, backgroundColor: C.line, marginVertical: 10 }} />
-          <Text style={styles.sectionTitle}>Manual NIN check</Text>
-          <Text style={styles.opsCardDetail}>Submitted NIN: {application.nin_last4 ? "•••• ••• •" + application.nin_last4 : "Not submitted"}</Text>
-          <Text style={styles.smallMuted}>Review state: {(application.manual_nin_status || "pending").replaceAll("_", " ")}</Text>
-          {revealedNumbers[application.id] ? <View style={styles.noticeBox}>
-            <Ionicons name="eye-outline" size={18} color={C.primary} />
-            <View style={{ flex: 1 }}><Text style={styles.cardTitle}>NIN opened for review</Text><Text style={styles.opsCardTitle}>{revealedNumbers[application.id]}</Text></View>
-            <Pressable onPress={() => setRevealedNumbers((previous) => { const next = { ...previous }; delete next[application.id]; return next; })}><Text style={styles.sectionAction}>Hide</Text></Pressable>
-          </View> : null}
-          <AppButton label={revealingId === application.id ? "Opening secure NIN…" : revealedNumbers[application.id] ? "Reveal again" : "Open full NIN"} icon="eye-outline" variant="secondary" loading={revealingId === application.id} disabled={!application.nin_last4} onPress={() => { void revealNin(application.id); }} />
-          <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+          <Text style={styles.sectionTitle}>NIN card / slip image</Text>
+          {ninImages.length ? ninImages.map((item) => renderEvidence(item, "NIN card image", true)) : <Text style={styles.formFootnote}>Required image has not been uploaded.</Text>}
+          <Text style={styles.smallMuted}>The applicant does not type their NIN. Open the private image only after its security scan is marked clean, then record an accept/reject decision.</Text>
+          <View style={{ height: 1, backgroundColor: C.line, marginVertical: 10 }} />
+          <Text style={styles.sectionTitle}>Additional document</Text>
+          {extraDocuments.length ? extraDocuments.map((item) => renderEvidence(item, "Supporting document", false)) : <Text style={styles.smallMuted}>No additional document uploaded · optional.</Text>}
+          <View style={{ height: 1, backgroundColor: C.line, marginVertical: 10 }} />
+          <View style={{ flexDirection: "row", gap: 8 }}>
             <View style={{ flex: 1 }}><AppButton label="Call applicant" icon="call-outline" compact variant="secondary" disabled={!application.phone_e164} onPress={() => { void openPhone(application.phone_e164); }} /></View>
             <View style={{ flex: 1 }}><AppButton label="WhatsApp" icon="logo-whatsapp" compact variant="secondary" disabled={!whatsapp} onPress={() => { void openWhatsApp(application); }} /></View>
           </View>
@@ -412,14 +416,15 @@ function OperationsReviewDashboardScreen(props: {
             <View style={{ flex: 1 }}><AppButton label="Reject" compact variant="danger" onPress={() => props.onDecideApplication(application.id, "rejected")} /></View>
             <View style={{ flex: 1 }}><AppButton label="Approve" compact disabled={!canApprove} onPress={() => props.onDecideApplication(application.id, "approved")} /></View>
           </View>
-          {!identityOpened || !contactConfirmed
-            ? <Text style={styles.formFootnote}>Approval unlocks only after you open and review the NIN and confirm contact with the applicant by phone or WhatsApp.</Text>
-            : <Text style={styles.formFootnote}>Both manual checks are recorded. You can now approve the helper profile.</Text>}
+          {!imageAccepted || !contactConfirmed
+            ? <Text style={styles.formFootnote}>Approval is available only after the NIN-card image is scan-clean and accepted, and contact is confirmed. The optional supporting document is not required.</Text>
+            : <Text style={styles.formFootnote}>NIN-card image accepted and contact confirmed. You can now approve the helper profile.</Text>}
         </View>;
       })}
     </ScrollView>
   </View>;
 }
+
 
 function PasswordResetScreen(props: { onSubmit: (password: string) => Promise<void>; onCancel: () => void }) {
   const [password, setPassword] = useState("");
@@ -1233,11 +1238,6 @@ function NativeApp() {
     try { const result = await getReviewerEvidenceLink(evidenceId); await Linking.openURL(result.signedUrl); }
     catch (error) { Alert.alert("Document not opened", error instanceof Error ? error.message : "The file is not available for review."); }
   };
-  const revealApplicationNin = async (applicationId: string) => {
-    const result = await revealHelperApplicationNin(applicationId);
-    await loadReviewQueue();
-    return result;
-  };
   const markApplicationContactVerified = async (applicationId: string) => {
     await markHelperContactVerified(applicationId);
     await loadReviewQueue();
@@ -1305,7 +1305,7 @@ function NativeApp() {
     setView("application-status");
     Alert.alert(
       "Application received",
-      "Your NIN details have been stored securely. The NIN-card image must pass its security scan before an authorised reviewer can inspect it. The team may contact you by phone or WhatsApp. You cannot receive jobs until approval."
+      "Your NIN-card image has been submitted privately and must pass its security scan before an authorised reviewer can inspect it. The team may contact you by phone or WhatsApp. You cannot receive jobs until approval."
     );
   };
 
@@ -2280,7 +2280,7 @@ function NativeApp() {
   else if (view === "routine-compose") body = <RoutineComposeScreen routine={editingRoutine} addresses={state.savedAddresses} liveAccount={Boolean(currentAuthUserId)} onBack={() => { setEditingRoutine(null); goBack(); }} onSave={saveRoutine} />;
   else if (view === "notification-settings") body = <NotificationPreferencesScreen preferences={state.notificationPreferences} onBack={goBack} onChange={(preferences) => { void saveNotificationPreferences(preferences); }} />;
   else if (view === "trust-safety") body = <TrustSafetyScreen onBack={goBack} onContactSupport={openSupport} onCallSupport={() => { void callOfficialSupport(); }} />;
-  else if (view === "operations-dashboard") body = <OperationsReviewDashboardScreen queue={reviewQueue} loading={reviewQueueLoading} error={reviewQueueError} onBack={goBack} onRefresh={() => { void loadReviewQueue(); }} onOpenEvidence={openReviewerEvidence} onReviewEvidence={(id, decision) => { void decideEvidence(id, decision); }} onDecideApplication={(id, decision) => { void decideApplication(id, decision); }} onRevealNin={revealApplicationNin} onMarkContactVerified={markApplicationContactVerified} onOpenAdmin={openAdminWorkspace} />;
+  else if (view === "operations-dashboard") body = <OperationsReviewDashboardScreen queue={reviewQueue} loading={reviewQueueLoading} error={reviewQueueError} onBack={goBack} onRefresh={() => { void loadReviewQueue(); }} onOpenEvidence={openReviewerEvidence} onReviewEvidence={(id, decision) => { void decideEvidence(id, decision); }} onDecideApplication={(id, decision) => { void decideApplication(id, decision); }} onMarkContactVerified={markApplicationContactVerified} onOpenAdmin={openAdminWorkspace} />;
   else if (view === "admin-services") body = <AdminServicesScreen onBack={goBack} />;
   else if (view === "operations-preview") body = <OperationsPreviewScreen section={operationsSection} onSectionChange={setOperationsSection} requests={state.requests} application={state.helperApplication} supportCases={state.supportCases} onBack={() => { setState((previous) => ({ ...previous, entryCompleted: false })); setView("home"); }} />;
   else if (view === "privacy-data") body = <PrivacyDataScreen authenticated={Boolean(currentAuthUserId)} onBack={goBack} onClear={() => Alert.alert("Reset to sample data?", "This resets only the local demo profile and its sample activity. It does not delete a signed-in online account.", [{ text: "Keep my changes", style: "cancel" }, { text: "Reset preview", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setTrackingRequestId(null); setSelectedRequestId(null); } }])} />;
@@ -3101,8 +3101,8 @@ function HelperApplicationEditScreen({ application, onBack, onSubmit }: {
 
       {step === 1 ? <>
         <Text style={styles.formTitle}>Verify your identity.</Text>
-        <Text style={styles.formSubtitle}>We need your NIN details and a clear image of your NIN card or slip for a manual identity review.</Text>
-        <View style={styles.helperWizardPrivacy}><Ionicons name="shield-checkmark" size={20} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.helperWizardPrivacyTitle}>Private identity review</Text><Text style={styles.helperWizardPrivacyText}>Your NIN details and document are uploaded through a private verification service. They are not shown on your public helper profile.</Text></View></View>
+        <Text style={styles.formSubtitle}>Upload a clear image of the front of your NIN card or slip for a private manual identity review. You do not need to type your NIN.</Text>
+        <View style={styles.helperWizardPrivacy}><Ionicons name="shield-checkmark" size={20} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.helperWizardPrivacyTitle}>Private identity review</Text><Text style={styles.helperWizardPrivacyText}>Your NIN-card image and optional supporting document are uploaded through a private verification service. They are not shown on your public helper profile.</Text></View></View>
         <View style={styles.helperWizardSectionCard}>
           <Text style={styles.helperWizardSectionTitle}>Your NIN card or slip</Text>
           <Text style={styles.smallMuted}>You do not need to type your NIN. Upload a clear image so an authorised reviewer can check it privately after the security scan.</Text>
@@ -3922,7 +3922,7 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
             <View style={{ flex: 1, gap: 3 }}>
               <Text style={styles.rowTitle}>{displayPersonName(request.helperName ?? undefined, "Your helper")}</Text>
               <Text style={styles.rowSub}>Approved Neighbourhood Help helper</Text>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Ionicons name="shield-checkmark" size={13} color={C.primary} /><Text style={styles.ratingLine}>Identity and profile photo reviewed</Text></View>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Ionicons name="shield-checkmark" size={13} color={C.primary} /><Text style={styles.ratingLine}>Identity review completed</Text></View>
             </View>
           </View>
           <View style={{ flexDirection: "row", gap: 8 }}>
