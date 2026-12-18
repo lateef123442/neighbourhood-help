@@ -18,7 +18,7 @@ const sampleRequest = INITIAL_STATE.requests[0];
 
 assert.ok(eligibleHelper, "The seeded Kemi helper fixture should exist");
 
-test("an approved, photo-checked and available helper matches service and area", () => {
+test("an approved, identity-verified and available helper matches service and area", () => {
   assert.equal(helperCanReceiveRequest(eligibleHelper, sampleRequest, 0), true);
 });
 
@@ -26,8 +26,8 @@ test("a helper without approval cannot receive a request", () => {
   assert.equal(helperCanReceiveRequest({ ...eligibleHelper, approved: false }, sampleRequest, 0), false);
 });
 
-test("a helper without a completed photo check cannot receive a request", () => {
-  assert.equal(helperCanReceiveRequest({ ...eligibleHelper, photoChecked: false }, sampleRequest, 0), false);
+test("a helper without a completed identity review cannot receive a request", () => {
+  assert.equal(helperCanReceiveRequest({ ...eligibleHelper, identityChecked: false }, sampleRequest, 0), false);
 });
 
 test("an offline helper cannot receive a request", () => {
