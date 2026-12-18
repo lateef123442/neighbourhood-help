@@ -14,18 +14,18 @@ The live database has 47 public application tables in the recorded schema invent
 
 - Customer registration/sign-in, email confirmation callback and password reset UI; production email deliverability still needs SMTP verification.
 - Customer catalogue, request creation/list/cancel, scheduling, request state, price negotiation, helper offer/acceptance, request-linked messaging and foreground location sharing.
-- Helper application creation, encrypted typed-NIN storage, manual reviewer NIN reveal, manual phone/WhatsApp confirmation, helper evidence signed upload, availability, work feed and job progression.
+- Helper application creation, image-only NIN-card submission, private evidence signed upload, human evidence accept/reject, manual phone/WhatsApp confirmation, availability, work feed and job progression.
 - Customer routines, reviews, support cases/messages, privacy requests, notification preferences and in-app notification records.
 - Paystack quote/checkout/verify endpoints and signed webhook verification logic. No end-to-end charge/settlement test has been confirmed.
 - Browser operations portal source with role-gated operations, helper identity review, complaint handling, job monitoring and the short-lived private evidence preview.
 
 ## Helper identity and approval rules
 
-The required typed NIN is stored in `helper_private_identity` using Vault-backed encryption; the manual reveal is restricted to active, email-verified `verification_reviewer` or `operations_admin` accounts and is audited. The reviewer must call/WhatsApp the applicant and explicitly record contact confirmation.
+New applicants do not type NIN digits. The required NIN-card image is uploaded to private storage and remains quarantined until scanned clean. A reviewer then opens the short-lived private image link, records accept/reject, and separately calls/WhatsApps the applicant to confirm contact. Legacy encrypted typed-NIN columns/functions remain for backward compatibility, but are not required by the new application flow.
 
 The `helper-verification-evidence` storage bucket is private. Mobile uploads use authenticated signed URLs; upload finalization validates owner/application path, MIME type, size, content signature and checksum, then sets evidence to `quarantined`/`pending`.
 
-A new live migration now wraps the existing helper decision procedure and blocks approval unless an `identity_front` NIN card image is present, not deleted, malware-scan clean and separately accepted by a reviewer. The extra `identity_back` document remains optional. Typed NIN inspection and contact confirmation remain additional approval requirements. The matching functions then enforce approved helper state, manual NIN status, phone verification, approved service/area, online presence, fresh location, schedule and capacity.
+The live image-only identity migration allows new helper submissions without typed NIN digits. The reviewer decision procedure requires an `identity_front` image to be present, not deleted, malware-scan clean and separately accepted by an authorised reviewer. The contact confirmation remains a separate approval requirement; an extra `identity_back` document is optional. The matching functions then enforce approved helper state, manual NIN status, phone verification, approved service/area, online presence, fresh location, schedule and capacity.
 
 `neighbourhood-help-verification-review` was updated to version 8 and is active with JWT verification enabled. It exposes an application-scoped temporary signed evidence link only for scan-clean, pending evidence and supports audited accept/reject decisions.
 
@@ -44,7 +44,7 @@ A new live migration now wraps the existing helper decision procedure and blocks
 | Google sign-in | Native code exists; Firebase build file is stored securely; Supabase provider is disabled and UI is hidden. | Configure Google Web/Android OAuth clients and Supabase Web Client ID/secret; enable only after testing. |
 | Phone OTP/SMS | Endpoint/code paths exist. | Supabase phone provider/Twilio not configured. Current manual reviewer contact check is separate. |
 | Evidence scanner | Private ClamAV worker source and CI checks exist. | Deploy a single-replica private container with protected Supabase URL/service-role secret; verify scan outcomes and alerts. Until then evidence stays quarantined. |
-| Staff portal | Browser source includes role checks, NIN reveal, contact check, private image viewer and evidence decision controls. | Build validation, deploy to protected staff URL, assign named staff roles and test. |
+| Staff portal | Browser source includes role checks, private NIN image viewer, contact check and evidence decision controls. | Build validation, deploy to protected staff URL, assign named staff roles and test. |
 | Push | Expo token registration and in-app notifications exist. | FCM v1/EAS Android credentials and APNs iOS credentials; delivery test. |
 | Paystack | `PAYSTACK_SECRET_KEY` secret name exists in Supabase; version-8 payment function is active. | Confirm Test/Live mode without sharing the key, configure/verify webhook, run controlled Test-mode transaction. |
 | Payouts/refunds | Provider record/ledger groundwork exists. | Transfer, refund, chargeback and reconciliation workflows are not active. Do not claim payouts/refunds work. |
