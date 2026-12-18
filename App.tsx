@@ -1056,11 +1056,13 @@ function NativeApp() {
     setReturnTab(tab ?? (state.mode === "helper" ? "jobs" : "requests"));
     setView("request-detail");
   };
-  function activateCustomerAccount(profile: { name: string; email: string; phone: string; area: string; address: string }) {
+  function activateCustomerAccount(profile: { name: string; email: string; phone: string; area: string; address: string; accountType?: "customer" | "helper" }) {
     // A real account must never inherit the sample jobs shown in Explore preview.
+    // Preserve the account type selected at signup; server-side approval still gates live helper access.
+    const initialMode = profile.accountType === "helper" ? "helper" : "customer";
     setCurrentAuthUserId(null);
     setState((previous) => ({
-      ...previous, entryCompleted: true, hasLocalCustomerProfile: true, mode: "customer",
+      ...previous, entryCompleted: true, hasLocalCustomerProfile: true, mode: initialMode,
       customerName: profile.name || "Neighbour",
       email: profile.email || "",
       phone: profile.phone || "",
@@ -2243,7 +2245,7 @@ function NativeApp() {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <ScreenHeading title="Helper profile" subtitle="Your work profile and verification status." />
         <View style={styles.profileCard}><Avatar initials={displayName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} /><View style={{ flex: 1 }}><Text style={styles.profileName}>{displayName}</Text><Text style={styles.rowSub}>{isLiveApproved ? (state.helperApplication?.services.map((id) => serviceFor(id).shortName).join(", ") || "Approved helper") : currentHelper.specialty}</Text><Text style={styles.memberLabel}>{isLiveApproved ? "LIVE VERIFIED HELPER" : isLiveBlocked ? "VERIFICATION REQUIRED" : "DEMO PROFILE ONLY"}</Text></View></View>
-        {isLiveApproved ? <View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Your live helper access has passed the server's approval, photo and phone checks.</Text></View> : <View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>{isLiveBlocked ? helperSessionMessage : "This is sample helper data only. It is not approved for real work."}</Text></View>}
+        {isLiveApproved ? <View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Your live helper access has passed the server's manual NIN review, contact verification and approval checks.</Text></View> : <View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>{isLiveBlocked ? helperSessionMessage : "This is sample helper data only. It is not approved for real work."}</Text></View>}
         {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Application status" detail={state.helperApplication.remoteStatus?.replaceAll("_", " ") ?? "Local preview application"} onPress={openApplicationStatus} /> : null}
         <MenuRow icon="create-outline" title="Edit work profile" detail="The live helper profile is managed after reviewer approval." onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
         <MenuRow icon="briefcase-outline" title="Services" detail={isLiveApproved ? (state.helperApplication?.services.map((id) => serviceFor(id).shortName).join(", ") || "Approved services") : currentHelper.services.map((id) => serviceFor(id).shortName).join(", ")} onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
