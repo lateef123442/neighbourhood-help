@@ -149,6 +149,7 @@ function EvidenceStatusRow({ title, uri, evidence }: { title: string; uri?: stri
 const AnimatedKeyboardAvoidingView = Animated.createAnimatedComponent(KeyboardAvoidingView);
 
 export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess, onGoogleAccess, onRequestPasswordReset, onExploreDemo, onHelperDemo }: Props) {
+  const googleSignInAvailable = process.env.EXPO_PUBLIC_GOOGLE_AUTH_ENABLED?.trim() === "true";
   const [route, setRoute] = useState<Route>("login");
   const [reduceMotion, setReduceMotion] = useState(false);
   const routeOpacity = useRef(new Animated.Value(1)).current;
@@ -354,12 +355,12 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
       <View style={s.welcomeTrustChip}><Ionicons name="navigate-outline" size={14} color={C.primary} /><Text style={s.welcomeTrustText}>Live tracking</Text></View>
     </View>
     <PrimaryButton label="Continue with phone number" icon="call-outline" onPress={startSignup} />
-    <PrimaryButton label={authSubmitting ? "Connecting to Google…" : "Continue with Google"} secondary icon="logo-google" disabled={authSubmitting} onPress={() => { void submitGoogleAccess(); }} />
+    {googleSignInAvailable ? <PrimaryButton label={authSubmitting ? "Connecting to Google…" : "Continue with Google"} secondary icon="logo-google" disabled={authSubmitting} onPress={() => { void submitGoogleAccess(); }} /> : null}
     <View style={s.authSwitch}><Text style={s.authSwitchText}>Already have an account?</Text><Pressable accessibilityRole="button" onPress={() => setRoute("login")}><Text style={s.authSwitchAction}>Log in</Text></Pressable></View>
     <Pressable accessibilityRole="button" onPress={startHelperSignup} style={s.helperLink}><Ionicons name="briefcase-outline" size={17} color={C.primary} /><Text style={s.helperLinkText}>Want to earn? Join as a helper</Text><Ionicons name="chevron-forward" size={16} color={C.primary} /></Pressable>
     {hasApplication ? <Pressable accessibilityRole="button" onPress={() => setRoute("helper-review")} style={s.reviewLink}><Text style={s.reviewLinkText}>Check my helper application status</Text><Ionicons name="chevron-forward" size={15} color={C.primary} /></Pressable> : null}
     <Pressable accessibilityRole="button" onPress={onExploreDemo} style={s.demoLink}><Text style={s.demoLinkText}>Explore app preview</Text></Pressable>
-    <Text style={s.bottomNote}>Phone-first account setup is shown here. Google sign-in requires the Google provider credentials to be configured; account creation currently uses email confirmation.</Text>
+    <Text style={s.bottomNote}>Create an account with your email address and confirm the link we send before signing in.</Text>
   </Animated.ScrollView>;
   if (route === "login") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={s.formPage}>
     <View style={s.authTopRow}><Logo /><View style={s.secureTag}><Ionicons name="shield-checkmark" size={13} color={C.primary} /><Text style={s.secureTagText}>PRIVATE & SECURE</Text></View></View>
@@ -380,8 +381,10 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     <View><Field label="Password" value={password} onChangeText={setPassword} placeholder="Enter your password" secureTextEntry={!showPassword} autoCapitalize="none" /><Pressable accessibilityRole="button" accessibilityLabel={showPassword ? "Hide password" : "Show password"} onPress={() => setShowPassword(!showPassword)} style={s.passwordEye}><Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={18} color={C.secondary} /></Pressable></View>
     <Pressable accessibilityRole="button" onPress={() => { setRoute("forgot"); setPassword(""); }} style={s.forgotLink}><Text style={s.forgotText}>Forgot password?</Text></Pressable>
     <PrimaryButton label={authSubmitting ? "Signing in…" : "Sign in"} icon="arrow-forward" disabled={authSubmitting} onPress={submitEmailLogin} />
-    <View style={s.phoneOrDivider}><View style={s.phoneDividerLine} /><Text style={s.phoneOrText}>OR CONTINUE WITH</Text><View style={s.phoneDividerLine} /></View>
-    <Pressable accessibilityRole="button" disabled={authSubmitting} onPress={submitGoogleAccess} style={({ pressed }) => [s.phoneSocialButton, authSubmitting && { opacity: 0.55 }, pressed && !authSubmitting && s.pressed]}><Ionicons name="logo-google" size={21} color="#4285F4" /><Text style={s.phoneSocialText}>{authSubmitting ? "Connecting to Google…" : "Continue with Google"}</Text></Pressable>
+    {googleSignInAvailable ? <>
+      <View style={s.phoneOrDivider}><View style={s.phoneDividerLine} /><Text style={s.phoneOrText}>OR CONTINUE WITH</Text><View style={s.phoneDividerLine} /></View>
+      <Pressable accessibilityRole="button" disabled={authSubmitting} onPress={submitGoogleAccess} style={({ pressed }) => [s.phoneSocialButton, authSubmitting && { opacity: 0.55 }, pressed && !authSubmitting && s.pressed]}><Ionicons name="logo-google" size={21} color="#4285F4" /><Text style={s.phoneSocialText}>{authSubmitting ? "Connecting to Google…" : "Continue with Google"}</Text></Pressable>
+    </> : null}
     <View style={s.authSwitch}><Text style={s.authSwitchText}>New to Neighbourhood Help?</Text><Pressable accessibilityRole="button" onPress={() => startSignup()}><Text style={s.authSwitchAction}>Create account</Text></Pressable></View>
     <Pressable accessibilityRole="button" onPress={startHelperSignup} style={({ pressed }) => [s.helperJoinCard, pressed && s.pressed]}><View style={s.helperJoinIcon}><Ionicons name="briefcase-outline" size={20} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={s.helperJoinTitle}>Want to earn in your area?</Text><Text style={s.helperJoinDetail}>Apply to become a Neighbourhood Help provider.</Text></View><Ionicons name="arrow-forward-circle" size={22} color={C.primary} /></Pressable>
     {hasApplication ? <Pressable accessibilityRole="button" onPress={() => setRoute("helper-review")} style={s.reviewLink}><Text style={s.reviewLinkText}>Check my helper application status</Text><Ionicons name="chevron-forward" size={15} color={C.primary} /></Pressable> : null}
