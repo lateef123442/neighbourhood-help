@@ -23,3 +23,12 @@ Build with `docker build -t neighbourhood-help-evidence-scanner .`, then run on 
 - Reviewer access remains blocked until the scan result is clean and the human reviewer separately accepts the evidence.
 
 This worker source is prepared but is **not deployed**. It requires a private container runtime and the service-role key as a protected secret before it can process files. The production launch must not proceed while documents remain quarantined.
+
+
+## Current Neighbourhood Help approval rule (18 December 2026)
+
+A helper application requires a typed 11-digit NIN and a private image of the NIN card/slip (`identity_front`). A second supporting document (`identity_back`) is optional. The mobile application does not request a selfie, profile photo or animal photo.
+
+The required NIN-card image remains quarantined until this worker reports a clean scan. A human reviewer then opens a temporary, application-scoped viewing link and records a separate accept/reject decision. The final server-side approval procedure refuses approval unless the `identity_front` record is non-deleted, `scan_state = 'clean'` and `review_state = 'accepted'`, as well as the existing audited typed-NIN inspection and manual contact confirmation.
+
+**Deployment status:** the worker source and image validation workflow exist, but the worker is not deployed. Until a private scanner host is configured and monitored, new uploads must remain quarantined and helper applications cannot be approved. Never manually mark a document clean or expose the service-role key.
