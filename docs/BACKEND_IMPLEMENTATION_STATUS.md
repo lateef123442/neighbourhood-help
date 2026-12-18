@@ -1,81 +1,56 @@
 # Neighbourhood Help — backend implementation status
 
-**Last updated:** 13 December 2026
+**Last audited:** 18 December 2026  
+**Supabase project:** `czfkfufhpigdxgaooaua`  
+**Production-readiness status:** **Not ready for public release.**
 
-## Current architecture
+## Architecture
 
-The Expo app connects directly to the Neighbourhood Help Supabase project (`czfkfufhpigdxgaooaua`) with a client-safe publishable key. Public catalogue reads use `neighbourhood-help-api`; authenticated customer, helper, support, privacy, location and administrative workflows use purpose-specific Supabase Edge Functions.
+The Expo React Native app connects directly to Supabase using a client-safe publishable key and authenticated Supabase Edge Functions. The separate `backend/` Express/TypeScript API is not deployed and is not the live app backend.
 
-A separate Node.js 22+/TypeScript API package exists under `backend/`, with an Express application, PostgreSQL migrations, security middleware and domain routes. That full Node API is **not deployed**. Do not confuse it with the live Supabase Edge Functions.
+The live database has 47 public application tables in the recorded schema inventory. A read-only RLS audit checked all 47: RLS is enabled on each. Privileged operations must continue to verify the caller and resource on the server before using service-role credentials. RLS is not forced on every table, so server-side access remains a sensitive trust boundary.
 
+## Implemented live workflows
 
-### Live row-level security audit — 15 December 2026
+- Customer registration/sign-in, email confirmation callback and password reset UI; production email deliverability still needs SMTP verification.
+- Customer catalogue, request creation/list/cancel, scheduling, request state, price negotiation, helper offer/acceptance, request-linked messaging and foreground location sharing.
+- Helper application creation, encrypted typed-NIN storage, manual reviewer NIN reveal, manual phone/WhatsApp confirmation, helper evidence signed upload, availability, work feed and job progression.
+- Customer routines, reviews, support cases/messages, privacy requests, notification preferences and in-app notification records.
+- Paystack quote/checkout/verify endpoints and signed webhook verification logic. No end-to-end charge/settlement test has been confirmed.
+- Browser operations portal source with role-gated operations, helper identity review, complaint handling, job monitoring and the short-lived private evidence preview.
 
-A read-only audit of the live `public` schema checked all 47 ordinary tables. Row-level security is enabled on all 47. Three tables have one narrowly scoped `SELECT` policy each: `notifications` allows a signed-in user to read rows where `user_id = auth.uid()`; `request_chats` allows only the customer or helper named on the chat; and `request_chat_messages` allows only a participant in the parent chat to read its messages. No `INSERT`, `UPDATE` or `DELETE` policies were present in the public-table policy inventory. The other 44 tables have RLS enabled and no table policies, so direct `anon`/`authenticated` data access is default-denied; privileged writes must continue through authenticated server-side workflows.
+## Helper identity and approval rules
 
-The audit found `FORCE ROW LEVEL SECURITY` is not enabled on these tables. Service-role and owner contexts can bypass ordinary RLS; server functions must continue to verify the caller identity and authorize each requested resource before using privileged database access. This audit was read-only and made no schema changes.
+The required typed NIN is stored in `helper_private_identity` using Vault-backed encryption; the manual reveal is restricted to active, email-verified `verification_reviewer` or `operations_admin` accounts and is audited. The reviewer must call/WhatsApp the applicant and explicitly record contact confirmation.
 
-## Implemented and deployed
+The `helper-verification-evidence` storage bucket is private. Mobile uploads use authenticated signed URLs; upload finalization validates owner/application path, MIME type, size, content signature and checksum, then sets evidence to `quarantined`/`pending`.
 
-- Dedicated Supabase project in London (`eu-west-2`) with 47 public tables in the current inventory.
-- Row-level security enabled on the reviewed application data tables. Sensitive operations are performed through authenticated Edge Functions and server-side database functions.
-- 18 active Edge Functions in the current deployment inventory, covering:
-  - public health, service catalogue and neighbourhood areas;
-  - customer request creation, listing and cancellation;
-  - helper applications and private evidence uploads;
-  - helper work, offer responses, availability schedules and phone-verification endpoints;
-  - request price negotiation and private customer/helper chats;
-  - request-scoped live-location sharing;
-  - customer routines, reviews, support cases/messages and notification preferences;
-  - user notification retrieval, push-token registration and dispatch;
-  - helper verification review and admin operations;
-  - privacy export/deletion requests;
-  - Paystack quote, checkout and verification endpoints.
-- Mobile client functions in `src/native/api.ts` are wired from `App.tsx` for the implemented signed-in paths. These include email/password auth, customer request creation/listing/cancellation, helper application and evidence upload, helper work/offer/job status, working hours, price negotiation, chat, live location, notifications, routines, reviews, support, privacy requests, payment quote/checkout calls and admin operations.
-- Request creation is server-validated and idempotent. Pricing/assignment and request-state decisions are not trusted from the phone.
-- Helper matching checks active account status, approved helper and service, verified profile photo and phone, online state, current location, service radius, capacity and saved working hours using `Africa/Lagos`.
-- Request offers expire after 15 minutes. The recurring request operations job rechecks eligible unmatched requests and processes the outbox.
-- Customer/helper price negotiation is persisted server-side. Agreement is locked before assignment.
-- Completion requires the helper to mark the job ready and the customer to confirm using the private six-digit completion code. Payment eligibility is restricted to completed requests after customer confirmation.
-- Request-scoped live-location sharing is private to the assigned helper and matching customer, with explicit start/stop behaviour and terminal-state cleanup.
-- Helper online presence is refreshed from foreground GPS heartbeats. Stale helper locations are rejected for new matching and stale online helpers are automatically moved offline.
-- Helper working hours are persisted remotely and enforced again by server-side matching.
-- Customer routines, reviews, support cases/messages and notification preferences use authenticated remote workflows.
-- Notification preferences and database outbox processing create in-app notifications. Expo push-token registration is implemented; actual external push delivery still depends on provider credentials.
-- Helper identity evidence is uploaded through signed URLs into the private `helper-verification-evidence` bucket. Upload finalization checks ownership, MIME type, byte size, file signature and SHA-256, and records the file in quarantine.
-- The verification review API only creates short-lived private view links for scan-clean evidence and requires a separate human reviewer decision. Application approval is blocked until the profile photo and both ID sides are uploaded, scan-clean and accepted by review.
-- A ClamAV scanner worker is present under `scanner/`. It checks quarantined files, verifies size/checksum again, scans in a private container and reports results through a service-role-only RPC. The database RPC is restricted to `postgres` and `service_role`.
-- A GitHub Actions workflow now builds the scanner image, checks non-root filesystem permissions, refreshes ClamAV signatures and runs a harmless EICAR detection test. The scanner image validation workflow passed on 13 December 2026. The worker still needs deployment to a private container host before evidence scans can run.
-- GitHub Actions runs the mobile tests, TypeScript checks and Android/iOS JavaScript bundle exports. The backend package has separate typecheck, test and build checks.
+A new live migration now wraps the existing helper decision procedure and blocks approval unless an `identity_front` NIN card image is present, not deleted, malware-scan clean and separately accepted by a reviewer. The extra `identity_back` document remains optional. Typed NIN inspection and contact confirmation remain additional approval requirements. The matching functions then enforce approved helper state, manual NIN status, phone verification, approved service/area, online presence, fresh location, schedule and capacity.
 
-## Active scheduled database jobs
+`neighbourhood-help-verification-review` was updated to version 8 and is active with JWT verification enabled. It exposes an application-scoped temporary signed evidence link only for scan-clean, pending evidence and supports audited accept/reject decisions.
 
-The current database schedule contains four active jobs:
+## Live operational status snapshot
 
-1. Every minute: expire helper offers, retry matching for eligible requests and process supported outbox notification events.
-2. Every minute: create due customer recurring requests.
-3. Every five minutes: remove expired live-location updates.
-4. Every minute: set helpers offline and clear presence coordinates when their latest location heartbeat is older than ten minutes.
+- `helper_applications`: 0 rows at the time of the read-only audit.
+- `verification_evidence`: 0 active rows at the time of the read-only audit.
+- `user_roles`: two customer-role assignments; no `helper`, `verification_reviewer`, `operations_admin` or `support_agent` roles at the time of audit.
+- The admin portal has no public registration and no staff roles are granted from the browser. A trusted owner must designate an account before human review/operations can start.
 
-## Provider and deployment blockers
+## Provider configuration and remaining blockers
 
-These are intentionally not treated as complete:
-
-- **Phone OTP:** Supabase phone auth is disabled and Twilio credentials are not configured. The helper phone-verification endpoint is not usable until this is configured.
-- **Google sign-in:** Google OAuth credentials are not configured.
-- **Email verification/password reset:** email auth exists, but SMTP delivery is not configured.
-- **Push delivery:** device-token registration is implemented; Firebase FCM V1 credentials and a fresh native build are still required for Android delivery. APNs credentials are required for iOS delivery.
-- **Private document scanner:** worker source and image CI are present, but the scanner has not been deployed to a private container host with `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` configured as protected secrets. Until the scanner runs, uploaded evidence remains quarantined and reviewers cannot approve helpers.
-- **Payments:** Paystack backend endpoint supports the payment flow and idempotency checks, but `PAYSTACK_SECRET_KEY` is not configured in Supabase. Real customer checkout/settlement remains disabled.
-- **Helper payouts:** the payout ledger table exists, but there is no active Paystack transfer recipient/transfer/webhook workflow. No helper payout should be reported as available.
-- **Private file retention and complete deletion/export operations:** API requests are available, but the operational lifecycle still needs security and end-to-end verification.
-- **Node API hosting:** the separate Express API package has not been deployed; the app uses Supabase Edge Functions for the current connected workflows.
-- **Real-device QA:** CI exports and domain tests do not replace testing with actual customer/helper accounts on physical Android/iOS devices. Background location is not implemented.
+| Area | Verified status | Still required |
+|---|---|---|
+| Supabase auth | Email/password code and redirect route exist; 10-character minimum. | Custom SMTP and successful confirmation/reset delivery test. |
+| Google sign-in | Native code exists; Firebase build file is stored securely; Supabase provider is disabled and UI is hidden. | Configure Google Web/Android OAuth clients and Supabase Web Client ID/secret; enable only after testing. |
+| Phone OTP/SMS | Endpoint/code paths exist. | Supabase phone provider/Twilio not configured. Current manual reviewer contact check is separate. |
+| Evidence scanner | Private ClamAV worker source and CI checks exist. | Deploy a single-replica private container with protected Supabase URL/service-role secret; verify scan outcomes and alerts. Until then evidence stays quarantined. |
+| Staff portal | Browser source includes role checks, NIN reveal, contact check, private image viewer and evidence decision controls. | Build validation, deploy to protected staff URL, assign named staff roles and test. |
+| Push | Expo token registration and in-app notifications exist. | FCM v1/EAS Android credentials and APNs iOS credentials; delivery test. |
+| Paystack | `PAYSTACK_SECRET_KEY` secret name exists in Supabase; version-8 payment function is active. | Confirm Test/Live mode without sharing the key, configure/verify webhook, run controlled Test-mode transaction. |
+| Payouts/refunds | Provider record/ledger groundwork exists. | Transfer, refund, chargeback and reconciliation workflows are not active. Do not claim payouts/refunds work. |
+| Maps/location | Native map and foreground location code exists. | Verify release map keys and permissions on real Android/iOS devices. Background tracking is not implemented. |
+| Monitoring/release | GitHub CI tests/types/bundles and APK workflow exist. | Current-head APK verification, physical-device QA, crash/alerting and operational response. |
 
 ## Release boundary
 
-The app has live Supabase-connected workflows, but it is not yet production-ready. Keep phone OTP, Google sign-in, push delivery, payments, payouts and helper verification clearly labelled as unavailable until their required providers and private services are configured and tested. Do not bypass evidence quarantine, manually mark documents clean, bundle service-role keys into the app, or ship an old APK as the latest build.
-
-## Local backend package
-
-See [`backend/README.md`](../backend/README.md). Keep staging and production credentials separate. Never put `DATABASE_URL`, JWT secrets, SMTP credentials, storage secrets or service-role keys in Expo client code or Git.
+Do not present the app as production-ready while the scanner is not deployed, no authorised reviewer exists, the staff portal is not deployed, email delivery is unverified, push/payment provider flows are untested and physical-device QA remains open. Never bypass quarantine, manually mark evidence clean, place a service-role key in the client, or describe the presence of a secret as proof that a provider integration is working.
