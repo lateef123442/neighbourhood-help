@@ -1,161 +1,104 @@
-# Neighbourhood Help — QA and Release Checklist
+# Neighbourhood Help — QA and release checklist
 
-**Status:** Test plan for the current Expo mobile preview and future production release. Passing the current CI workflow does not certify the app for public launch.
+**Audit date:** 18 December 2026  
+**Release gate:** **Blocked — do not distribute as a release candidate yet.**
 
-## 1. What CI checks today
+## 1. Automated checks
 
-The GitHub Actions workflow `.github/workflows/frontend-build.yml` runs:
+- [x] Mobile Node domain tests passed on commit `901627d25e7b1a0e3fd45fc795cd41b691a624c9`.
+- [x] React Native TypeScript check passed on that commit.
+- [x] Expo Android JavaScript export passed on that commit.
+- [x] Expo iOS JavaScript export passed on that commit.
+- [ ] Re-run and confirm those checks on the final branch HEAD after all later reviewer/admin/backend changes.
+- [ ] Operations portal `npm run build` passes on the latest evidence-review changes.
+- [ ] Latest Android APK build succeeds, verifies the signed APK and publishes an artifact for the exact final HEAD.
+- [ ] Run the backend package CI if its source changes; note that the separate Express API is not deployed and is not the mobile app's current backend.
+- [ ] Scanner image CI runs against the final scanner source; this checks the image but does not deploy the worker.
 
-1. Install Node dependencies.
-2. Align compatible packages with the installed Expo SDK.
-3. Run the built-in Node domain tests in `tests/model.test.mjs`.
-4. Run TypeScript with `npm run typecheck`.
-5. Export the Android JavaScript bundle with Expo.
-6. Export the iOS JavaScript bundle with Expo.
+## 2. Customer entry journey
 
-The Node test suite currently checks helper eligibility gates (approval, photo-check, availability, service, area and capacity), helper working-day/time windows, service lookup fallback, request status labels, customer cancellation boundaries, completion state/code validation and initial review/support data. The current CI exports JavaScript bundles; it does not build installable APK/AAB or IPA artifacts and does not run simulator/device UI automation.
+- [ ] Fresh install opens the intended welcome/sign-in screen; no demo data is shown as a real account.
+- [ ] Sign-in validates email/password and shows a useful error for wrong credentials.
+- [ ] Customer signup: choose Customer, enter name/phone, enter email/password and proceed through location permission and final summary.
+- [ ] Helper signup: choose Helper, complete account creation and confirm email; return to the app in Helper mode.
+- [ ] Email confirmation link opens the app and restores the correct authenticated session.
+- [ ] Password reset email is delivered, opens the app and allows a new password.
+- [ ] Sign-out and sign-in restore the correct account and workspace.
+- [ ] With Supabase Google OAuth disabled, no Google sign-in button is shown.
 
-## 2. Local development setup
+## 3. Customer service journey
 
-Use Node 22 and a compatible npm version. From the repository root:
+- [ ] Browse active services and available neighbourhoods from the live catalogue.
+- [ ] Create a request with a service, task details, address/location and ASAP or scheduled time.
+- [ ] Location permission allow/deny/revoke and poor GPS are handled clearly.
+- [ ] Confirm customer is not shown an invented helper, price, ETA or paid status while matching is still pending.
+- [ ] Matching, offer/assignment, negotiation and locked agreed price display the server-authoritative state.
+- [ ] Customer and helper chat messages are visible only to the request participants.
+- [ ] Foreground location sharing starts/stops with user consent and is not described as background tracking.
+- [ ] Helper marks work ready; completion code appears only in customer view; customer confirms and only then is request completed.
+- [ ] Cancellation, issue report, reviews, routines, support and privacy actions persist remotely and survive restart.
+- [ ] In-app notifications reflect actual server events; no SMS/email/push is claimed unless its provider has delivered it.
 
-```bash
-npm install
-npx expo install --fix
-npm test
-npm run typecheck
-npx expo start
-```
+## 4. Helper application and approval
 
-Open the project in Expo Go on a physical device by scanning the QR code. Keep the phone and development computer on a reachable network. For device-only debugging, read the Expo terminal output and Metro logs. Never put private API keys or production secrets into `app.json`, source files or client-side environment variables.
+- [ ] Contact step validates legal name, email, phone and WhatsApp.
+- [ ] Identity step requires the 11-digit NIN and a clear NIN card/slip image.
+- [ ] Additional document is optional. No selfie, profile photo or animal photo is requested.
+- [ ] NIN image uploads to the private bucket through the authenticated evidence flow; files are never made public.
+- [ ] File size, MIME type, content signature, ownership and checksum validation work.
+- [ ] Upload remains quarantined until the private scanner marks it clean. A failed/unavailable scan must never mark a file clean.
+- [ ] Only an authorised reviewer can open a temporary, application-scoped viewing link.
+- [ ] Reviewer can accept/reject the document; each decision is audited.
+- [ ] Reviewer opens the typed NIN through the audited reveal flow and confirms phone/WhatsApp contact before approval.
+- [ ] Server refuses approval unless the required NIN image is scan-clean and reviewer-accepted, typed NIN has been reviewed and contact is verified.
+- [ ] After approval, helper profile, services and areas activate; online state remains off until the helper chooses availability.
+- [ ] Helper matching still enforces approval, manual NIN status, verified phone, service, area, working schedule, fresh location and capacity.
 
-## 3. Customer journey checklist
+## 5. Staff operations and deployment
 
-### Entry and profile
+- [ ] Assign an existing trusted account `verification_reviewer` or `operations_admin` through a trusted database-owner workflow.
+- [ ] Deploy the scanner as a private single-replica container with protected `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`; no public ingress.
+- [ ] Confirm scanner poll, clean/infected/error paths, signature refresh behaviour, alerting and retry behaviour.
+- [ ] Deploy `admin-web` to a protected staff-only origin and set only the public Supabase URL/publishable key in its frontend environment.
+- [ ] Verify staff sign-in, role capability checks, helper queue, temporary image preview, audit decisions, complaints and operational access restrictions.
+- [ ] Confirm support and operations roles are assigned only to named trusted staff.
 
-- [ ] Welcome screen is readable and all entry actions respond.
-- [ ] Customer sign-in preview rejects an invalid email and empty password.
-- [ ] Customer signup requires a name, valid email, password length and matching confirmation.
-- [ ] Password recovery clearly explains that no email is sent in this preview.
-- [ ] Customer onboarding can complete with and without an optional phone/address.
-- [ ] App can sign out and return to welcome without losing local saved preview state.
+## 6. Payment and provider verification
 
-### Request lifecycle
+- [ ] Confirm the `PAYSTACK_SECRET_KEY` in Supabase is a Test key before any checkout test. Never paste the key into chat or the app.
+- [ ] Verify the Paystack webhook URL and `charge.success` event.
+- [ ] Run a controlled Test-mode transaction and confirm amount/currency verification and idempotent settlement before switching to live.
+- [ ] Do not describe refunds, chargebacks automation or helper payouts as active; transfer/payout workflows are not activated.
+- [ ] Configure and test custom SMTP delivery for confirmation and password-reset emails.
+- [ ] Configure FCM v1 credentials/EAS and APNs before claiming external push delivery.
+- [ ] Configure Twilio only if phone OTP/SMS is part of the intended release.
+- [ ] Validate native maps configuration on the actual release build.
 
-- [ ] Customer can start a new request from Home and Requests.
-- [ ] Request form supports ASAP and a future date/time and the review screen allows edit or confirm before local creation.
-- [ ] Service selection, instructions, address and preferred window validate correctly.
-- [ ] A saved address can be selected and a new address can be saved.
-- [ ] Location is requested only after the user uses the location feature; denial does not block manual address entry.
-- [ ] Matching state, assigned helper, request timeline and map display are clear.
-- [ ] Customer can cancel only while the local state is matching or assigned.
-- [ ] Cancelled request appears in the Cancelled filter and shows a terminal cancelled explanation.
-- [ ] Customer-only completion code is never shown in the helper workspace.
-- [ ] Completion can be confirmed and a review can be created/edited.
-- [ ] A request-specific issue can be created, reopened and updated from the Inbox.
+## 7. Physical-device and accessibility matrix
 
-### Routines, inbox and preferences
+- [ ] Install on at least one supported Android phone and verify first launch and relaunch.
+- [ ] Test a small screen, font scaling, safe areas, landscape behaviour where supported and keyboard avoidance.
+- [ ] Test camera/photo-library allow, deny and revoke; test large images and poor network.
+- [ ] Test location allow, deny, revoke, approximate GPS and unavailable GPS.
+- [ ] Test app background/foreground during a job; confirm no false background-location claim.
+- [ ] Test network loss/reconnect, duplicate taps, interrupted upload and retry.
+- [ ] Test TalkBack labels, selected states, contrast, touch targets and reduced motion.
+- [ ] Confirm app icons, Android launcher, splash, permission prompts and package identity.
+- [ ] Install the exact artifact generated from final branch HEAD; no older APK is an acceptable substitute.
 
-- [ ] Customer can create, edit, pause, resume and delete a routine.
-- [ ] Routine changes do not silently create a one-off request.
-- [ ] Routine first-visit date/time is a real native picker value and past times are rejected.
-- [ ] Deleting a routine does not delete an already separate request.
-- [ ] Notification settings can be changed and remain saved after a restart.
-- [ ] In-app activity feed reflects local requests and active routines and respects category preferences.
-- [ ] The UI does not claim that remote push, SMS or email has been sent.
-- [ ] Help Centre, Payments & Receipts, Trust and Safety and Data & Privacy screens are reachable.
-- [ ] Payments screen shows no fake prices, methods, charges or receipts.
-- [ ] Reset to sample data requires confirmation, restores seeded demo records and returns to the sample workspace; it does not claim to delete an online account.
+## 8. Current known blockers
 
-## 4. Helper journey checklist
+- Private ClamAV scanner not deployed; evidence remains quarantined.
+- No `verification_reviewer`, `operations_admin` or `support_agent` roles assigned in the live project.
+- Admin portal source exists and CI builds it, but no production staff URL is deployed/verified.
+- Custom SMTP provider not configured; email confirmation/reset delivery not production-verified.
+- Supabase Google provider disabled; Google UI intentionally hidden.
+- Push-provider delivery is not verified; GitHub Firebase config restoration does not by itself configure FCM v1/APNs delivery.
+- Paystack secret is present but Test/Live mode is unknown; no end-to-end transaction test is confirmed.
+- Phone OTP/Twilio is not configured.
+- No physical-device QA or full UI end-to-end suite completed.
+- Root package has no lockfile and several dependencies use wildcard versions, reducing build reproducibility.
 
-- [ ] Helper application validates contact details, at least one service, at least one coverage area and verification consent.
-- [ ] Camera and photo-library permissions are requested only when the related action is used.
-- [ ] User can select and remove profile/identity image previews.
-- [ ] The application status screen lists available evidence and clearly states that no real review or upload occurred.
-- [ ] Pending application details can be edited without changing the application to approved.
-- [ ] Helper demo workspace is explicitly a seeded preview; preview access is not approval of the submitted application.
-- [ ] Helper can edit local name, specialty, services and coverage areas.
-- [ ] Helper can set working weekdays and start/end time; local offer eligibility respects the saved window.
-- [ ] Helper Notifications show matching offers and only that helper’s active jobs.
-- [ ] Earnings & Payouts screen shows no invented balances or payout history.
-- [ ] Help Centre answers match the helper journey.
-- [ ] Online/offline switch changes the local preview availability.
-- [ ] Only eligible demo requests appear according to approval, photo-check, availability, service, area and capacity rules.
-- [ ] Helper can accept/decline an eligible demo request and progress a job.
-- [ ] Location sharing requires permission, is labelled clearly and is only foreground in the current preview.
-- [ ] Simulated movement is never labelled as device GPS.
-- [ ] Helper profile can access Trust and Safety and Data & Privacy.
-- [ ] Helper support Inbox shows only helper-specific messages and does not display customer support messages.
-- [ ] Helper support Inbox returns to the correct originating screen.
+## 9. Release decision
 
-## 5. Operations preview checklist
-
-- [ ] Operations preview is reachable from Welcome without entering the customer or helper workspace.
-- [ ] There are no permanent unread dots when read/unread state is not implemented.
-- [ ] Customer and helper notification feeds show role-relevant items only.
-- [ ] Overview, Requests, Helpers and Issues tabs can be selected.
-- [ ] Metrics derive from locally available demo data rather than being presented as live business numbers.
-- [ ] The application list is a local preview only.
-- [ ] No approve, reject, document-open, payout or user-ban control is exposed.
-- [ ] Read-only preview is not described as a production admin portal.
-
-## 6. Physical device test matrix
-
-Before any release candidate, test on at least one supported Android phone and one iPhone, then broaden the matrix based on the declared minimum OS versions.
-
-- [ ] Fresh installation and first launch.
-- [ ] Existing local state after force-close/reopen and device restart.
-- [ ] Small screen, large screen, safe areas, notches and different font scaling.
-- [ ] Keyboard does not hide form fields, selected values or primary actions.
-- [ ] Camera permission allow/deny/revoke and no-camera hardware path.
-- [ ] Photo-library permission allow/deny/revoke and a large image selection.
-- [ ] Location allow/deny/revoke, approximate/poor accuracy and unavailable GPS.
-- [ ] Network loss/reconnect (the preview is local; record any misleading network-dependent UI).
-- [ ] Rapid repeated taps on submit, accept, cancel, save and delete actions.
-- [ ] App background/foreground during a job screen; confirm no false background-location claim.
-- [ ] Screen reader labels, button roles, selected/checked states, contrast and touch target sizes.
-- [ ] Enable OS Reduce Motion and confirm screen route transitions do not animate movement.
-- [ ] Entry routes and main app routes use restrained transitions; reduced-motion behaviour is still a release check.
-- [ ] App restart after a routine, issue report or review is saved.
-- [ ] Rapid repeated taps on request, routine, support message, issue report and review submissions do not create duplicate local records.
-
-## 7. Production release blockers
-
-Do not launch real customers or helpers until the following are built and independently reviewed:
-
-- [ ] Production API, database schema/migrations, backups and recovery drills.
-- [ ] Secure authentication, verified email/phone, session management, reset and account deletion.
-- [ ] Server-enforced role/resource authorisation and abuse/rate controls.
-- [ ] Encrypted private evidence upload, malware scanning, staff review, consent versioning, retention and deletion.
-- [ ] Operations console with least-privilege staff roles and immutable audit logs.
-- [ ] Server-side helper eligibility, offer expiry, atomic first-acceptance and capacity reservation.
-- [ ] Server-side request timeline and customer-only completion token handling.
-- [ ] Request-linked support routing, case ownership, safety escalation and dispute resolution.
-- [ ] Push notification service, delivery receipts, preferences and retry/dead-letter handling.
-- [ ] Real routine scheduler with idempotent occurrence generation.
-- [ ] Request-scoped location service, explicit sharing controls, minimised retention and privacy review.
-- [ ] Payment provider selection, pricing, refunds, chargebacks, helper payouts and reconciliation.
-- [ ] Terms, privacy notice, consent and retention policy reviewed for the actual operating regions.
-- [ ] Security test, penetration review, dependency scan and fix/exception review.
-- [ ] Crash reporting, monitoring, alerting, incident response and support coverage.
-- [ ] Automated unit, integration, concurrency, authorisation and end-to-end tests.
-
-## 8. Release build path
-
-After release blockers are satisfied:
-
-1. Set the app identifier, version/build number and supported OS versions.
-2. Configure production API endpoints, map credentials and provider settings through secure build-time configuration.
-3. Configure Apple/Google signing and Expo EAS build profiles.
-4. Build internal Android and iOS release candidates.
-5. Test those signed binaries on physical devices; Expo Go behavior alone is not enough.
-6. Verify permissions text, app privacy disclosures, screenshots, icons, store metadata and support contact.
-7. Release to a small internal/test group, monitor crash/error rates and roll back if needed.
-8. Expand rollout gradually after support and incident procedures are staffed.
-
-## 9. Current build status wording
-
-Safe wording: “The Expo app passes the configured domain tests, TypeScript check and Android/iOS JavaScript bundle exports.”
-
-Do not say: “The APK is ready”, “The app is live”, “Identity verification is working”, “Payments are enabled”, “Helpers are approved”, or “The app is production-ready” unless those statements are independently true and verified.
+An APK may be built for internal diagnostics, but do not present it as a user-ready release until the specific release scope has all required services, staff, scan and device tests completed. A successful Gradle build or passing TypeScript check does not establish production readiness.
