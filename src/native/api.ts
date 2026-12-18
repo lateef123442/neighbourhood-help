@@ -287,7 +287,7 @@ export async function getMyHelperApplication(): Promise<RemoteHelperApplication 
 }
 
 export async function submitHelperApplication(input: {
-  fullName: string; phone: string; whatsapp: string; ninNumber: string;
+  fullName: string; phone: string; whatsapp: string;
   services: string[]; areas: string[];
   available: boolean; verificationConsent: true; consentVersion: string;
 }): Promise<RemoteHelperApplication> {
