@@ -257,8 +257,8 @@ export async function cancelCustomerRequest(requestId: string): Promise<void> {
 
 export interface RemoteHelperApplication {
   id: string; status: string; full_name: string; phone_e164: string;
-  whatsapp_e164?: string | null; nin_last4?: string | null; manual_nin_status?: string | null;
-  phone_verified_at?: string | null; nin_last_viewed_at?: string | null; review_due_at?: string | null;
+  whatsapp_e164?: string | null; manual_nin_status?: string | null;
+  phone_verified_at?: string | null; review_due_at?: string | null;
   availability_preference: boolean; consent_version?: string; submitted_at?: string | null;
   reviewed_at?: string | null; decision_reason_code?: string | null;
   services: string[]; areas: string[]; evidence_count?: number; evidence_upload_enabled?: boolean;
@@ -568,8 +568,8 @@ export async function issueCustomerCompletionCode(requestId: string): Promise<{ 
 export interface RemoteReviewEvidence extends RemoteHelperEvidence { application_id: string; }
 export interface RemoteReviewApplication {
   id: string; status: string; full_name: string; email: string; phone_e164: string | null;
-  whatsapp_e164: string | null; nin_last4: string | null; manual_nin_status: string;
-  nin_last_viewed_at: string | null; phone_verified_at: string | null; review_due_at: string | null;
+  whatsapp_e164: string | null; manual_nin_status: string;
+  phone_verified_at: string | null; review_due_at: string | null;
   availability_preference: boolean; submitted_at: string | null; created_at: string;
   services: Array<{ id: string; name: string }>;
   areas: string[];
@@ -579,13 +579,6 @@ export interface RemoteReviewQueue { applications: RemoteReviewApplication[]; ge
 
 export async function getVerificationReviewQueue(): Promise<RemoteReviewQueue> {
   return authenticatedFunctionFetch<RemoteReviewQueue>("neighbourhood-help-verification-review", "GET");
-}
-export async function revealHelperApplicationNin(applicationId: string): Promise<{
-  application_id: string; nin_number: string; nin_last4: string; whatsapp_e164: string;
-}> {
-  return authenticatedFunctionFetch("neighbourhood-help-verification-review", "POST", {
-    action: "nin-reveal", applicationId,
-  });
 }
 export async function markHelperContactVerified(applicationId: string): Promise<{
   application_id: string; phone_verified_at: string;
