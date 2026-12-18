@@ -21,13 +21,13 @@ The live database has 47 public application tables in the recorded schema invent
 
 ## Helper identity and approval rules
 
-New applicants do not type NIN digits. The required NIN-card image is uploaded to private storage and remains quarantined until scanned clean. A reviewer then opens the short-lived private image link, records accept/reject, and separately calls/WhatsApps the applicant to confirm contact. Legacy encrypted typed-NIN columns/functions remain for backward compatibility, but are not required by the new application flow.
+New applicants do not type NIN digits. The required NIN-card image and optional supporting image are uploaded to private storage. An admin opens the temporary private image links and makes one audited approve/reject decision for the whole application. Legacy encrypted typed-NIN columns/functions remain for backward compatibility, but are not required by the new application flow.
 
-The `helper-verification-evidence` storage bucket is private. Mobile uploads use authenticated signed URLs; upload finalization validates owner/application path, MIME type, size, content signature and checksum, then sets evidence to `quarantined`/`pending`.
+The `helper-verification-evidence` storage bucket is private. Mobile uploads use authenticated signed URLs; upload finalization validates owner/application path, image MIME type, size, content signature and checksum, then marks the evidence `pending` for admin review.
 
-The live image-only identity migration allows new helper submissions without typed NIN digits. The reviewer decision procedure requires an `identity_front` image to be present, not deleted, malware-scan clean and separately accepted by an authorised reviewer. The contact confirmation remains a separate approval requirement; an extra `identity_back` document is optional. The matching functions then enforce approved helper state, manual NIN status, phone verification, approved service/area, online presence, fresh location, schedule and capacity.
+The live image-only identity migration allows new helper submissions without typed NIN digits. The reviewer decision procedure requires an `identity_front` image to be present and not rejected. The admin then makes one audited approve/reject decision; an extra `identity_back` supporting image is optional. The matching functions then enforce approved helper state, manual identity approval, approved service/area, online presence, fresh location, schedule and capacity.
 
-`neighbourhood-help-verification-review` was updated to version 8 and is active with JWT verification enabled. It exposes an application-scoped temporary signed evidence link only for scan-clean, pending evidence and supports audited accept/reject decisions.
+`neighbourhood-help-verification-review` was updated to version 8 and is active with JWT verification enabled. It exposes an application-scoped temporary signed evidence link for pending uploads and supports one audited application decision.
 
 ## Live operational status snapshot
 
@@ -42,9 +42,9 @@ The live image-only identity migration allows new helper submissions without typ
 |---|---|---|
 | Supabase auth | Email/password code and redirect route exist; 10-character minimum. | Custom SMTP and successful confirmation/reset delivery test. |
 | Google sign-in | Native code exists; Firebase build file is stored securely; Supabase provider is disabled and UI is hidden. | Configure Google Web/Android OAuth clients and Supabase Web Client ID/secret; enable only after testing. |
-| Phone OTP/SMS | Endpoint/code paths exist. | Supabase phone provider/Twilio not configured. Current manual reviewer contact check is separate. |
-| Evidence scanner | Private ClamAV worker source and CI checks exist. | Deploy a single-replica private container with protected Supabase URL/service-role secret; verify scan outcomes and alerts. Until then evidence stays quarantined. |
-| Staff portal | Browser source includes role checks, private NIN image viewer, contact check and evidence decision controls. | Build validation, deploy to protected staff URL, assign named staff roles and test. |
+| Phone OTP/SMS | Endpoint/code paths exist. | Supabase phone provider/Twilio not configured. Phone ownership is not a separate helper-application step in the current flow. |
+| Identity image review | Private image upload and temporary admin preview are implemented. | Run the real-account upload and approve/reject acceptance test. |
+| Staff portal | Browser source includes role checks, private NIN/supporting-image viewer and one application approve/reject control. | Build validation, deploy to protected staff URL, assign named staff roles and test. |
 | Push | Expo token registration and in-app notifications exist. | FCM v1/EAS Android credentials and APNs iOS credentials; delivery test. |
 | Paystack | `PAYSTACK_SECRET_KEY` secret name exists in Supabase; version-8 payment function is active. | Confirm Test/Live mode without sharing the key, configure/verify webhook, run controlled Test-mode transaction. |
 | Payouts/refunds | Provider record/ledger groundwork exists. | Transfer, refund, chargeback and reconciliation workflows are not active. Do not claim payouts/refunds work. |
@@ -53,4 +53,4 @@ The live image-only identity migration allows new helper submissions without typ
 
 ## Release boundary
 
-Do not present the app as production-ready while the scanner is not deployed, no authorised reviewer exists, the staff portal is not deployed, email delivery is unverified, push/payment provider flows are untested and physical-device QA remains open. Never bypass quarantine, manually mark evidence clean, place a service-role key in the client, or describe the presence of a secret as proof that a provider integration is working.
+Do not present the app as production-ready while no authorised reviewer exists, the staff portal is not deployed, email delivery is unverified, push/payment provider flows are untested and physical-device QA remains open. Never make identity images public, place a service-role key in the client, or describe the presence of a secret as proof that a provider integration is working.

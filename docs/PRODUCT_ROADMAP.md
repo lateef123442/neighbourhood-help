@@ -23,18 +23,18 @@ Neighbourhood Help connects customers who need everyday local services with suit
 The live helper onboarding editor is a five-step wizard:
 
 1. Contact details (legal name, email, phone and WhatsApp).
-2. Identity (typed 11-digit NIN and required NIN-card/slip image; another document is optional).
+2. Identity (required front image of the NIN card/slip; applicants do not type NIN digits; one additional supporting image is optional).
 3. Services the applicant can provide.
 4. Work neighbourhoods and availability preference.
 5. Application review, consent and submission.
 
-The mobile app does not request a selfie, profile image or animal photo. This is an identity-review flow, not face matching. A applicant-submitted NIN digits are not collected; reviewer inspects the private NIN-card image after its scan. The image goes to private signed storage and remains quarantined until a private ClamAV worker reports it clean. An authorised reviewer can then view it via a short-lived link and accept/reject it. Approval requires the NIN-card image to have been accepted in the audited review flow, contact confirmation, and the required NIN image to be scan-clean and accepted. The optional supporting document is not part of the approval gate.
+The mobile app does not request a selfie, profile image or animal photo. This is an identity-review flow, not face matching. Applicants do not type their NIN. The required NIN-card front image and optional supporting image are stored privately. An authorised admin opens the images through short-lived links and makes one audited approve/reject decision for the application. The optional supporting document is not part of the approval gate.
 
-After approval, the helper profile/services/areas become approved and the helper is left offline until they choose to go online. The server continues to check service, area, phone, approval, fresh location, working-hours and capacity eligibility at matching time.
+After approval, the helper profile/services/areas become approved and the helper is left offline until they choose to go online. The server continues to check service, area, approval, fresh location, working-hours and capacity eligibility at matching time.
 
 ## Operations and administration
 
-A separate `admin-web/` browser portal supports role-gated overview, jobs, payments/records, services/areas, users, complaints and helper review. The helper reviewer view includes typed-NIN reveal, manual contact confirmation, scan-cleared private document preview and evidence accept/reject decisions. The browser receives only the Supabase publishable key; role checks and private evidence access are performed by authenticated server endpoints.
+A separate `admin-web/` browser portal supports role-gated overview, jobs, payments/records, services/areas, users, complaints and helper review. The helper reviewer view provides private previews for the NIN-card image and optional supporting image, then one final application approve/reject decision. The browser receives only the Supabase publishable key; role checks and private evidence access are performed by authenticated server endpoints.
 
 The portal source is not yet deployed to a verified staff-only URL. The live project has no staff roles assigned. A trusted owner must designate the correct named account and least-privilege role before operational use.
 
@@ -45,24 +45,23 @@ The portal source is not yet deployed to a verified staff-only URL. The live pro
 - In-app notification records/preferences exist; external push delivery needs FCM v1/EAS and APNs configuration.
 - Custom SMTP is not configured for production verification/reset delivery.
 - Supabase Google OAuth is disabled; Google sign-in UI remains hidden.
-- Phone OTP/Twilio is not configured. Manual call/WhatsApp contact review is used for helper approval.
+- Phone OTP/Twilio is not part of the current helper approval flow.
 
 ## Delivery priorities before download/public release
 
-1. Deploy and health-check the private ClamAV scanner; verify clean, infected, retry and signature-refresh paths. Never bypass quarantine.
-2. Designate an existing trusted, verified staff account and grant `verification_reviewer` or `operations_admin` as appropriate. Deploy the browser staff portal privately and test the whole helper review process.
-3. Configure a real SMTP sender and test confirmation/reset links on Android.
-4. Confirm the Paystack key is Test mode, configure the webhook and perform a controlled test transaction; keep Live mode off until that test passes.
-5. Configure FCM v1/EAS and APNs if external push is part of the release scope.
-6. Re-run mobile and portal CI on the exact final branch head; verify signed APK and launcher artifact.
-7. Complete physical Android QA and customer/helper end-to-end tests for account, document upload, matching, messaging, completion and error recovery.
-8. Improve dependency pinning and lockfile reproducibility; perform accessibility, crash, security and recovery reviews.
+1. Designate an existing trusted, verified staff account and grant `verification_reviewer` or `operations_admin` as appropriate. Deploy the browser staff portal privately and test the whole helper review process.
+2. Configure a real SMTP sender and test confirmation/reset links on Android.
+3. Confirm the Paystack key is Test mode, configure the webhook and perform a controlled test transaction; keep Live mode off until that test passes.
+4. Configure FCM v1/EAS and APNs if external push is part of the release scope.
+5. Re-run mobile and portal CI on the exact final branch head; verify signed APK and launcher artifact.
+6. Complete physical Android QA and customer/helper end-to-end tests for account, document upload, matching, messaging, completion and error recovery.
+7. Improve dependency pinning and lockfile reproducibility; perform accessibility, crash, security and recovery reviews.
 
 ## Explicitly not production-ready
 
-No claim should be made that the scanner is deployed, helpers can be reviewed by staff, Google OAuth/SMTP/push/Paystack are fully working, refunds/payouts are active, background tracking is available or the app is production-ready until each corresponding provider/operational/device gate has been verified. A successful TypeScript check or APK build alone is not a launch sign-off.
+No claim should be made that helpers can be reviewed by staff, Google OAuth/SMTP/push/Paystack are fully working, refunds/payouts are active, background tracking is available or the app is production-ready until each corresponding provider/operational/device gate has been verified. A successful TypeScript check or APK build alone is not a launch sign-off.
 
 
 ## Applicant identity entry (updated 18 December 2026)
 
-Applicants do not type their NIN into the app. They upload a clear front image of the NIN card/slip. An additional supporting document image is optional. The required image is private, quarantined until a malware scan passes, then opened through a short-lived reviewer link for a separate accept/reject decision. Contact confirmation is performed separately. No selfie or profile photo is required.
+Applicants do not type their NIN into the app. They upload a clear front image of the NIN card/slip. An additional supporting document image is optional. Both images remain private. An admin opens them through a short-lived reviewer link and makes one approve/reject decision for the application. No selfie or profile photo is required.

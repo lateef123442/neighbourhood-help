@@ -6,12 +6,12 @@ A separate browser-based, role-gated staff workspace. The customer/helper produc
 
 - Supabase email/password staff sign-in; no public staff registration.
 - Role-aware operations, support and helper-review tabs.
-- Helper review queue with private NIN-card image review and manual phone/WhatsApp contact confirmation.
-- NIN-card and optional supporting-document evidence states. Reviewers can open an application-scoped, 120-second private image preview only after the malware scan is clean, then record a separate audited accept/reject decision.
-- Approval is blocked until the required NIN image has been scan-cleared and accepted, the NIN-card image has been accepted and contact has been verified.
+- Helper review queue with private NIN-card and optional supporting-image previews, followed by one application approve/reject decision.
+- NIN-card and optional supporting-document uploads with private, application-scoped 120-second previews.
+- Approval requires the uploaded NIN-card front image and one admin application decision. The second supporting image is optional.
 - Complaints inbox, active-job monitoring, request-scoped GPS route history, payments/records and service/area management for authorised roles.
 
-The portal source is not a public customer website and is not yet deployed to a verified staff URL. The live project has no staff role currently assigned. Do not use it for real reviews until the scanner is deployed, an authorised staff role is assigned and the portal is hosted behind the intended access policy.
+The portal source is not a public customer website and is not yet deployed to a verified staff URL. The live project has no staff role currently assigned. Do not use it for real reviews until an authorised staff role is assigned and the portal is hosted behind the intended access policy.
 
 ## Configure
 
@@ -40,7 +40,7 @@ See [`../docs/ADMIN_ACCESS_SETUP.md`](../docs/ADMIN_ACCESS_SETUP.md). `verificat
 
 ## Private evidence and tracking
 
-- Typed NIN values are fetched only when an authorised reviewer explicitly opens an application and the access is audited. The value is kept in page memory, not local storage.
+- Applicants do not type NIN digits. The portal only opens the private uploaded image through a short-lived signed link; it does not reveal a stored typed NIN.
 - NIN-card evidence remains in a private bucket. A short-lived signed image URL is returned only for clean, pending evidence belonging to an application in the current review queue.
 - GPS history is tied to a service request and explicit helper consent; the portal does not silently start tracking or claim background tracking.
 - Completion codes are never exposed to staff or helpers.
@@ -49,4 +49,4 @@ See [`../docs/ADMIN_ACCESS_SETUP.md`](../docs/ADMIN_ACCESS_SETUP.md). `verificat
 
 ## Applicant identity entry (updated 18 December 2026)
 
-Applicants do not type their NIN into the app. They upload a clear front image of the NIN card/slip. An additional supporting document image is optional. The required image is private, quarantined until a malware scan passes, then opened through a short-lived reviewer link for a separate accept/reject decision. Contact confirmation is performed separately. No selfie or profile photo is required.
+Applicants do not type their NIN into the app. They upload a clear front image of the NIN card/slip. An additional supporting document image is optional. Both uploaded images remain private. An admin opens them through a short-lived reviewer link, then approves or rejects the whole application in one decision. No selfie or profile photo is required.

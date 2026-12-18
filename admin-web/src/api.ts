@@ -86,10 +86,9 @@ export async function probeCapabilities(session: Session) {
 
 export type HelperEvidence = {
   id: string;
-  kind: "profile_photo" | "identity_front" | "identity_back";
+  kind: "identity_front" | "identity_back";
   mime_type: string;
   byte_size: number;
-  scan_state: "quarantined" | "clean" | "rejected";
   review_state: "pending" | "accepted" | "rejected";
   created_at: string;
 };
@@ -100,11 +99,6 @@ export type HelperApplication = {
   full_name: string;
   email: string;
   phone_e164: string;
-  whatsapp_e164?: string | null;
-  nin_last4?: string | null;
-  manual_nin_status?: string;
-  nin_last_viewed_at?: string | null;
-  phone_verified_at?: string | null;
   review_due_at?: string | null;
   submitted_at?: string | null;
   availability_preference: boolean;
@@ -247,7 +241,6 @@ export type UserDirectoryRow = {
   phone_e164?: string | null;
   status: string;
   email_verified_at?: string | null;
-  phone_verified_at?: string | null;
   created_at: string;
   deleted_at?: string | null;
   display_name?: string | null;

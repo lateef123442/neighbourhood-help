@@ -297,13 +297,12 @@ export async function submitHelperApplication(input: {
 }
 
 
-export type HelperEvidenceKind = "profile_photo" | "identity_front" | "identity_back";
+export type HelperEvidenceKind = "identity_front" | "identity_back";
 export interface RemoteHelperEvidence {
   id: string;
   kind: HelperEvidenceKind;
   mime_type: string;
   byte_size: number;
-  scan_state: "quarantined" | "clean" | "rejected";
   review_state: "pending" | "accepted" | "rejected";
   created_at: string;
 }
@@ -568,8 +567,7 @@ export async function issueCustomerCompletionCode(requestId: string): Promise<{ 
 export interface RemoteReviewEvidence extends RemoteHelperEvidence { application_id: string; }
 export interface RemoteReviewApplication {
   id: string; status: string; full_name: string; email: string; phone_e164: string | null;
-  whatsapp_e164: string | null; manual_nin_status: string;
-  phone_verified_at: string | null; review_due_at: string | null;
+  review_due_at: string | null;
   availability_preference: boolean; submitted_at: string | null; created_at: string;
   services: Array<{ id: string; name: string }>;
   areas: string[];
@@ -580,21 +578,11 @@ export interface RemoteReviewQueue { applications: RemoteReviewApplication[]; ge
 export async function getVerificationReviewQueue(): Promise<RemoteReviewQueue> {
   return authenticatedFunctionFetch<RemoteReviewQueue>("neighbourhood-help-verification-review", "GET");
 }
-export async function markHelperContactVerified(applicationId: string): Promise<{
-  application_id: string; phone_verified_at: string;
-}> {
-  return authenticatedFunctionFetch("neighbourhood-help-verification-review", "POST", {
-    action: "contact-verified", applicationId,
-  });
-}
 
 export async function getReviewerEvidenceLink(evidenceId: string): Promise<{ evidenceId: string; signedUrl: string; expiresInSeconds: number }> {
   return authenticatedFunctionFetch("neighbourhood-help-verification-review", "POST", { action: "evidence-link", evidenceId });
 }
 
-export async function reviewHelperEvidence(evidenceId: string, decision: "accepted" | "rejected", reasonCode: string): Promise<{ evidenceId: string; reviewState: string }> {
-  return authenticatedFunctionFetch("neighbourhood-help-verification-review", "POST", { action: "evidence-review", evidenceId, decision, reasonCode });
-}
 
 export async function decideHelperApplication(applicationId: string, decision: "approved" | "rejected" | "more_information_required", reasonCode: string, notesReference?: string): Promise<{ id: string; status: string; reviewed_at: string }> {
   return authenticatedFunctionFetch("neighbourhood-help-verification-review", "POST", { applicationId, decision, reasonCode, notesReference });

@@ -7,7 +7,7 @@
 - React 19.3
 - TypeScript
 - Expo Location for foreground device location
-- Expo Image Picker for profile-photo and identity-document image capture/selection (local preview only)
+- Expo Image Picker for NIN-card front-image and optional supporting-image capture/selection
 - React Native DateTimePicker for native request/routine/helper schedule time selection
 - React Native Animated for restrained screen-entry transitions
 - React Native Maps for native customer/helper location views

@@ -356,10 +356,10 @@ export default function App() {
     setPayments(null);
   };
 
-  const openEvidence = async (application: HelperApplication, evidence: import("./api").HelperEvidence) => {
+  const openEvidence = async (_application: HelperApplication, evidence: import("./api").HelperEvidence) => {
     if (!session) return;
-    if (evidence.scan_state !== "clean" || evidence.review_state !== "pending") {
-      setError("Only malware-scan-clean, pending documents can be opened for human review.");
+    if (evidence.review_state !== "pending") {
+      setError("Only pending uploaded documents can be opened for review.");
       return;
     }
     setEvidenceBusyId(evidence.id);
@@ -378,50 +378,10 @@ export default function App() {
     }
   };
 
-  const decideEvidence = async (application: HelperApplication, evidence: import("./api").HelperEvidence, decision: "accepted" | "rejected") => {
-    if (!session) return;
-    if (evidence.scan_state !== "clean" || evidence.review_state !== "pending") {
-      setError("Only security-scan-cleared documents that have not yet been reviewed can be accepted or rejected.");
-      return;
-    }
-    setEvidenceBusyId(evidence.id);
-    setError("");
-    try {
-      await reviewerPost(session, {
-        action: "evidence-review", evidenceId: evidence.id, decision,
-        reasonCode: decision === "accepted" ? "evidence_verified" : "evidence_not_acceptable",
-      });
-      await loadReviews(false);
-      flash(decision === "accepted" ? "Document accepted and audit recorded." : "Document rejected. The applicant must provide an acceptable replacement.");
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "The document review decision could not be saved.");
-    } finally {
-      setEvidenceBusyId(null);
-    }
-  };
-
-  const confirmContact = async (application: HelperApplication) => {
-    if (!session) return;
-    setReviewBusy(true);
-    try {
-      await reviewerPost(session, { action: "contact-verified", applicationId: application.id });
-      await loadReviews(false);
-      flash("Contact confirmation saved.");
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Contact confirmation could not be saved.");
-    } finally {
-      setReviewBusy(false);
-    }
-  };
-
   const decideApplication = async (application: HelperApplication, decision: "approved" | "rejected" | "more_information_required") => {
     if (!session) return;
-    if (decision === "approved" && !application.phone_verified_at) {
-      setError("Call or WhatsApp the applicant and confirm contact before approval.");
-      return;
-    }
-    if (decision === "approved" && !(application.evidence ?? []).some((item) => item.kind === "identity_front" && item.scan_state === "clean" && item.review_state === "accepted")) {
-      setError("Review and accept the applicant's clean NIN card image before approving this helper.");
+    if (decision === "approved" && !(application.evidence ?? []).some((item) => item.kind === "identity_front" && item.review_state !== "rejected")) {
+      setError("The applicant must upload the front image of their NIN card or slip before approval.");
       return;
     }
     const reasonCode = decision === "approved" ? "verification_completed" : decision === "rejected" ? "verification_failed" : "additional_information_required";
@@ -612,55 +572,38 @@ export default function App() {
                 </div>
                 <div className="review-section-title">Identity check</div>
                 <div className="nin-card">
-                  <div><small>IDENTITY CHECK</small><strong>NIN card / slip image</strong><span>The applicant uploads the card image instead of typing their NIN. Open the private preview below after its security scan clears.</span></div>
+                  <div><small>IDENTITY CHECK</small><strong>NIN card / slip image</strong><span>The applicant uploads the card image instead of typing their NIN. Open the private image below, then approve or reject the application.</span></div>
                 </div>
                 <div className="review-section-title">Uploaded identity documents</div>
                 <div className="evidence-review-list">
-                  {(selectedApplication.evidence ?? []).filter((item) => item.kind !== "profile_photo").map((item) => {
+                  {(selectedApplication.evidence ?? []).filter((item) => item.kind === "identity_front" || item.kind === "identity_back").map((item) => {
                     const isNin = item.kind === "identity_front";
-                    const status = item.scan_state !== "clean"
-                      ? item.scan_state === "quarantined" ? "Waiting for security scan" : "Rejected by security scan"
-                      : item.review_state === "pending" ? "Ready for human review" : item.review_state === "accepted" ? "Accepted by reviewer" : "Rejected by reviewer";
+                    const status = item.review_state === "pending" ? "Awaiting admin review" : item.review_state === "accepted" ? "Approved with application" : "Not accepted";
                     return <div className="evidence-review-item" key={item.id}>
                       <div className="evidence-review-main">
                         <span className="evidence-icon">{isNin ? "▣" : "▤"}</span>
                         <div className="evidence-review-meta">
                           <strong>{isNin ? "NIN card / slip image" : "Additional document"}{isNin ? " · required" : " · optional"}</strong>
                           <small>{item.mime_type.toUpperCase()} · {(item.byte_size / 1024).toFixed(0)} KB · {formatDate(item.created_at)}</small>
-                          <span className={"evidence-state " + (item.scan_state === "clean" && item.review_state === "accepted" ? "done" : item.scan_state === "rejected" || item.review_state === "rejected" ? "rejected" : "")}>{status}</span>
+                          <span className={"evidence-state " + (item.review_state === "accepted" ? "done" : item.review_state === "rejected" ? "rejected" : "")}>{status}</span>
                         </div>
                       </div>
                       <div className="evidence-review-actions">
-                        {item.scan_state === "clean" && item.review_state === "pending" ? <>
-                          <Button variant="secondary" busy={evidenceBusyId === item.id} disabled={Boolean(evidenceBusyId)} onClick={() => void openEvidence(selectedApplication, item)}>{evidencePreview?.id === item.id ? "Refresh private image" : "View private image"}</Button>
-                          <Button variant="secondary" busy={evidenceBusyId === item.id} disabled={Boolean(evidenceBusyId)} onClick={() => void decideEvidence(selectedApplication, item, "accepted")}>Accept</Button>
-                          <Button variant="danger" busy={evidenceBusyId === item.id} disabled={Boolean(evidenceBusyId)} onClick={() => void decideEvidence(selectedApplication, item, "rejected")}>Reject</Button>
-                        </> : item.scan_state === "clean" && item.review_state !== "pending" ? <span className="evidence-state">Decision recorded</span> : <span className="evidence-waiting">Private image remains unavailable until its security scan clears.</span>}
+                        {item.review_state === "pending" ? <Button variant="secondary" busy={evidenceBusyId === item.id} disabled={Boolean(evidenceBusyId)} onClick={() => void openEvidence(selectedApplication, item)}>{evidencePreview?.id === item.id ? "Refresh private image" : "View private image"}</Button> : <span className="evidence-state">Decision recorded</span>}
                       </div>
                       {evidencePreview?.id === item.id ? <div className="evidence-preview"><div className="evidence-preview-heading"><strong>Temporary private preview</strong><button type="button" className="hide-link" onClick={() => setEvidencePreview(null)}>Close</button></div><img src={evidencePreview.url} alt={isNin ? "Applicant's NIN card image" : "Applicant's supporting identity document"} /><small>Private viewing link expires after two minutes. Refresh to open it again.</small></div> : null}
                     </div>;
                   })}
-                  {!(selectedApplication.evidence ?? []).some((item) => item.kind !== "profile_photo") ? <p className="muted">No NIN card image or supporting document has been uploaded.</p> : null}
+                  {!(selectedApplication.evidence ?? []).some((item) => item.kind === "identity_front" || item.kind === "identity_back") ? <p className="muted">No NIN card image or supporting document has been uploaded.</p> : null}
                 </div>
                 <div className="review-section-title">Services and neighbourhoods</div>
                 <div className="tag-list">{selectedApplication.services.map((service) => <span className="service-tag" key={service.id}>{service.name}</span>)}{selectedApplication.areas.map((area) => <span className="service-tag neutral-tag" key={area}>{area}</span>)}</div>
-                <div className="review-section-title">Manual contact confirmation</div>
-                <div className="contact-card">
-                  <div><strong>Speak to the applicant directly</strong><p>Call or WhatsApp the number provided. Only mark contact confirmed after you have completed the check.</p></div>
-                  <div className="contact-actions">
-                    <a className="button secondary" href={"tel:" + (selectedApplication.phone_e164 || "")}>Call applicant</a>
-                    <a className="button secondary" target="_blank" rel="noreferrer" href={"https://wa.me/" + cleanPhone(selectedApplication.whatsapp_e164 || selectedApplication.phone_e164)}>WhatsApp</a>
-                  </div>
-                  {selectedApplication.phone_verified_at ? <div className="confirmed-line">✓ Contact confirmed {formatDate(selectedApplication.phone_verified_at)}</div> : <Button variant="secondary" busy={reviewBusy} onClick={() => void confirmContact(selectedApplication)}>I have contacted this applicant</Button>}
-                </div>
-                <div className="review-gates">
-                  <span className={(selectedApplication.evidence ?? []).some((item) => item.kind === "identity_front" && item.scan_state === "clean" && item.review_state === "accepted") ? "done" : ""}>1. NIN image accepted</span>
-                  <span className={selectedApplication.phone_verified_at ? "done" : ""}>2. Contact confirmed</span>
-                </div>
+                <div className="review-section-title">Admin decision</div>
+                <p className="muted">Review the NIN-card image and the optional supporting document. Then approve or reject the complete helper application.</p>
                 <div className="decision-row">
                   <Button variant="danger" disabled={reviewBusy} onClick={() => void decideApplication(selectedApplication, "rejected")}>Reject</Button>
                   <Button variant="secondary" disabled={reviewBusy} onClick={() => void decideApplication(selectedApplication, "more_information_required")}>Request information</Button>
-                  <Button disabled={reviewBusy || Boolean(evidenceBusyId) || !selectedApplication.phone_verified_at || !(selectedApplication.evidence ?? []).some((item) => item.kind === "identity_front" && item.scan_state === "clean" && item.review_state === "accepted")} busy={reviewBusy} onClick={() => void decideApplication(selectedApplication, "approved")}>Approve helper</Button>
+                  <Button disabled={reviewBusy || Boolean(evidenceBusyId) || !(selectedApplication.evidence ?? []).some((item) => item.kind === "identity_front" && item.review_state !== "rejected")} busy={reviewBusy} onClick={() => void decideApplication(selectedApplication, "approved")}>Approve helper</Button>
                 </div>
               </> : <Empty title="Choose an application" detail="Select a helper from the queue to start a manual review." />}
             </div>

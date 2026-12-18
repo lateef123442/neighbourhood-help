@@ -45,25 +45,15 @@ Only after successful testing should a trusted operator plan Live mode. This che
 
 ## Phone OTP and SMS
 
-Supabase phone OTP and Twilio/SMS delivery are not configured. The current helper identity flow uses an authorised manual phone/WhatsApp contact check; do not describe that as OTP or automated phone verification.
+Supabase phone OTP and Twilio/SMS delivery are not configured. Phone OTP is not part of the current helper-application review flow.
 
-## Private helper identity evidence scanner
+## Helper identity image review
 
-The worker under `scanner/` is source code for a private ClamAV container. It is **not deployed**. The private `helper-verification-evidence` bucket holds files in quarantine until the scanner validates them and reports a result through the server-role-only RPC.
-
-Before real helper applications can be approved:
-
-1. Deploy exactly one scanner replica to a private container host with no public ingress.
-2. Supply `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` only as protected container secrets. Never put service-role credentials into Expo, the browser portal, GitHub source or chat.
-3. Confirm signature refresh, clean/infected/error paths, retries, health monitoring and alerting.
-4. Upload a harmless test image and verify it stays quarantined until the worker marks it scan-clean.
-5. Verify the authorised reviewer can open only a temporary, application-scoped link for clean pending evidence and separately record an accept/reject decision.
-
-Do not manually mark evidence clean or bypass quarantine. The server now requires the NIN card image to be scan-clean and reviewer-accepted before helper approval; an optional additional document remains optional.
+Helper images upload directly to the private `helper-verification-evidence` bucket through authenticated signed uploads. The server validates the user/application path, image MIME type, byte size, image signature and checksum. After upload, the images are pending admin review. An authorised reviewer opens the NIN-card front image and optional additional image through short-lived private links, then approves or rejects the entire application in one audited decision. The NIN front image is required; the additional supporting image is optional.
 
 ## Operations staff portal
 
-The browser portal source is in `admin-web/`. It uses only the Supabase URL and publishable key in the browser. It now includes a role-gated helper review queue, manual contact confirmation, private temporary NIN-card image preview and evidence accept/reject controls. New applicants do not type their NIN. The portal is not publicly deployed or operationally verified yet.
+The browser portal source is in `admin-web/`. It uses only the Supabase URL and publishable key in the browser. It includes a role-gated helper review queue, temporary private previews for the NIN-card image and optional supporting image, and one final approve/reject decision for the application. Applicants do not type their NIN. The portal is not publicly deployed or operationally verified yet.
 
 A trusted project owner must assign least-privilege staff roles before the queue can be used. See `ADMIN_ACCESS_SETUP.md`. Do not create a public registration or role-grant workflow.
 
@@ -77,7 +67,6 @@ A trusted project owner must assign least-privilege staff roles before the queue
 | iOS push | Source exists | APNs credential and delivery test |
 | Paystack | Secret name exists; payment Edge Function active | Verify Test mode, webhook and controlled Test transaction |
 | Phone OTP | Not enabled | Supabase phone provider/Twilio configuration |
-| NIN evidence scan | Private worker source exists | Deploy ClamAV worker and verify scan lifecycle |
 | Staff reviewer | Reviewer endpoints and portal source exist | Assign named staff role; deploy portal and test |
 | Payouts/refunds | Ledger/record groundwork exists | Transfer/refund workflows, reconciliation and tests |
 

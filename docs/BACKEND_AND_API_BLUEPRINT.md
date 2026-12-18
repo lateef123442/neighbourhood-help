@@ -63,7 +63,7 @@ Use UUIDs (or another opaque server-generated ID) for primary identifiers, UTC t
 | `customer_profiles` | `user_id`, `display_name`, `default_area_id` | Customer-specific profile data |
 | `helper_profiles` | `user_id`, `public_name`, `specialty`, `availability_state`, `capacity_limit`, `approval_state`, `photo_check_state` | Public-safe fields only; verification decision controlled by staff workflow |
 | `helper_applications` | `id`, `user_id`, `status`, `submitted_at`, `consent_version`, `reviewed_by`, `reviewed_at`, `decision_reason_code` | Keep versioned application snapshots and reviewer history |
-| `verification_evidence` | `id`, `application_id`, `kind`, `object_key`, `mime_type`, `checksum`, `scan_state`, `review_state`, `expires_at`, `deleted_at` | Private storage key only; never public image URLs |
+| `verification_evidence` | `id`, `application_id`, `kind`, `object_key`, `mime_type`, `checksum`, `review_state`, `expires_at`, `deleted_at` | Private storage key only; never public image URLs |
 | `verification_reviews` | `id`, `application_id`, `reviewer_id`, `decision`, `reason_code`, `notes_reference`, `created_at` | Append-only decision history with least-privilege access |
 | `services` | `id`, `name`, `description`, `active` | Platform-managed catalogue |
 | `areas` | `id`, `name`, `parent_area_id`, `active` | Normalised service geography |
@@ -234,7 +234,7 @@ Use a transactional outbox: write business state and an outbox event in the same
 
 Proposed events include `request.created`, `offer.created`, `offer.expired`, `request.assigned`, `request.status_changed`, `routine.occurrence_due`, `helper_application.submitted`, `helper_application.decision_recorded`, `support_case.created`, `payment.updated` and `payout.updated`.
 
-Queue jobs should be idempotent and retry with bounded exponential backoff. Dead-letter repeatedly failing jobs and expose a staff-visible alert. Use queues for offer expiry, routine occurrence creation, notification fan-out, document scanning, webhook processing and payout reconciliation.
+Queue jobs should be idempotent and retry with bounded exponential backoff. Dead-letter repeatedly failing jobs and expose a staff-visible alert. Use queues for offer expiry, routine occurrence creation, notification fan-out, manual identity-image review, webhook processing and payout reconciliation.
 
 Realtime subscriptions must be authorised per resource. A customer may subscribe only to their own request. A helper may subscribe only to their own offer/job. A helper should never receive the customer's completion token or another helper's private data. Reconnects must fetch the canonical server state; realtime messages are hints, not the only source of truth.
 
@@ -242,7 +242,7 @@ Realtime subscriptions must be authorised per resource. A customer may subscribe
 
 1. Create an application record before accepting evidence.
 2. Issue short-lived, single-object upload URLs after authorising the applicant and validating the declared file type/size.
-3. Upload into a private quarantine area; verify MIME type and content signature, scan for malware, calculate a checksum and reject unsafe files.
+3. Upload directly into private storage; validate ownership, image MIME type, byte size, image signature and checksum. Keep the object private and pending until an authorised admin reviews the application.
 4. Move accepted objects to private storage with encryption and access logs.
 5. Expose evidence only through short-lived access for specifically authorised reviewers.
 6. Store decisions and reason codes; do not overwrite historical review results.

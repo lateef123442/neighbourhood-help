@@ -15,7 +15,7 @@ The customer chooses an available service, describes the task, provides a servic
 
 ## Automatic matching
 
-The server considers only helpers who have an active account, the helper role, approved helper profile, accepted identity checks, verified phone, approved service and area, available status, fresh location, valid working-hours window and remaining capacity. Offer expiry and atomic acceptance are server-authoritative.
+The server considers only helpers who have an active account, the helper role, an admin-approved helper profile, approved service and area, available status, fresh location, valid working-hours window and remaining capacity. Offer expiry and atomic acceptance are server-authoritative.
 
 ## Assignment, service and completion
 
@@ -23,19 +23,19 @@ The customer sees assigned helper details and request updates. Request-linked ch
 
 ## Helper verification lifecycle
 
-1. **Contact:** full legal name, email, phone and WhatsApp number.
-2. **Identity evidence:** upload a clear image of the front of the NIN card/slip. The applicant does not type NIN digits.
-3. **Required NIN evidence:** upload a clear image of the NIN card or slip. The mobile UI does not request a selfie, profile photograph or animal photograph.
-4. **Optional supporting evidence:** a second relevant document may be attached, but it is not required for the application.
-5. **Skills and coverage:** select services and neighbourhoods; set availability preference.
-6. **Consent and submit:** the applicant consents to secure identity storage and manual contact/review.
-7. **Quarantine and scan:** evidence is stored in the private bucket, validated and held in quarantine until the private ClamAV scanner marks it clean. An upload is not approval.
-8. **Human evidence review:** an authorised reviewer opens a temporary signed image link and records accept/reject. Only malware-scan-clean evidence can be opened or accepted.
-9. **Manual image/contact review:** after the scan is clean, an authorised reviewer opens the private NIN-card image, records an accept/reject decision and calls or WhatsApps the applicant to confirm contact.
-10. **Approval:** the server permits approval only when the NIN-card image is scan-clean and reviewer-accepted and contact is verified. The applicant never types their NIN. The optional supporting document is not a gate.
-11. **Activation:** approval activates the helper role/profile, approved services and areas. The helper still chooses when to go online; matching checks all eligibility rules again.
+1. **Application details:** enter name, email, phone and WhatsApp number.
+2. **Required identity image:** upload a clear image of the front of the NIN card/slip. The applicant does not type NIN digits.
 
-Rejected evidence or a request for more information leaves the helper unavailable until the applicant supplies acceptable information and an authorised reviewer completes the checks. No application or uploaded image alone equals approval.
+3. **Optional supporting image:** upload one additional relevant document if available; it is not required.
+4. **Skills and coverage:** select services and neighbourhoods; set availability preference.
+5. **Submit:** the applicant consents to secure storage and admin review.
+6. **Private upload:** the server checks ownership, image format, size, file signature and checksum, then saves the image in the private evidence bucket. The images are marked pending for admin review.
+7. **Admin image review:** an authorised admin opens temporary private links for the NIN-card front image and optional supporting image.
+8. **One application decision:** after viewing the images and application details, the admin approves or rejects the whole application. No separate image accept/reject or contact-confirmation step is required.
+9. **Approval:** approval activates the helper profile, services and areas. The helper remains offline until choosing to go online.
+
+
+A rejected application leaves the helper unavailable. If more information is requested, the applicant can submit replacement images and the admin can review the application again. Uploading images alone never grants job access.
 
 ## Recurrence and support
 
@@ -47,4 +47,4 @@ Customer checkout uses server-side Paystack initialization and transaction verif
 
 ## Non-functional requirements
 
-Private identity and location data must be access-controlled, audited, encrypted and retained only as long as required. No client-supplied role, price, approval or payment state is trusted. The scanner and reviewer role are prerequisites for real helper approval. Device QA, provider delivery, monitoring, backup/restore and security review are release gates.
+Private identity and location data must be access-controlled, audited, encrypted and retained only as long as required. No client-supplied role, price, approval or payment state is trusted. An authorised admin role is required for real helper approval. Device QA, provider delivery, monitoring, backup/restore and security review are release gates.

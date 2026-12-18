@@ -18,18 +18,16 @@ const headers = {
 };
 function json(data: unknown, status = 200) { return new Response(JSON.stringify(data), { status, headers }); }
 function isUuid(value: unknown): value is string { return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value); }
-const kinds = ["profile_photo", "identity_front", "identity_back"] as const;
+const kinds = ["identity_front", "identity_back"] as const;
 type EvidenceKind = typeof kinds[number];
-const extensions: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" };
-function allowedMime(kind: EvidenceKind, mime: unknown): mime is string {
-  if (typeof mime !== "string" || !(mime in extensions)) return false;
-  return kind !== "profile_photo" || mime.startsWith("image/");
+const extensions: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+function allowedMime(_kind: EvidenceKind, mime: unknown): mime is string {
+  return typeof mime === "string" && mime in extensions;
 }
 function signatureMatches(bytes: Uint8Array, mime: string): boolean {
   if (mime === "image/jpeg") return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
   if (mime === "image/png") return bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a;
   if (mime === "image/webp") return bytes.length >= 12 && String.fromCharCode(...bytes.slice(0,4)) === "RIFF" && String.fromCharCode(...bytes.slice(8,12)) === "WEBP";
-  if (mime === "application/pdf") return bytes.length >= 5 && String.fromCharCode(...bytes.slice(0,5)) === "%PDF-";
   return false;
 }
 async function sha256(bytes: Uint8Array): Promise<string> {
@@ -61,7 +59,7 @@ Deno.serve(async (request: Request) => {
     if (error) return json({ error: { code: "EVIDENCE_LOOKUP_FAILED", message: "Could not load verification status." } }, 503);
     if (!applications?.length) return json({ data: { evidence: [], upload_enabled: false } });
     const { data, error: evidenceError } = await admin.from("verification_evidence")
-      .select("id,kind,mime_type,byte_size,scan_state,review_state,created_at")
+      .select("id,kind,mime_type,byte_size,review_state,created_at")
       .eq("application_id", applications[0].id).is("deleted_at", null).order("created_at", { ascending: true });
     if (evidenceError) return json({ error: { code: "EVIDENCE_LOOKUP_FAILED", message: "Could not load verification status." } }, 503);
     return json({ data: { evidence: data ?? [], upload_enabled: ["submitted","under_review","more_information_required"].includes(applications[0].status) } });
@@ -91,13 +89,13 @@ Deno.serve(async (request: Request) => {
 
   if (action === "prepare") {
     const mimeType = input.mimeType;
-    if (!allowedMime(kind as EvidenceKind, mimeType)) return json({ error: { code: "UNSUPPORTED_FILE_TYPE", message: "Use JPG, PNG or WebP for profile photos, and JPG, PNG, WebP or PDF for identity documents." } }, 400);
+    if (!allowedMime(kind as EvidenceKind, mimeType)) return json({ error: { code: "UNSUPPORTED_FILE_TYPE", message: "Use a JPG, PNG or WebP image for identity documents." } }, 400);
     const { data: existing, error: existingError } = await admin.from("verification_evidence")
-      .select("id,scan_state,review_state,object_key")
+      .select("id,review_state,object_key")
       .eq("application_id", applicationId).eq("kind", kind).is("deleted_at", null);
     if (existingError) return json({ error: { code: "EVIDENCE_LOOKUP_FAILED", message: "Could not check existing evidence." } }, 503);
     if (existing?.length) {
-      if (app.status !== "more_information_required" && !existing.every((row: { scan_state: string; review_state: string }) => row.scan_state === "rejected" || row.review_state === "rejected")) {
+      if (app.status !== "more_information_required" && !existing.every((row: { review_state: string }) => row.review_state === "rejected")) {
         return json({ error: { code: "EVIDENCE_ALREADY_SUBMITTED", message: "This document type is already on file. Wait for review or follow the information request." } }, 409);
       }
       const keys = existing.map((row: { object_key: string }) => row.object_key);
@@ -116,11 +114,11 @@ Deno.serve(async (request: Request) => {
 
   if (action === "finalize") {
     const objectKey = input.path;
-    if (typeof objectKey !== "string" || !objectKey.startsWith(`${userId}/${applicationId}/${kind}/`) || !/^[0-9a-f-]{36}\.(jpg|png|webp|pdf)$/i.test(objectKey.split("/").at(-1) ?? "")) {
+    if (typeof objectKey !== "string" || !objectKey.startsWith(`${userId}/${applicationId}/${kind}/`) || !/^[0-9a-f-]{36}\.(jpg|png|webp)$/i.test(objectKey.split("/").at(-1) ?? "")) {
       return json({ error: { code: "INVALID_UPLOAD_PATH", message: "The upload path does not belong to this application." } }, 400);
     }
     const { data: existing, error: lookupError } = await admin.from("verification_evidence")
-      .select("id,kind,mime_type,byte_size,scan_state,review_state,created_at")
+      .select("id,kind,mime_type,byte_size,review_state,created_at")
       .eq("object_key", objectKey).maybeSingle();
     if (lookupError) return json({ error: { code: "EVIDENCE_LOOKUP_FAILED", message: "Could not verify the upload." } }, 503);
     if (existing) return json({ data: existing });
@@ -138,10 +136,6 @@ Deno.serve(async (request: Request) => {
       await admin.storage.from(BUCKET).remove([objectKey]);
       return json({ error: { code: "FILE_SIGNATURE_MISMATCH", message: "The file contents do not match the selected document type." } }, 400);
     }
-    if (kind === "profile_photo" && (mimeType === "application/pdf" || file.size > 5 * 1024 * 1024)) {
-      await admin.storage.from(BUCKET).remove([objectKey]);
-      return json({ error: { code: "INVALID_PROFILE_PHOTO", message: "Profile photos must be an image under 5 MB." } }, 400);
-    }
     const checksum = await sha256(bytes);
     const { data: inserted, error: insertError } = await admin.from("verification_evidence").insert({
       application_id: applicationId,
@@ -150,15 +144,14 @@ Deno.serve(async (request: Request) => {
       mime_type: mimeType,
       byte_size: file.size,
       checksum_sha256: checksum,
-      scan_state: "quarantined",
       review_state: "pending",
-    }).select("id,kind,mime_type,byte_size,scan_state,review_state,created_at").single();
+    }).select("id,kind,mime_type,byte_size,review_state,created_at").single();
     if (insertError || !inserted) {
       console.error("Evidence metadata insert failed", { code: insertError?.code, message: insertError?.message });
       return json({ error: { code: "EVIDENCE_RECORD_FAILED", message: "The upload is stored privately but its verification record could not be saved. Contact support before retrying." } }, 503);
     }
     await admin.from("audit_events").insert({
-      actor_id: userId, action: "helper_evidence.uploaded_quarantined", resource_type: "helper_application",
+      actor_id: userId, action: "helper_evidence.uploaded", resource_type: "helper_application",
       resource_id: applicationId, reason_code: kind,
       metadata: { evidenceId: inserted.id, byteSize: file.size, mimeType, checksumSha256: checksum },
     });

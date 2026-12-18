@@ -6,9 +6,9 @@ A native-first Expo React Native app for customers requesting everyday neighbour
 
 **Customer:** sign in/create account → location setup → browse the service catalogue → submit a request → follow matching/assignment → chat and optional foreground location sharing → confirm completion using a customer-only code → review/support.
 
-**Helper:** create account as a helper → confirm email → five-step application (contact, uploaded NIN-card image + NIN-card image, services, work areas, final review) → wait for private scan and manual review → after approval, choose availability and receive eligible nearby offers.
+**Helper:** create account as a helper → confirm email → five-step application (contact, NIN-card image and optional supporting image, services, work areas, final review) → wait for an admin to review and approve → after approval, choose availability and receive eligible nearby offers.
 
-Helper identity rules are deliberate: the 11-digit NIN and a clear NIN card/slip image are required. An additional document is optional. The app does not request a selfie, profile photograph or animal photograph. Uploading an image is not approval. The required NIN image must pass the private malware scan and be accepted by an authorised human reviewer; the uploaded NIN-card image must also be inspected through the audited review flow and contact confirmed before approval.
+Helper identity rules are deliberate: a clear front image of the NIN card/slip is required; applicants do not type NIN digits. An additional document is optional. The app does not request a selfie, profile photograph or animal photograph. Uploading an image is not approval. An authorised admin inspects the NIN-card image and optional supporting image, then makes one audited approve/reject decision.
 
 ## Repository layout
 
@@ -19,8 +19,7 @@ Helper identity rules are deliberate: the 11-digit NIN and a clear NIN card/slip
 - `supabase/functions/`: live app Edge Function source.
 - `supabase/migrations/`: tracked PostgreSQL schema and workflow migrations.
 - `admin-web/`: separate browser operations/reviewer portal source.
-- `scanner/`: private ClamAV worker source for quarantined helper evidence.
-- `.github/workflows/`: mobile tests/bundles, Android APK, admin portal and scanner image checks.
+- `.github/workflows/`: mobile tests/bundles, Android APK and admin portal.
 
 ## Work branch and builds
 
@@ -50,14 +49,13 @@ npm run build
 
 Operational blockers:
 
-- The ClamAV scanner source is not deployed to a private container host. Until then uploaded evidence remains quarantined.
+- Helper identity images are stored in a private bucket and opened by authorised admins through short-lived private links. The images remain private for manual admin review.
 - No `verification_reviewer`, `operations_admin` or `support_agent` role has been assigned in the connected Supabase project. A trusted owner must designate a named account.
-- The admin/reviewer portal source now includes private NIN image preview and evidence accept/reject controls, but it is not deployed to a verified staff-only URL or operationally tested.
+- The admin/reviewer portal source now includes private previews for both uploaded images and one application approve/reject control, but it is not deployed to a verified staff-only URL or operationally tested.
 - Custom SMTP is not configured; email-confirmation/password-reset delivery has not been proven for production.
 - Supabase Google OAuth is disabled. The Google sign-in button is intentionally hidden until enabled and tested.
 - The Firebase Android build configuration is stored privately for GitHub builds, but FCM v1/EAS and APNs push delivery remain unverified.
 - `PAYSTACK_SECRET_KEY` is present in Supabase, but Test-versus-Live mode is unknown and no controlled transaction has been completed. Refunds and helper payouts are not active.
-- Phone OTP/Twilio is not configured. The helper process currently uses manual reviewer call/WhatsApp confirmation.
 - No full physical-device/end-to-end test pass has been completed.
 - Root dependencies still include wildcard versions and there is no root package lockfile, so build reproducibility needs improvement.
 
@@ -65,9 +63,9 @@ See [Frontend Audit](docs/FRONTEND_AUDIT.md), [QA & Release Checklist](docs/QA_A
 
 ## Security boundaries
 
-Never put a Supabase service-role key, Paystack secret, Firebase service-account private JSON, SMTP password or database password in Expo client code, `EXPO_PUBLIC_` variables, browser portal config, Git or ordinary chat. Do not bypass evidence quarantine or grant staff roles to an unconfirmed account. Keep demo/sample data visibly labelled; a demo helper is not a real approved provider.
+Never put a Supabase service-role key, Paystack secret, Firebase service-account private JSON, SMTP password or database password in Expo client code, `EXPO_PUBLIC_` variables, browser portal config, Git or ordinary chat. Do not make identity documents public or grant staff roles to an unconfirmed account. Keep demo/sample data visibly labelled; a demo helper is not a real approved provider.
 
 
 ## Applicant identity entry (updated 18 December 2026)
 
-Applicants do not type their NIN into the app. They upload a clear front image of the NIN card/slip. An additional supporting document image is optional. The required image is private, quarantined until a malware scan passes, then opened through a short-lived reviewer link for a separate accept/reject decision. Contact confirmation is performed separately. No selfie or profile photo is required.
+Applicants do not type their NIN into the app. They upload a clear front image of the NIN card/slip. An additional supporting document image is optional. The images remain private. An admin opens them through a short-lived reviewer link, then approves or rejects the whole application in one decision. No selfie or profile photo is required.
