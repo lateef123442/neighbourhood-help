@@ -1,53 +1,84 @@
-# Provider integration setup
+# Provider integration setup — current release status
 
-This project uses Supabase as its account and application backend. The mobile app should not contain provider secret keys.
+**Audit date:** 18 December 2026. These instructions describe the configuration that is verified now and what is still required. Do not treat code or a configured secret name as proof of a working provider.
 
-## 1. Paystack checkout and webhooks
+## Supabase Auth email delivery
 
-The app already calls `neighbourhood-help-payments` to obtain an approved amount, create a checkout session, and verify a payment. The Edge Function checks the actual Paystack transaction amount and currency before it marks a request as paid. Paystack webhook signatures are verified server-side.
+The mobile app uses Supabase email/password authentication, a 10-character minimum password, and the `neighbourhoodhelp://auth/callback` redirect. Email confirmation is required; auto-confirm is not enabled.
 
-To activate real checkout:
+A custom SMTP provider is not configured in the connected Supabase project. Before public release, configure an appropriate production SMTP sender, set sender/from details, ensure the app callback URL is allowed, and test registration confirmation, expired link recovery, resend behaviour and password reset on a physical Android device. Do not turn on auto-confirm to work around delivery problems.
 
-1. In Paystack, use the **Test** environment first and copy its Secret Key (`sk_test_...`). Do not use a public key or put the secret in an Expo variable.
-2. In Supabase Dashboard → Project → Edge Functions → Secrets, add `PAYSTACK_SECRET_KEY` with the Paystack test secret.
-3. In Paystack Dashboard → Settings → API Keys & Webhooks, set the webhook URL to:
-   `https://czfkfufhpigdxgaooaua.supabase.co/functions/v1/neighbourhood-help-payments`
-4. Send the `charge.success` event to this URL. The function verifies the signed webhook and re-verifies the transaction before settlement.
-5. Run a small test transaction and confirm the request changes to paid only after server verification. Switch to the live secret only after the test is successful.
+## Google sign-in
 
-Never put `PAYSTACK_SECRET_KEY` in `App.tsx`, `.env` values prefixed with `EXPO_PUBLIC_`, GitHub source files, or APK assets. Automated refunds and helper payouts are not activated by this checkout integration.
+Native Android Google sign-in source is present. The refreshed Firebase Android configuration includes Android and Web OAuth client entries and the GitHub Actions `GOOGLE_SERVICES_JSON_BASE64` secret has been stored in the format expected by the APK workflow. The APK workflow restore step has succeeded on a recent run.
 
-## 2. Android push notifications (Firebase FCM v1 + Expo)
+However, the connected Supabase project's Google Auth provider is currently disabled. Therefore the Google sign-in UI is deliberately hidden. Firebase file restoration alone does not enable Supabase OAuth.
 
-The app already requests notification permission, obtains an Expo push token, registers it with `neighbourhood-help-push-tokens`, and removes it on sign-out. A database trigger already forwards new in-app notifications to the Expo Push Service. Android still needs Firebase's FCM v1 credentials.
+To activate it:
 
-1. Create a Firebase project and add an Android app using package ID `com.ahmedabdullateef.neighbourhoodhelp`.
-2. Add the Android SHA-1 fingerprint from the EAS Android keystore. For a Play Store release, also add the Google Play **App signing key** SHA-1.
-3. Download `google-services.json`. Keep it in the project root for a local build; this project ignores it from Git. The dynamic Expo config automatically adds it to `android.googleServicesFile` when the file exists. The Nitro Google Sign-In config plugin is deliberately not added to an Android-only build because the plugin requires an iOS URL scheme or both platform Firebase config files; Android receives the explicit Web Client ID at runtime. Expo's Android `googleServicesFile` config handles the FCM Gradle integration.
-4. In Firebase Console → Project settings → Service accounts, generate a service-account private JSON key. Give the service account the Firebase Cloud Messaging API Admin role.
-5. Upload that service-account JSON in Expo Dashboard → Project → Credentials → Android → FCM V1 service account key (or `eas credentials` for this EAS project). Do not commit the service-account JSON.
-6. For the GitHub APK workflow, add a GitHub Actions secret named `GOOGLE_SERVICES_JSON_BASE64`, containing the base64-encoded contents of `google-services.json`. For example, locally run `base64 -w 0 google-services.json` and save its output as the secret. The workflow recreates the file only inside the build runner.
-7. Rebuild and install a fresh APK, grant notification permission, then send a test notification from the Expo push notifications tool.
+1. Confirm the Web OAuth client and Android OAuth client in Google Cloud/Firebase, including the EAS/Play app signing SHA-1 fingerprints.
+2. In Supabase Authentication → Providers → Google, add the Web Client ID and Web Client Secret and enable the provider.
+3. Confirm the Supabase callback URI in Google Cloud exactly matches the callback shown by Supabase.
+4. Set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` in the build environment and set `EXPO_PUBLIC_GOOGLE_AUTH_ENABLED=true` only after Supabase provider configuration is complete.
+5. Build a new native APK and test new and existing Google accounts. Do not disable nonce verification.
 
-`google-services.json` contains app/project identifiers and is not the FCM private key. The FCM service-account JSON is private and must remain outside Git.
+Do not send or commit the OAuth client secret.
 
-## 3. Android Google sign-in (Credential Manager → Supabase)
+## Android push notifications
 
-Google sign-in is implemented in the app using `react-native-nitro-google-signin`, which uses Android Credential Manager. It obtains a Google ID token with a fresh nonce and exchanges that token with Supabase Auth using `signInWithIdToken`. The native module is autolinked and receives the explicit Web Client ID at runtime. Android builds do not add the Nitro config plugin until its iOS configuration is available; the Android `google-services.json` is still attached using Expo's built-in Android config. This requires a native rebuild; Expo Go cannot load this native module.
+The app's local notification permission handling, Expo push-token registration and database notification/outbox flows are present. The GitHub APK workflow has a refreshed `google-services.json` source restored privately during build.
 
-1. In Google Cloud Console / Firebase, create a **Web OAuth client ID** and an **Android OAuth client ID** for package `com.ahmedabdullateef.neighbourhoodhelp` with the SHA-1 fingerprint from the EAS keystore. Add the Play app-signing SHA-1 before store release.
-2. In Supabase Dashboard → Authentication → Providers → Google, enable Google and enter the Web Client ID and Web Client Secret. The authorized callback URI in Google must include Supabase's callback URL shown on that Supabase provider page (normally `https://czfkfufhpigdxgaooaua.supabase.co/auth/v1/callback`).
-3. Add the Google Web Client ID as the build environment variable `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`. It is a client identifier, not a secret. Add it as a GitHub Actions secret for this repository's APK workflow, and as an EAS environment variable for direct EAS builds.
-4. Rebuild the APK; a Metro refresh or reinstalling the old APK is not enough. Test a new account and an existing Google account.
+Actual Android FCM v1 delivery is not yet verified. The Firebase service-account private JSON must be uploaded to the appropriate Expo/EAS Android FCM v1 credential store as a protected credential. It must not be placed in the mobile app or repository. iOS push also requires APNs configuration. Rebuild and test a real notification after those provider credentials are in place. Until then, describe in-app notifications separately from external push delivery.
 
-The Supabase Google provider remains disabled until the actual OAuth Web Client ID and Client Secret are installed in Supabase. Do not disable nonce validation to work around a configuration error.
+## Paystack checkout
 
-## 4. Current environment requirements
+The `neighbourhood-help-payments` Supabase Edge Function is active (version 8 at the last audit) with JWT verification enabled. The `PAYSTACK_SECRET_KEY` secret name is present in Supabase, but the key's Test-versus-Live mode has not been verified. No end-to-end payment was performed during this audit.
 
-| Provider | Code already present | External configuration still required |
+Before any charge:
+
+1. Confirm in Paystack Dashboard that Supabase contains a **Test Secret Key**. Do not paste the key into chat or expose its value in logs.
+2. Confirm the webhook URL is `https://czfkfufhpigdxgaooaua.supabase.co/functions/v1/neighbourhood-help-payments` and the `charge.success` event is subscribed.
+3. Perform a controlled Test-mode transaction using a dedicated test request and supported test card.
+4. Confirm the server validates the verified transaction reference, exact amount and currency, and idempotent settlement before the request becomes paid.
+
+Only after successful testing should a trusted operator plan Live mode. This checkout integration does not activate automated refunds, chargebacks or helper payouts. No transfers/payout workflow has been verified.
+
+## Phone OTP and SMS
+
+Supabase phone OTP and Twilio/SMS delivery are not configured. The current helper identity flow uses an authorised manual phone/WhatsApp contact check; do not describe that as OTP or automated phone verification.
+
+## Private helper identity evidence scanner
+
+The worker under `scanner/` is source code for a private ClamAV container. It is **not deployed**. The private `helper-verification-evidence` bucket holds files in quarantine until the scanner validates them and reports a result through the server-role-only RPC.
+
+Before real helper applications can be approved:
+
+1. Deploy exactly one scanner replica to a private container host with no public ingress.
+2. Supply `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` only as protected container secrets. Never put service-role credentials into Expo, the browser portal, GitHub source or chat.
+3. Confirm signature refresh, clean/infected/error paths, retries, health monitoring and alerting.
+4. Upload a harmless test image and verify it stays quarantined until the worker marks it scan-clean.
+5. Verify the authorised reviewer can open only a temporary, application-scoped link for clean pending evidence and separately record an accept/reject decision.
+
+Do not manually mark evidence clean or bypass quarantine. The server now requires the NIN card image to be scan-clean and reviewer-accepted before helper approval; an optional additional document remains optional.
+
+## Operations staff portal
+
+The browser portal source is in `admin-web/`. It uses only the Supabase URL and publishable key in the browser. It now includes a role-gated helper review queue, audited typed-NIN reveal, manual contact confirmation, private temporary NIN-card image preview and evidence accept/reject controls. The portal is not publicly deployed or operationally verified yet.
+
+A trusted project owner must assign least-privilege staff roles before the queue can be used. See `ADMIN_ACCESS_SETUP.md`. Do not create a public registration or role-grant workflow.
+
+## Configuration summary
+
+| Integration | Verified now | Still required |
 |---|---|---|
-| Paystack | Secure checkout initialization, server verification, signed webhook settlement | `PAYSTACK_SECRET_KEY` in Supabase; Paystack webhook URL |
-| Android push | Permission handling, Expo token registration, database push trigger | Firebase `google-services.json`; FCM v1 service-account key uploaded to EAS |
-| Google sign-in | Native Credential Manager flow and Supabase ID-token exchange | Google Web/Android OAuth clients; Supabase Google provider; build Web Client ID |
+| Email/password | Auth flow and callback exist | Production SMTP and delivery tests |
+| Google | Native Android config stored; Supabase provider disabled | Enable/configure Supabase OAuth; then test new build |
+| Android push | Token registration source exists; Firebase build config restored | FCM v1 EAS service-account credential and delivery test |
+| iOS push | Source exists | APNs credential and delivery test |
+| Paystack | Secret name exists; payment Edge Function active | Verify Test mode, webhook and controlled Test transaction |
+| Phone OTP | Not enabled | Supabase phone provider/Twilio configuration |
+| NIN evidence scan | Private worker source exists | Deploy ClamAV worker and verify scan lifecycle |
+| Staff reviewer | Reviewer endpoints and portal source exist | Assign named staff role; deploy portal and test |
+| Payouts/refunds | Ledger/record groundwork exists | Transfer/refund workflows, reconciliation and tests |
 
-Use test credentials first. Never send service-account JSON or secret keys in ordinary chat or commit them to the repository.
+Never put provider secrets, a Supabase service-role key or a Firebase service-account private JSON in the mobile app, browser environment, Git or chat.
