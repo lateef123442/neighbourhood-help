@@ -6,9 +6,9 @@ A native-first Expo React Native app for customers requesting everyday neighbour
 
 **Customer:** sign in/create account → location setup → browse the service catalogue → submit a request → follow matching/assignment → chat and optional foreground location sharing → confirm completion using a customer-only code → review/support.
 
-**Helper:** create account as a helper → confirm email → five-step application (contact, typed NIN + NIN-card image, services, work areas, final review) → wait for private scan and manual review → after approval, choose availability and receive eligible nearby offers.
+**Helper:** create account as a helper → confirm email → five-step application (contact, uploaded NIN-card image + NIN-card image, services, work areas, final review) → wait for private scan and manual review → after approval, choose availability and receive eligible nearby offers.
 
-Helper identity rules are deliberate: the 11-digit NIN and a clear NIN card/slip image are required. An additional document is optional. The app does not request a selfie, profile photograph or animal photograph. Uploading an image is not approval. The required NIN image must pass the private malware scan and be accepted by an authorised human reviewer; the typed NIN must also be inspected through the audited review flow and contact confirmed before approval.
+Helper identity rules are deliberate: the 11-digit NIN and a clear NIN card/slip image are required. An additional document is optional. The app does not request a selfie, profile photograph or animal photograph. Uploading an image is not approval. The required NIN image must pass the private malware scan and be accepted by an authorised human reviewer; the uploaded NIN-card image must also be inspected through the audited review flow and contact confirmed before approval.
 
 ## Repository layout
 
@@ -66,3 +66,8 @@ See [Frontend Audit](docs/FRONTEND_AUDIT.md), [QA & Release Checklist](docs/QA_A
 ## Security boundaries
 
 Never put a Supabase service-role key, Paystack secret, Firebase service-account private JSON, SMTP password or database password in Expo client code, `EXPO_PUBLIC_` variables, browser portal config, Git or ordinary chat. Do not bypass evidence quarantine or grant staff roles to an unconfirmed account. Keep demo/sample data visibly labelled; a demo helper is not a real approved provider.
+
+
+## Applicant identity entry (updated 18 December 2026)
+
+Applicants do not type their NIN into the app. They upload a clear front image of the NIN card/slip. An additional supporting document image is optional. The required image is private, quarantined until a malware scan passes, then opened through a short-lived reviewer link for a separate accept/reject decision. Contact confirmation is performed separately. No selfie or profile photo is required.
