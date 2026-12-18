@@ -1,57 +1,47 @@
 # Neighbourhood Help Operations Portal
 
-A separate browser-based operations workspace for authorised staff. The mobile app remains Expo React Native; this website is the staff console.
+A separate browser-based, role-gated staff workspace. The customer/helper product remains an Expo React Native app.
 
-## Features
+## Current functionality in source
 
-- Supabase email/password staff sign-in. There is no public staff registration.
-- Role-gated helper application review using the manual NIN and call/WhatsApp process.
-- Complaints inbox with case claiming, replies and resolution.
-- Active and recent job monitoring with request-scoped GPS route history.
-- Payment, refund and payout record visibility.
-- Service and neighbourhood catalogue overview.
+- Supabase email/password staff sign-in; no public staff registration.
+- Role-aware operations, support and helper-review tabs.
+- Helper review queue with audited typed-NIN reveal and manual phone/WhatsApp contact confirmation.
+- NIN-card and optional supporting-document evidence states. Reviewers can open an application-scoped, 120-second private image preview only after the malware scan is clean, then record a separate audited accept/reject decision.
+- Approval is blocked until the required NIN image has been scan-cleared and accepted, the typed NIN has been inspected and contact has been verified.
+- Complaints inbox, active-job monitoring, request-scoped GPS route history, payments/records and service/area management for authorised roles.
 
-The map uses OpenStreetMap tiles and does not require a Google Maps API key. A route is drawn only from GPS points the assigned helper shared after accepting a request and granting foreground location permission. It is not background tracking or an estimated road route. The current database supports one service/customer destination per request.
+The portal source is not a public customer website and is not yet deployed to a verified staff URL. The live project has no staff role currently assigned. Do not use it for real reviews until the scanner is deployed, an authorised staff role is assigned and the portal is hosted behind the intended access policy.
 
 ## Configure
 
-Copy .env.example to .env.local and set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.
+Create `.env.local` from `.env.example` and provide only:
 
-The browser only receives the Supabase publishable key. Never add the service-role key to a Vite environment variable, frontend source file or hosting dashboard variable exposed to the client.
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_PUBLISHABLE_KEY`
 
-## Run locally
+The browser must never receive a service-role key or database password. All privileged operations pass through authenticated Edge Functions which re-check staff role and resource ownership.
+
+## Build and run
 
 From this folder:
 
-1. Run npm install.
-2. Run npm run dev.
-3. Open the Vite URL shown in the terminal.
+```bash
+npm install
+npm run build
+npm run dev
+```
 
-## Deploy
+Deploy `dist/` to a protected staff-only static host after build and role testing. Add the hosted origin to Supabase Auth redirect/site URL settings.
 
-Deploy this folder as a Vite static site on Vercel, Netlify or another static host. Build command: npm run build. Output directory: dist. Configure the two Supabase environment variables in the hosting provider.
+## Staff roles
 
-Add the deployed website origin to the Supabase Auth allowed redirect/site URL settings as appropriate. The Edge Functions currently use permissive CORS but validate the signed-in user and staff role on every operation.
+See [`../docs/ADMIN_ACCESS_SETUP.md`](../docs/ADMIN_ACCESS_SETUP.md). `verification_reviewer` is sufficient for helper identity review; `support_agent` is for support; `operations_admin` is platform-wide. A trusted project owner must assign roles explicitly. There is no role-management UI.
 
-## Staff access
+## Private evidence and tracking
 
-A staff account must already exist in Supabase Auth, have an active/verified row in public.users, and have an appropriate public.user_roles role:
-
-- operations_admin: overview, jobs/map, payments, services and staff-wide complaint access.
-- verification_reviewer: helper application review.
-- support_agent: complaints assigned to that agent or unassigned complaints.
-
-Do not create staff roles from the browser. Grant or revoke roles through a trusted administrative process.
-
-## Privacy and tracking
-
-- NIN values are fetched only when an authorised reviewer explicitly opens an application. The full number remains in page memory and is not saved to local storage.
-- Location history is tied to a service request and active helper consent. The web portal does not silently start tracking.
-- GPS breadcrumbs expire after 24 hours. A route can be incomplete where the helper stopped sharing, GPS was unavailable or the job was not actively tracked.
-- Completion codes are not exposed to staff or helpers.
-- Payment screens show provider records and current statuses. Live Paystack checkout requires the secret key configured server-side; refunds and payouts must not be described as available until their provider workflows are implemented and verified.
-
-
-## First staff account
-
-The connected Supabase project currently has no staff roles assigned. Before using the portal, an existing trusted project owner must add the operations role to the correct active account in the Supabase SQL Editor. See the root guide at docs/ADMIN_ACCESS_SETUP.md. The portal intentionally has no public staff registration or role-grant form.
+- Typed NIN values are fetched only when an authorised reviewer explicitly opens an application and the access is audited. The value is kept in page memory, not local storage.
+- NIN-card evidence remains in a private bucket. A short-lived signed image URL is returned only for clean, pending evidence belonging to an application in the current review queue.
+- GPS history is tied to a service request and explicit helper consent; the portal does not silently start tracking or claim background tracking.
+- Completion codes are never exposed to staff or helpers.
+- Payment screens show provider records/status. Live checkout requires a verified Paystack Test-mode transaction before production; automated refunds/transfers are not enabled.
