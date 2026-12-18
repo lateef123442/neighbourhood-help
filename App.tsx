@@ -1248,12 +1248,13 @@ function NativeApp() {
     catch (error) { Alert.alert("Decision not saved", error instanceof Error ? error.message : "The server rejected this decision."); }
   };
 
-  const saveHelperApplication = async (application: HelperApplicationDraft, identityNumber: string): Promise<string> => {
+  const saveHelperApplication = async (application: HelperApplicationDraft, identityNumber: string, ninImageUri: string, additionalDocumentUri?: string): Promise<string> => {
     const profile = await getCurrentAuthProfile();
     if (!profile) throw new Error("Sign in or create a customer account and verify your email before applying. Your application has not been saved.");
     if (profile.email.trim().toLowerCase() !== application.email.trim().toLowerCase()) {
       throw new Error("The application email must match the signed-in account email.");
     }
+    if (!/^\d{11}$/.test(identityNumber)) throw new Error("Enter the 11-digit NIN so our reviewer can match it to your uploaded NIN image.");
     const saved = await submitHelperApplication({
       fullName: application.fullName,
       phone: application.phone,
@@ -1265,7 +1266,20 @@ function NativeApp() {
       verificationConsent: true,
       consentVersion: "helper-manual-review-v1",
     });
-    const next = mapRemoteHelperApplication(saved, profile.email, []);
+    // Save the application first, then attach identity images using the existing private,
+    // signed-upload evidence service. A retry skips evidence already on file.
+    let evidence = await getMyHelperEvidence();
+    const canReuse = (kind: "identity_front" | "identity_back") => evidence.some((item) => item.kind === kind && item.review_state !== "rejected" && item.scan_state !== "rejected");
+    if (!canReuse("identity_front")) {
+      if (!ninImageUri) throw new Error("Your application was saved, but the NIN image is still missing. Return to Identity and add a clear image to finish submitting.");
+      await uploadHelperEvidence(saved.id, "identity_front", ninImageUri);
+      evidence = await getMyHelperEvidence();
+    }
+    if (additionalDocumentUri && !canReuse("identity_back")) {
+      await uploadHelperEvidence(saved.id, "identity_back", additionalDocumentUri);
+      evidence = await getMyHelperEvidence();
+    }
+    const next = mapRemoteHelperApplication(saved, profile.email, evidence as HelperEvidenceStatus[]);
     setState((previous) => ({ ...previous, helperApplication: next }));
     return saved.id;
   };
@@ -1284,8 +1298,8 @@ function NativeApp() {
     }
   };
 
-  const submitSignedInHelperApplication = async (application: HelperApplicationDraft, identityNumber: string) => {
-    await saveHelperApplication(application, identityNumber);
+  const submitSignedInHelperApplication = async (application: HelperApplicationDraft, identityNumber: string, ninImageUri: string, additionalDocumentUri?: string) => {
+    await saveHelperApplication(application, identityNumber, ninImageUri, additionalDocumentUri);
     setView("application-status");
     Alert.alert(
       "Application received",
@@ -2913,8 +2927,9 @@ function OperationsPreviewScreen({ section, onSectionChange, requests, applicati
 function HelperApplicationEditScreen({ application, onBack, onSubmit }: {
   application: HelperApplicationDraft;
   onBack: () => void;
-  onSubmit: (next: HelperApplicationDraft, ninNumber: string) => Promise<void>;
+  onSubmit: (next: HelperApplicationDraft, ninNumber: string, ninImageUri: string, additionalDocumentUri?: string) => Promise<void>;
 }) {
+  const [step, setStep] = useState(0);
   const [fullName, setFullName] = useState(application.fullName);
   const [email, setEmail] = useState(application.email);
   const [phone, setPhone] = useState(application.phone);
@@ -2924,18 +2939,61 @@ function HelperApplicationEditScreen({ application, onBack, onSubmit }: {
   const [available, setAvailable] = useState(application.available);
   const [consent, setConsent] = useState(application.verificationConsent);
   const [ninNumber, setNinNumber] = useState("");
+  const [ninImageUri, setNinImageUri] = useState<string | null>(null);
+  const [additionalDocumentUri, setAdditionalDocumentUri] = useState<string | null>(null);
+  const [existingEvidence, setExistingEvidence] = useState<Array<{ kind: string; review_state?: string; scan_state?: string }>>([]);
   const [submitting, setSubmitting] = useState(false);
   const [areaSearch, setAreaSearch] = useState("");
   const [areaSearchBusy, setAreaSearchBusy] = useState(false);
   const [resolvedAreaAddress, setResolvedAreaAddress] = useState("");
   const [areaSearchMessage, setAreaSearchMessage] = useState("");
+  const [formError, setFormError] = useState("");
   const applicationDetailsLocked = ["submitted", "under_review"].includes(application.remoteStatus ?? "");
+  const approved = application.remoteStatus === "approved";
+  const stepLabels = ["Your details", "Identity", "Services", "Coverage", "Review"];
+  const hasUsableNinEvidence = existingEvidence.some((item) => item.kind === "identity_front" && item.review_state !== "rejected" && item.scan_state !== "rejected");
+  const hasUsableAdditionalEvidence = existingEvidence.some((item) => item.kind === "identity_back" && item.review_state !== "rejected" && item.scan_state !== "rejected");
+
+  useEffect(() => {
+    let mounted = true;
+    void getMyHelperEvidence().then((items) => { if (mounted) setExistingEvidence(items); }).catch(() => undefined);
+    return () => { mounted = false; };
+  }, []);
+
   const toggle = (values: string[], value: string, setter: (items: string[]) => void) => {
     setter(values.includes(value) ? values.filter((item) => item !== value) : [...values, value]);
   };
+
+  const normalizePhone = (value: string) => {
+    let digits = value.replace(/\D/g, "");
+    if (digits.startsWith("234")) digits = digits.slice(3);
+    if (digits.startsWith("0")) digits = digits.slice(1);
+    return /^[789]\d{9}$/.test(digits) ? "+234" + digits : "";
+  };
+
+  const pickDocumentImage = async (target: "nin" | "additional", source: "camera" | "library") => {
+    try {
+      const permission = source === "camera"
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert("Permission needed", source === "camera" ? "Allow camera access to photograph the document." : "Allow photo access to choose a document image.");
+        return;
+      }
+      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], allowsEditing: false, quality: 0.85 };
+      const result = source === "camera" ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+      if (result.canceled || !result.assets?.[0]?.uri) return;
+      if (target === "nin") setNinImageUri(result.assets[0].uri);
+      else setAdditionalDocumentUri(result.assets[0].uri);
+      setFormError("");
+    } catch {
+      Alert.alert("Couldn't open your images", "Check your phone permissions and try again.");
+    }
+  };
+
   const addSearchedWorkLocation = async () => {
     const query = areaSearch.trim();
-    if (!query) { Alert.alert("Enter a location", "Search for a street, neighbourhood or city you can cover."); return; }
+    if (!query) { setAreaSearchMessage("Enter a street, neighbourhood or city first."); return; }
     setAreaSearchBusy(true); setAreaSearchMessage("");
     try {
       const lookupQuery = /\bnigeria\b/i.test(query) ? query : `${query}, Nigeria`;
@@ -2957,72 +3015,163 @@ function HelperApplicationEditScreen({ application, onBack, onSubmit }: {
       setAreaSearchMessage("Location search is unavailable right now. Check your connection and try again.");
     } finally { setAreaSearchBusy(false); }
   };
+
+  const continueStep = () => {
+    setFormError("");
+    if (step === 0) {
+      if (!fullName.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || !normalizePhone(phone) || !normalizePhone(whatsappPhone)) {
+        setFormError("Add your full legal name, valid email address, phone number and WhatsApp number to continue."); return;
+      }
+      setPhone(normalizePhone(phone)); setWhatsappPhone(normalizePhone(whatsappPhone));
+    }
+    if (step === 1) {
+      if (!/^\d{11}$/.test(ninNumber)) { setFormError("Enter the 11 digits printed on your National Identification Number slip or card."); return; }
+      if (!ninImageUri && !hasUsableNinEvidence) { setFormError("Upload a clear photo of your NIN card before continuing."); return; }
+    }
+    if (step === 2 && !services.length) { setFormError("Choose at least one service you can confidently provide."); return; }
+    if (step === 3 && !areas.length) { setFormError("Choose at least one neighbourhood you can cover."); return; }
+    if (step < 4) setStep((value) => Math.min(4, value + 1));
+    else {
+      if (!consent) { setFormError("Please confirm that you agree to the secure manual identity review."); return; }
+      setSubmitting(true);
+      void onSubmit({
+        ...application,
+        fullName: fullName.trim(), email: email.trim().toLowerCase(),
+        phone: normalizePhone(phone), whatsappPhone: normalizePhone(whatsappPhone),
+        services, areas, available, verificationConsent: true,
+        status: "pending", submittedAt: new Date().toISOString(),
+      }, ninNumber, ninImageUri ?? "", additionalDocumentUri ?? undefined)
+        .catch((error) => setFormError(error instanceof Error ? error.message : "Your application could not be submitted. Please try again."))
+        .finally(() => setSubmitting(false));
+    }
+  };
+
+  const uploadCard = (title: string, detail: string, uri: string | null, target: "nin" | "additional", required: boolean, alreadyUploaded: boolean) => (
+    <View style={styles.helperWizardUploadCard}>
+      <View style={styles.helperWizardUploadTop}>
+        <View style={styles.helperWizardUploadIcon}><Ionicons name={target === "nin" ? "card-outline" : "document-attach-outline"} size={20} color={C.primary} /></View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.cardTitle}>{title} {required ? <Text style={{ color: C.danger }}>*</Text> : <Text style={styles.smallMuted}>(optional)</Text>}</Text>
+          <Text style={styles.smallMuted}>{detail}</Text>
+        </View>
+        <View style={[styles.helperWizardDocStatus, (uri || alreadyUploaded) && styles.helperWizardDocStatusDone]}>
+          <Text style={[styles.helperWizardDocStatusText, (uri || alreadyUploaded) && styles.helperWizardDocStatusTextDone]}>{uri ? "READY" : alreadyUploaded ? "ON FILE" : "NOT ADDED"}</Text>
+        </View>
+      </View>
+      {uri ? <View style={styles.helperWizardImagePreview}><Image source={{ uri }} style={styles.helperWizardPreviewImage} resizeMode="cover" /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>Image selected</Text><Text style={styles.smallMuted}>This image will be uploaded privately when you submit.</Text><Pressable onPress={() => target === "nin" ? setNinImageUri(null) : setAdditionalDocumentUri(null)}><Text style={styles.helperWizardRemove}>Remove image</Text></Pressable></View></View> : alreadyUploaded ? <View style={styles.helperWizardOnFile}><Ionicons name="checkmark-circle" size={19} color={C.primary} /><Text style={styles.smallMuted}>A document of this type is already attached to your application.</Text></View> : null}
+      <View style={styles.helperWizardUploadActions}>
+        <Pressable disabled={approved} onPress={() => { void pickDocumentImage(target, "camera"); }} style={styles.helperWizardUploadButton}><Ionicons name="camera-outline" size={16} color={C.primary} /><Text style={styles.helperWizardUploadButtonText}>Take photo</Text></Pressable>
+        <Pressable disabled={approved} onPress={() => { void pickDocumentImage(target, "library"); }} style={styles.helperWizardUploadButton}><Ionicons name="image-outline" size={16} color={C.primary} /><Text style={styles.helperWizardUploadButtonText}>Choose image</Text></Pressable>
+      </View>
+    </View>
+  );
+
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-    <BackHeader title="Edit helper application" onBack={onBack} />
+    <BackHeader title="Become a helper" onBack={onBack} />
     <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
-      <Text style={styles.formTitle}>Your helper application.</Text>
-      <Text style={styles.formSubtitle}>Choose the services you can provide and the neighbourhoods you can cover. Your application is submitted to the secure review queue after server validation.</Text>
-      {applicationDetailsLocked ? <View style={styles.noticeBox}><Ionicons name="lock-closed-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Your application details are with the review team. You can still update your NIN or WhatsApp number if they are missing or need correction.</Text></View> : null}
-      <Text style={styles.inputLabel}>Full name</Text>
-      <TextInput accessibilityLabel="Full name" value={fullName} editable={!applicationDetailsLocked} onChangeText={setFullName} autoCapitalize="words" style={styles.textInput} placeholder="Your full name" placeholderTextColor={C.subtle} />
-      <Text style={styles.inputLabel}>Email address</Text>
-      <TextInput accessibilityLabel="Email address" value={email} editable={!applicationDetailsLocked} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={styles.textInput} placeholder="you@example.com" placeholderTextColor={C.subtle} />
-      <Text style={styles.inputLabel}>Phone number</Text>
-      <TextInput accessibilityLabel="Phone number" value={phone} editable={!applicationDetailsLocked} onChangeText={setPhone} keyboardType="phone-pad" style={styles.textInput} placeholder="+2348012345678" placeholderTextColor={C.subtle} />
-      <Text style={styles.inputLabel}>WhatsApp number</Text>
-      <TextInput accessibilityLabel="WhatsApp number" value={whatsappPhone} editable={application.remoteStatus !== "approved"} onChangeText={setWhatsappPhone} keyboardType="phone-pad" style={styles.textInput} placeholder="+2348012345678" placeholderTextColor={C.subtle} />
-      <Pressable accessibilityRole="button" onPress={() => setWhatsappPhone(phone)} disabled={application.remoteStatus === "approved"} style={{ alignSelf: "flex-start", paddingVertical: 8 }}><Text style={styles.sectionAction}>Use same number for WhatsApp</Text></Pressable>
-      <Text style={styles.inputLabel}>11-digit National Identification Number (NIN)</Text>
-      <TextInput accessibilityLabel="11-digit National Identification Number" value={ninNumber} editable={application.remoteStatus !== "approved"} onChangeText={(value) => setNinNumber(value.replace(/\D/g, "").slice(0, 11))} keyboardType="number-pad" autoCapitalize="none" style={styles.textInput} placeholder="Enter your 11-digit NIN" placeholderTextColor={C.subtle} />
-      <Text style={styles.smallMuted}>Your identity number is encrypted for manual review. No selfie, face scan or biometric check is required.</Text>
-      <Text style={styles.inputLabel}>Services you can provide</Text>
-      <View style={styles.helperChoiceList}>{SERVICES.map((service) => {
-        const selected = services.includes(service.id);
-        return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected, disabled: applicationDetailsLocked }} accessibilityLabel={service.name} key={service.id} disabled={applicationDetailsLocked} onPress={() => toggle(services, service.id, setServices)} style={[styles.helperChoice, selected && styles.helperChoiceActive]}>
-          <ServiceIcon service={service} size={18} /><Text style={[styles.helperChoiceText, selected && styles.helperChoiceTextActive]}>{service.name}</Text>
-          <Ionicons name={selected ? "checkbox" : "square-outline"} size={19} color={selected ? C.primary : C.subtle} />
-        </Pressable>;
-      })}</View>
-      <Text style={styles.inputLabel}>Search your work location</Text>
-      <Text style={styles.smallMuted}>Enter a street, neighbourhood or city. We’ll look up the address and add its neighbourhood to your coverage.</Text>
-      <TextInput accessibilityLabel="Search work location" value={areaSearch} editable={!applicationDetailsLocked} onChangeText={setAreaSearch} onSubmitEditing={() => { void addSearchedWorkLocation(); }} returnKeyType="search" autoCapitalize="words" style={styles.textInput} placeholder="e.g. Ekosodin, Benin City" placeholderTextColor={C.subtle} />
-      <AppButton label={areaSearchBusy ? "Searching location…" : "Search and add location"} icon="search-outline" variant="secondary" disabled={applicationDetailsLocked || areaSearchBusy || !areaSearch.trim()} onPress={() => { void addSearchedWorkLocation(); }} />
-      {resolvedAreaAddress ? <View style={styles.noticeBox}><Ionicons name="location-outline" size={18} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>Address found</Text><Text style={styles.smallMuted}>{resolvedAreaAddress}</Text></View></View> : null}
-      {areaSearchMessage ? <Text style={styles.smallMuted}>{areaSearchMessage}</Text> : null}
-      <Text style={styles.inputLabel}>Popular areas (optional shortcuts)</Text>
-      <View style={styles.helperAreaGrid}>{SERVICE_AREAS.map((area) => {
-        const selected = areas.includes(area);
-        return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected, disabled: applicationDetailsLocked }} accessibilityLabel={area} key={area} disabled={applicationDetailsLocked} onPress={() => toggle(areas, area, setAreas)} style={[styles.helperAreaChip, selected && styles.helperAreaChipActive]}>
-          <Text style={[styles.helperAreaText, selected && styles.helperAreaTextActive]}>{area}</Text>
-          {selected ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}
-        </Pressable>;
-      })}</View>
-      <Text style={styles.inputLabel}>Manual NIN review</Text>
-      <Text style={styles.formSubtitle}>Our authorised team will review your details and contact you by phone or WhatsApp within 24 hours.</Text>
-      <View style={styles.noticeBox}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Your NIN is encrypted and only an authorised reviewer can open it. No selfie or face verification is used. Your helper profile stays hidden until approval.</Text></View>
-      <View style={styles.opsListCard}><Text style={styles.cardTitle}>Manual review status</Text><Text style={styles.opsCardDetail}>{(application.manualNinStatus ?? "pending").replaceAll("_", " ")}</Text><Text style={styles.smallMuted}>Our team aims to review your details and contact you within 24 hours. You will not receive jobs until approval.</Text></View>
-      <View style={styles.helperApplicationAvailabilityCard}><View style={{ flex: 1 }}><Text style={styles.helperApplicationValueTitle}>Available for work</Text><Text style={styles.helperApplicationValueDetail}>This is your stated preference, not an approval status.</Text></View><Switch accessibilityLabel="Available for work" value={available} disabled={applicationDetailsLocked} onValueChange={setAvailable} trackColor={{ false: C.line, true: C.primarySoft }} thumbColor={available ? C.primary : "#FFFFFF"} /></View>
-      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent, disabled: application.remoteStatus === "approved" }} disabled={application.remoteStatus === "approved"} onPress={() => setConsent(!consent)} style={styles.helperApplicationConsentRow}><Ionicons name={consent ? "checkbox" : "square-outline"} size={22} color={consent ? C.primary : C.subtle} /><Text style={styles.helperApplicationConsentText}>I consent to Neighbourhood Help securely storing my NIN for manual review and contacting me by phone or WhatsApp. My helper profile remains hidden until approval.</Text></Pressable>
-      <AppButton label={submitting ? "Submitting for review…" : "Submit for manual review"} icon="send-outline" disabled={submitting || application.remoteStatus === "approved"} onPress={() => {
-        const normalizePhone = (value: string) => {
-          let digits = value.replace(/\D/g, "");
-          if (digits.startsWith("234")) digits = digits.slice(3);
-          if (digits.startsWith("0")) digits = digits.slice(1);
-          return /^[789]\d{9}$/.test(digits) ? "+234" + digits : "";
-        };
-        const normalizedPhone = normalizePhone(phone);
-        const normalizedWhatsapp = normalizePhone(whatsappPhone);
-        if (!fullName.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || !normalizedPhone || !normalizedWhatsapp) { Alert.alert("Check your contact details", "Add your full legal name, valid email, phone number and WhatsApp number."); return; }
-        if (!/^\d{11}$/.test(ninNumber)) { Alert.alert("Check your identity number", "Enter all 11 digits of your NIN."); return; }
-        if (!services.length || !areas.length) { Alert.alert("Choose your coverage", "Select at least one service and one neighbourhood."); return; }
-        if (!consent) { Alert.alert("Manual review consent needed", "Consent to secure manual review and contact by phone or WhatsApp."); return; }
-        setSubmitting(true);
-        void onSubmit({ ...application, fullName: fullName.trim(), email: email.trim().toLowerCase(), phone: normalizedPhone, whatsappPhone: normalizedWhatsapp, services, areas, available, verificationConsent: true, status: "pending", submittedAt: new Date().toISOString() }, ninNumber)
-          .then(() => setNinNumber(""))
-          .catch((error) => Alert.alert("Application not submitted", error instanceof Error ? error.message : "Please try again."))
-          .finally(() => setSubmitting(false));
-      }} />
-      <Text style={styles.formFootnote}>Our team aims to review your identity and contact details within 24 hours. Your helper profile and job access remain locked until approval.</Text>
+      <View style={styles.helperWizardHero}>
+        <View style={styles.helperWizardHeroIcon}><Ionicons name="briefcase-outline" size={23} color={C.primaryDark} /></View>
+        <Text style={styles.helperWizardEyebrow}>NEIGHBOURHOOD HELP · PROVIDER SETUP</Text>
+        <Text style={styles.helperWizardHeroTitle}>Let's get you ready to earn.</Text>
+        <Text style={styles.helperWizardHeroText}>A few guided steps help us understand what you offer, where you work and verify your identity before customers can book you.</Text>
+      </View>
+      <View style={styles.helperWizardProgressCard}>
+        <View style={styles.helperWizardProgressMeta}><Text style={styles.helperWizardProgressLabel}>STEP {step + 1} OF 5</Text><Text style={styles.helperWizardProgressName}>{stepLabels[step]}</Text></View>
+        <View style={styles.helperWizardTrack}><View style={[styles.helperWizardFill, { width: `${((step + 1) / 5) * 100}%` }]} /></View>
+        <View style={styles.helperWizardStepLabels}>{stepLabels.map((label, index) => <View key={label} style={styles.helperWizardStepLabelItem}><View style={[styles.helperWizardDot, index <= step && styles.helperWizardDotActive]} /><Text style={[styles.helperWizardStepLabel, index === step && styles.helperWizardStepLabelActive]}>{label}</Text></View>)}</View>
+      </View>
+
+      {step === 0 ? <>
+        <Text style={styles.formTitle}>First, your contact details.</Text>
+        <Text style={styles.formSubtitle}>Use the name on your NIN. Our review team may contact you by phone or WhatsApp if they need to confirm anything.</Text>
+        {applicationDetailsLocked ? <View style={styles.noticeBox}><Ionicons name="lock-closed-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Your submitted contact details are with the review team and cannot be changed here.</Text></View> : null}
+        <View style={styles.helperWizardSectionCard}>
+          <Text style={styles.helperWizardSectionTitle}>Who are we contacting?</Text>
+          <Text style={styles.inputLabel}>Full legal name</Text>
+          <TextInput accessibilityLabel="Full legal name" value={fullName} editable={!applicationDetailsLocked} onChangeText={setFullName} autoCapitalize="words" style={styles.textInput} placeholder="Name as shown on your NIN" placeholderTextColor={C.subtle} />
+          <Text style={styles.inputLabel}>Email address</Text>
+          <TextInput accessibilityLabel="Email address" value={email} editable={!applicationDetailsLocked} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={styles.textInput} placeholder="you@example.com" placeholderTextColor={C.subtle} />
+          <Text style={styles.inputLabel}>Phone number</Text>
+          <TextInput accessibilityLabel="Phone number" value={phone} editable={!applicationDetailsLocked} onChangeText={setPhone} keyboardType="phone-pad" style={styles.textInput} placeholder="+234 801 234 5678" placeholderTextColor={C.subtle} />
+          <Text style={styles.inputLabel}>WhatsApp number</Text>
+          <TextInput accessibilityLabel="WhatsApp number" value={whatsappPhone} editable={!applicationDetailsLocked && !approved} onChangeText={setWhatsappPhone} keyboardType="phone-pad" style={styles.textInput} placeholder="+234 801 234 5678" placeholderTextColor={C.subtle} />
+          <Pressable accessibilityRole="button" disabled={applicationDetailsLocked || approved} onPress={() => setWhatsappPhone(phone)} style={{ alignSelf: "flex-start", paddingVertical: 9 }}><Text style={styles.sectionAction}>My WhatsApp is the same as my phone</Text></Pressable>
+        </View>
+      </> : null}
+
+      {step === 1 ? <>
+        <Text style={styles.formTitle}>Verify your identity.</Text>
+        <Text style={styles.formSubtitle}>We need your NIN details and a clear image of your NIN card or slip for a manual identity review.</Text>
+        <View style={styles.helperWizardPrivacy}><Ionicons name="shield-checkmark" size={20} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.helperWizardPrivacyTitle}>Private identity review</Text><Text style={styles.helperWizardPrivacyText}>Your NIN details and document are uploaded through a private verification service. They are not shown on your public helper profile.</Text></View></View>
+        <View style={styles.helperWizardSectionCard}>
+          <Text style={styles.helperWizardSectionTitle}>NIN number</Text>
+          <Text style={styles.inputLabel}>11-digit National Identification Number</Text>
+          <TextInput accessibilityLabel="11-digit National Identification Number" value={ninNumber} editable={!approved} onChangeText={(value) => setNinNumber(value.replace(/\D/g, "").slice(0, 11))} keyboardType="number-pad" style={styles.textInput} placeholder="Enter the 11 digits" placeholderTextColor={C.subtle} />
+          <Text style={styles.smallMuted}>This number is encrypted for authorised manual review. We do not ask for a selfie or face scan.</Text>
+        </View>
+        {uploadCard("NIN card / slip image", "Take a clear photo of the front of your NIN card or slip. Make sure the details are readable.", ninImageUri, "nin", true, hasUsableNinEvidence)}
+        {uploadCard("Additional document", "Optional. Add another relevant document or the reverse of your NIN card if the team may need it.", additionalDocumentUri, "additional", false, hasUsableAdditionalEvidence)}
+        <Text style={styles.formFootnote}>No profile selfie, face photo or animal photo is required.</Text>
+      </> : null}
+
+      {step === 2 ? <>
+        <Text style={styles.formTitle}>What kind of help can you offer?</Text>
+        <Text style={styles.formSubtitle}>Choose every service you can confidently deliver. Only select work you are able to complete safely and reliably.</Text>
+        <View style={styles.helperWizardSectionCard}>
+          {SERVICES.map((service) => {
+            const selected = services.includes(service.id);
+            return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected, disabled: applicationDetailsLocked }} accessibilityLabel={service.name} key={service.id} disabled={applicationDetailsLocked} onPress={() => toggle(services, service.id, setServices)} style={[styles.helperChoice, selected && styles.helperChoiceActive]}>
+              <ServiceIcon service={service} size={20} /><View style={{ flex: 1 }}><Text style={[styles.helperChoiceText, selected && styles.helperChoiceTextActive]}>{service.name}</Text><Text style={styles.smallMuted}>{selected ? "Added to your services" : "Tap to add this service"}</Text></View>
+              <Ionicons name={selected ? "checkbox" : "square-outline"} size={20} color={selected ? C.primary : C.subtle} />
+            </Pressable>;
+          })}
+        </View>
+      </> : null}
+
+      {step === 3 ? <>
+        <Text style={styles.formTitle}>Where can you work?</Text>
+        <Text style={styles.formSubtitle}>Add the neighbourhoods you can reach reliably. Customers nearby can then be matched with you when you're approved.</Text>
+        <View style={styles.helperWizardSectionCard}>
+          <Text style={styles.helperWizardSectionTitle}>Search a work location</Text>
+          <TextInput accessibilityLabel="Search work location" value={areaSearch} editable={!applicationDetailsLocked} onChangeText={setAreaSearch} onSubmitEditing={() => { void addSearchedWorkLocation(); }} returnKeyType="search" autoCapitalize="words" style={styles.textInput} placeholder="e.g. Ekosodin, Benin City" placeholderTextColor={C.subtle} />
+          <AppButton label={areaSearchBusy ? "Finding location…" : "Find and add this area"} icon="search-outline" variant="secondary" disabled={applicationDetailsLocked || areaSearchBusy || !areaSearch.trim()} onPress={() => { void addSearchedWorkLocation(); }} />
+          {resolvedAreaAddress ? <View style={styles.noticeBox}><Ionicons name="location-outline" size={18} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>Location found</Text><Text style={styles.smallMuted}>{resolvedAreaAddress}</Text></View></View> : null}
+          {areaSearchMessage ? <Text style={styles.smallMuted}>{areaSearchMessage}</Text> : null}
+          <Text style={styles.inputLabel}>Popular areas</Text>
+          <View style={styles.helperAreaGrid}>{SERVICE_AREAS.map((area) => {
+            const selected = areas.includes(area);
+            return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected, disabled: applicationDetailsLocked }} accessibilityLabel={area} key={area} disabled={applicationDetailsLocked} onPress={() => toggle(areas, area, setAreas)} style={[styles.helperAreaChip, selected && styles.helperAreaChipActive]}><Text style={[styles.helperAreaText, selected && styles.helperAreaTextActive]}>{area}</Text>{selected ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}</Pressable>;
+          })}</View>
+          {areas.length ? <View style={styles.helperWizardSelection}><Ionicons name="checkmark-circle" size={17} color={C.primary} /><Text style={styles.smallMuted}>Your coverage: {areas.join(" · ")}</Text></View> : null}
+        </View>
+        <View style={styles.helperApplicationAvailabilityCard}><View style={{ flex: 1 }}><Text style={styles.helperApplicationValueTitle}>Available for work</Text><Text style={styles.helperApplicationValueDetail}>This is your preference. You can turn availability on or off later.</Text></View><Switch accessibilityLabel="Available for work" value={available} disabled={applicationDetailsLocked} onValueChange={setAvailable} trackColor={{ false: C.line, true: C.primarySoft }} thumbColor={available ? C.primary : "#FFFFFF"} /></View>
+      </> : null}
+
+      {step === 4 ? <>
+        <Text style={styles.formTitle}>Review before you send.</Text>
+        <Text style={styles.formSubtitle}>Check your details. Your application will go to our authorised team for a manual review.</Text>
+        <View style={styles.helperWizardReviewCard}>
+          <Text style={styles.helperWizardReviewHeading}>CONTACT</Text>
+          <Text style={styles.cardTitle}>{fullName || "Full legal name"}</Text><Text style={styles.smallMuted}>{email}</Text><Text style={styles.smallMuted}>{normalizePhone(phone)} · WhatsApp {normalizePhone(whatsappPhone)}</Text>
+          <View style={styles.helperWizardReviewDivider} />
+          <Text style={styles.helperWizardReviewHeading}>IDENTITY DOCUMENTS</Text>
+          <View style={styles.helperWizardReviewRow}><Ionicons name="card-outline" size={18} color={C.primary} /><Text style={styles.smallMuted}>NIN image: {ninImageUri || hasUsableNinEvidence ? "ready / already on file" : "not added"}</Text></View>
+          <View style={styles.helperWizardReviewRow}><Ionicons name="document-attach-outline" size={18} color={C.primary} /><Text style={styles.smallMuted}>Additional document: {additionalDocumentUri || hasUsableAdditionalEvidence ? "attached" : "not added (optional)"}</Text></View>
+          <View style={styles.helperWizardReviewDivider} />
+          <Text style={styles.helperWizardReviewHeading}>SERVICES</Text><Text style={styles.smallMuted}>{services.map((id) => SERVICES.find((service) => service.id === id)?.shortName ?? id).join(" · ") || "No services selected"}</Text>
+          <View style={styles.helperWizardReviewDivider} />
+          <Text style={styles.helperWizardReviewHeading}>WORK AREAS</Text><Text style={styles.smallMuted}>{areas.join(" · ") || "No work areas selected"}</Text>
+        </View>
+        <View style={styles.helperWizardPrivacy}><Ionicons name="clock-outline" size={20} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.helperWizardPrivacyTitle}>What happens after submission?</Text><Text style={styles.helperWizardPrivacyText}>Your application will show as pending review. Our team aims to review your NIN and contact details within 24 hours. Your helper profile remains hidden and you cannot receive jobs until approval.</Text></View></View>
+        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setConsent(!consent)} style={styles.helperApplicationConsentRow}><Ionicons name={consent ? "checkbox" : "square-outline"} size={22} color={consent ? C.primary : C.subtle} /><Text style={styles.helperApplicationConsentText}>I agree that Neighbourhood Help may securely store and manually review my NIN and uploaded document, and contact me by phone or WhatsApp. I understand that submitting an application does not mean I am approved.</Text></Pressable>
+      </> : null}
+
+      {formError ? <View style={styles.helperWizardError}><Ionicons name="alert-circle-outline" size={18} color={C.danger} /><Text style={styles.helperWizardErrorText}>{formError}</Text></View> : null}
+      <View style={styles.helperWizardFooter}>
+        {step > 0 ? <AppButton label="Back" icon="arrow-back-outline" variant="secondary" disabled={submitting} onPress={() => { setFormError(""); setStep((value) => Math.max(0, value - 1)); }} /> : <AppButton label="Exit setup" icon="close-outline" variant="secondary" onPress={onBack} />}
+        <AppButton label={submitting ? "Sending for review…" : step === 4 ? "Submit application" : "Continue"} icon={step === 4 ? "send-outline" : "arrow-forward"} loading={submitting} disabled={submitting || approved} onPress={continueStep} />
+      </View>
+      <Text style={styles.formFootnote}>Your information is handled privately. Approval is completed by an authorised reviewer, not automatically by uploading a document.</Text>
     </ScrollView>
   </KeyboardAvoidingView>;
 }
@@ -4934,6 +5083,51 @@ const styles = StyleSheet.create({
   tabIconWrap: { width: 34, height: 25, alignItems: "center", justifyContent: "center" },
   tabLabel: { color: C.subtle, fontSize: 11, fontWeight: "600", marginTop: 2 },
   tabLabelActive: { color: C.primary, fontWeight: "800" },
+
+  helperWizardHero: { backgroundColor: C.primaryDark, borderRadius: 22, padding: 17, marginBottom: 14 },
+  helperWizardHeroIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", marginBottom: 13 },
+  helperWizardEyebrow: { color: C.accent, fontSize: 9, fontWeight: "900", letterSpacing: 1.3, marginBottom: 7 },
+  helperWizardHeroTitle: { color: "#FFFFFF", fontSize: 24, lineHeight: 30, fontWeight: "800", letterSpacing: -0.6 },
+  helperWizardHeroText: { color: "#E2EEE7", fontSize: 11, lineHeight: 17, marginTop: 7 },
+  helperWizardProgressCard: { backgroundColor: C.surface, borderColor: C.line, borderWidth: 1, borderRadius: 16, padding: 13, marginBottom: 12 },
+  helperWizardProgressMeta: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 9 },
+  helperWizardProgressLabel: { color: C.primary, fontSize: 9, fontWeight: "900", letterSpacing: 1.2 },
+  helperWizardProgressName: { color: C.ink, fontSize: 11, fontWeight: "800" },
+  helperWizardTrack: { height: 6, backgroundColor: C.surfaceMuted, borderRadius: 8, overflow: "hidden" },
+  helperWizardFill: { height: "100%", backgroundColor: C.primary, borderRadius: 8 },
+  helperWizardStepLabels: { flexDirection: "row", justifyContent: "space-between", marginTop: 10 },
+  helperWizardStepLabelItem: { alignItems: "center", flex: 1, gap: 4 },
+  helperWizardDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.line },
+  helperWizardDotActive: { backgroundColor: C.primary },
+  helperWizardStepLabel: { color: C.subtle, fontSize: 8 },
+  helperWizardStepLabelActive: { color: C.primary, fontWeight: "800" },
+  helperWizardSectionCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 17, padding: 14, marginTop: 8, marginBottom: 12 },
+  helperWizardSectionTitle: { color: C.ink, fontSize: 13, fontWeight: "800", marginBottom: 9 },
+  helperWizardPrivacy: { flexDirection: "row", alignItems: "flex-start", gap: 10, borderRadius: 14, borderWidth: 1, borderColor: "#D6E8DC", backgroundColor: C.primarySoft, padding: 13, marginTop: 8, marginBottom: 12 },
+  helperWizardPrivacyTitle: { color: C.primaryDark, fontSize: 12, fontWeight: "800", marginBottom: 3 },
+  helperWizardPrivacyText: { color: C.secondary, fontSize: 10, lineHeight: 15 },
+  helperWizardUploadCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 17, padding: 13, marginTop: 9, marginBottom: 4 },
+  helperWizardUploadTop: { flexDirection: "row", alignItems: "center", gap: 10 },
+  helperWizardUploadIcon: { width: 40, height: 40, borderRadius: 13, backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center" },
+  helperWizardDocStatus: { backgroundColor: C.surfaceMuted, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 9 },
+  helperWizardDocStatusDone: { backgroundColor: C.primarySoft },
+  helperWizardDocStatusText: { color: C.subtle, fontSize: 8, fontWeight: "900" },
+  helperWizardDocStatusTextDone: { color: C.primary },
+  helperWizardImagePreview: { flexDirection: "row", gap: 11, alignItems: "center", borderTopWidth: 1, borderTopColor: C.line, marginTop: 12, paddingTop: 12 },
+  helperWizardPreviewImage: { width: 76, height: 66, borderRadius: 10, backgroundColor: C.surfaceMuted },
+  helperWizardRemove: { color: C.danger, fontSize: 10, fontWeight: "800", marginTop: 6 },
+  helperWizardOnFile: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 11 },
+  helperWizardUploadActions: { flexDirection: "row", gap: 8, marginTop: 12 },
+  helperWizardUploadButton: { flex: 1, minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, borderRadius: 11, borderWidth: 1, borderColor: C.line, backgroundColor: C.background },
+  helperWizardUploadButtonText: { color: C.primary, fontSize: 10, fontWeight: "800" },
+  helperWizardSelection: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: C.primarySoft, borderRadius: 11, padding: 10, marginTop: 12 },
+  helperWizardReviewCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 17, padding: 14, marginTop: 9, marginBottom: 12 },
+  helperWizardReviewHeading: { color: C.primary, fontSize: 9, fontWeight: "900", letterSpacing: 1.1, marginTop: 3, marginBottom: 6 },
+  helperWizardReviewDivider: { height: 1, backgroundColor: C.line, marginVertical: 11 },
+  helperWizardReviewRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 3 },
+  helperWizardError: { flexDirection: "row", alignItems: "flex-start", gap: 8, padding: 12, borderRadius: 12, backgroundColor: "#FCEBE9", marginTop: 12 },
+  helperWizardErrorText: { color: C.danger, fontSize: 11, lineHeight: 16, flex: 1 },
+  helperWizardFooter: { flexDirection: "row", gap: 9, marginTop: 15 },
 
 });
 
