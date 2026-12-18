@@ -29,6 +29,11 @@ This worker source is prepared but is **not deployed**. It requires a private co
 
 A helper application requires a typed 11-digit NIN and a private image of the NIN card/slip (`identity_front`). A second supporting document (`identity_back`) is optional. The mobile application does not request a selfie, profile photo or animal photo.
 
-The required NIN-card image remains quarantined until this worker reports a clean scan. A human reviewer then opens a temporary, application-scoped viewing link and records a separate accept/reject decision. The final server-side approval procedure refuses approval unless the `identity_front` record is non-deleted, `scan_state = 'clean'` and `review_state = 'accepted'`, as well as the existing audited typed-NIN inspection and manual contact confirmation.
+The required NIN-card image remains quarantined until this worker reports a clean scan. A human reviewer then opens a temporary, application-scoped viewing link and records a separate accept/reject decision. The final server-side approval procedure refuses approval unless the `identity_front` record is non-deleted, `scan_state = 'clean'` and `review_state = 'accepted'`, as well as the existing audited NIN-card image inspection and manual contact confirmation.
 
 **Deployment status:** the worker source and image validation workflow exist, but the worker is not deployed. Until a private scanner host is configured and monitored, new uploads must remain quarantined and helper applications cannot be approved. Never manually mark a document clean or expose the service-role key.
+
+
+## Applicant identity entry (updated 18 December 2026)
+
+Applicants do not type their NIN into the app. They upload a clear front image of the NIN card/slip. An additional supporting document image is optional. The required image is private, quarantined until a malware scan passes, then opened through a short-lived reviewer link for a separate accept/reject decision. Contact confirmation is performed separately. No selfie or profile photo is required.
