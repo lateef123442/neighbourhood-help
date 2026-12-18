@@ -24,15 +24,15 @@ The customer sees assigned helper details and request updates. Request-linked ch
 ## Helper verification lifecycle
 
 1. **Contact:** full legal name, email, phone and WhatsApp number.
-2. **Identity number:** enter the 11-digit NIN for encrypted manual review.
+2. **Identity evidence:** upload a clear image of the front of the NIN card/slip. The applicant does not type NIN digits.
 3. **Required NIN evidence:** upload a clear image of the NIN card or slip. The mobile UI does not request a selfie, profile photograph or animal photograph.
 4. **Optional supporting evidence:** a second relevant document may be attached, but it is not required for the application.
 5. **Skills and coverage:** select services and neighbourhoods; set availability preference.
 6. **Consent and submit:** the applicant consents to secure identity storage and manual contact/review.
 7. **Quarantine and scan:** evidence is stored in the private bucket, validated and held in quarantine until the private ClamAV scanner marks it clean. An upload is not approval.
 8. **Human evidence review:** an authorised reviewer opens a temporary signed image link and records accept/reject. Only malware-scan-clean evidence can be opened or accepted.
-9. **Manual identity/contact review:** the reviewer opens the encrypted typed NIN through the audited endpoint and calls or WhatsApps the applicant before marking contact verified.
-10. **Approval:** the server permits approval only when the typed NIN has been reviewed, contact is verified and the required NIN-card image is scan-clean and reviewer-accepted. The optional supporting document is not a gate.
+9. **Manual image/contact review:** after the scan is clean, an authorised reviewer opens the private NIN-card image, records an accept/reject decision and calls or WhatsApps the applicant to confirm contact.
+10. **Approval:** the server permits approval only when the NIN-card image is scan-clean and reviewer-accepted and contact is verified. The applicant never types their NIN. The optional supporting document is not a gate.
 11. **Activation:** approval activates the helper role/profile, approved services and areas. The helper still chooses when to go online; matching checks all eligibility rules again.
 
 Rejected evidence or a request for more information leaves the helper unavailable until the applicant supplies acceptable information and an authorised reviewer completes the checks. No application or uploaded image alone equals approval.
