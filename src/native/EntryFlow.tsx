@@ -534,13 +534,12 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
       <Text style={s.summaryDetail}>{hasApplication.email}</Text>
       <Text style={s.summaryDetail}>Phone: {hasApplication.phone}</Text>
       <Text style={s.summaryDetail}>WhatsApp: {hasApplication.whatsappPhone || hasApplication.phone}</Text>
-      {hasApplication.ninLast4 ? <Text style={s.summaryDetail}>NIN ending {hasApplication.ninLast4}</Text> : null}
       <Text style={s.summaryDetail}>Submitted: {new Date(hasApplication.submittedAt).toLocaleString()}</Text>
-      {hasApplication.reviewDueAt ? <Text style={s.summaryDetail}>Review due: {new Date(hasApplication.reviewDueAt).toLocaleString()}</Text> : <Text style={s.summaryDetail}>Review status: pending</Text>}
+      <Text style={s.summaryDetail}>Review status: pending</Text>
       <Text style={s.summaryDetail}>{hasApplication.services.map((id) => SERVICES.find((service) => service.id === id)?.shortName ?? id).join(" · ")}</Text>
       <Text style={s.summaryDetail}>{hasApplication.areas.join(" · ")}</Text>
     </View> : null}
-    <PrimaryButton label="Open customer app" icon="arrow-forward" onPress={onExploreDemo} />
+    <PrimaryButton label="Back to sign in" icon="arrow-forward" onPress={() => setRoute("login")} />
     <Text style={s.bottomNote}>Submitting an application does not make you a helper automatically. Your helper profile and job access remain hidden until an authorised reviewer approves you.</Text>
   </Animated.View>;
 }
@@ -565,7 +564,7 @@ export function HelperApplicationStatusScreen({ application, onBack, onEdit, onO
       ? "Your application was not approved. Contact support if you need clarification."
       : remoteStatus === "more_information_required"
         ? "Our review team needs an additional detail. Please check your account."
-        : "Our team is manually checking your NIN and contact details. We may call or WhatsApp you after your application is reviewed.";
+        : "Your NIN-card image is waiting for its security scan. After the scan, an authorised reviewer will check it and may contact you by phone or WhatsApp.";
   return <ScrollView style={s.screen} contentContainerStyle={s.statusScroll} showsVerticalScrollIndicator={false}>
     <View style={{ paddingTop: 4, alignSelf: "stretch" }}><BackBar onBack={onBack} /></View>
     <View style={s.statusContent}>
@@ -579,12 +578,11 @@ export function HelperApplicationStatusScreen({ application, onBack, onEdit, onO
         <Text style={s.summaryDetail}>{application.email}</Text>
         <Text style={s.summaryDetail}>Phone: {application.phone}</Text>
         <Text style={s.summaryDetail}>WhatsApp: {application.whatsappPhone || application.phone}</Text>
-        {application.ninLast4 ? <Text style={s.summaryDetail}>NIN ending {application.ninLast4}</Text> : null}
         <View style={s.summaryDivider} />
-        <Text style={s.summaryLabel}>MANUAL REVIEW</Text>
+        <Text style={s.summaryLabel}>NIN IMAGE REVIEW</Text>
         <Text style={s.summaryDetail}>Status: {(application.manualNinStatus ?? "pending").replaceAll("_", " ")}</Text>
-        <Text style={s.summaryDetail}>Your NIN is encrypted. Only an authorised reviewer can view it.</Text>
-        {application.reviewDueAt ? <Text style={s.summaryDetail}>Review due: {new Date(application.reviewDueAt).toLocaleString()}</Text> : <Text style={s.summaryDetail}>We will notify you when the manual review status changes.</Text>}
+        <Text style={s.summaryDetail}>Your NIN-card image is stored privately and can only be opened by an authorised reviewer after its security scan clears.</Text>
+        <Text style={s.summaryDetail}>We will notify you when the manual review status changes.</Text>
         <View style={s.summaryDivider} />
         <Text style={s.summaryLabel}>SERVICES</Text>
         <Text style={s.summaryDetail}>{application.services.map((id) => SERVICES.find((item) => item.id === id)?.shortName ?? id).join(" · ")}</Text>
