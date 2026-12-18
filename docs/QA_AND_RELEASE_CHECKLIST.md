@@ -42,15 +42,15 @@
 ## 4. Helper application and approval
 
 - [ ] Contact step validates legal name, email, phone and WhatsApp.
-- [ ] Identity step requires the 11-digit NIN and a clear NIN card/slip image.
+- [ ] Identity step requires a clear front image of the NIN card/slip; the applicant is not asked to type NIN digits.
 - [ ] Additional document is optional. No selfie, profile photo or animal photo is requested.
 - [ ] NIN image uploads to the private bucket through the authenticated evidence flow; files are never made public.
 - [ ] File size, MIME type, content signature, ownership and checksum validation work.
 - [ ] Upload remains quarantined until the private scanner marks it clean. A failed/unavailable scan must never mark a file clean.
 - [ ] Only an authorised reviewer can open a temporary, application-scoped viewing link.
 - [ ] Reviewer can accept/reject the document; each decision is audited.
-- [ ] Reviewer opens the typed NIN through the audited reveal flow and confirms phone/WhatsApp contact before approval.
-- [ ] Server refuses approval unless the required NIN image is scan-clean and reviewer-accepted, typed NIN has been reviewed and contact is verified.
+- [ ] Reviewer opens the private NIN-card image after its security scan clears, records an accept/reject decision, and confirms phone/WhatsApp contact before approval.
+- [ ] Server refuses approval unless the required NIN image is scan-clean and reviewer-accepted and contact is verified. No typed NIN value is collected from the applicant.
 - [ ] After approval, helper profile, services and areas activate; online state remains off until the helper chooses availability.
 - [ ] Helper matching still enforces approval, manual NIN status, verified phone, service, area, working schedule, fresh location and capacity.
 
