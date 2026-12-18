@@ -180,7 +180,6 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   const routeMotionStyle = { opacity: routeOpacity, transform: [{ translateY: routeTranslate }] };
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [resetSubmitting, setResetSubmitting] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -191,6 +190,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   const [selectedAccountType, setSelectedAccountType] = useState<"customer" | "helper">("customer");
   const [locationPoint, setLocationPoint] = useState<{ latitude: number; longitude: number } | null>(null);
   const [locationStatus, setLocationStatus] = useState<"idle" | "loading" | "granted" | "denied" | "error">("idle");
+  const [signupStep, setSignupStep] = useState(0);
   const [onboardingStep, setOnboardingStep] = useState(0);
   const [helperStep, setHelperStep] = useState(0);
 
@@ -238,6 +238,8 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
         case "helper-review":
         case "forgot":
         case "signup":
+          if (signupStep > 0) setSignupStep(0); else setRoute("login");
+          return true;
         case "welcome":
           setRoute("login");
           return true;
@@ -247,7 +249,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     });
 
     return () => subscription.remove();
-  }, [route, onboardingStep, helperStep]);
+  }, [route, signupStep, onboardingStep, helperStep]);
 
 
   const captureCustomerLocation = async () => {
@@ -287,7 +289,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     if (route === "onboarding" && onboardingStep === 0 && locationStatus === "idle") {
       void captureCustomerLocation();
     }
-  }, [route, onboardingStep, locationStatus]);
+  }, [route, signupStep, onboardingStep, locationStatus]);
 
   const toCustomer = async (intent: "login" | "signup") => {
     if (authSubmitLock.current) return;
@@ -297,7 +299,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
       const profile = {
         name: name.trim() || email.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) || "Neighbour",
         email: email.trim().toLowerCase(), phone: nigeriaPhoneE164(phone), area, address: address.trim(),
-        howHeardAboutUs, accountType: selectedAccountType, latitude: locationPoint?.latitude ?? 0, longitude: locationPoint?.longitude ?? 0
+        howHeardAboutUs: howHeardAboutUs || "Not specified", accountType: selectedAccountType, latitude: locationPoint?.latitude ?? 0, longitude: locationPoint?.longitude ?? 0
       };
       const result = await onCustomerAccess(profile, password, intent);
       if (result.verificationRequired) {
@@ -314,9 +316,9 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   };
   const startSignup = (initialPhone = "") => {
     setSelectedAccountType("customer");
-    setName(""); setEmail(""); setPhone(initialPhone); setPassword(""); setConfirmPassword("");
+    setName(""); setEmail(""); setPhone(initialPhone); setPassword("");
     setHowHeardAboutUs(""); setArea(""); setAddress(""); setLocationPoint(null); setLocationStatus("idle");
-    setOnboardingStep(0); setRoute("signup");
+    setSignupStep(0); setOnboardingStep(0); setShowPassword(false); setRoute("signup");
   };
   const startHelperSignup = () => { startSignup(); setSelectedAccountType("helper"); };
   const continueWithPhone = () => {
@@ -346,10 +348,16 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     }
   };
   const submitSignup = () => {
-    if (!name.trim() || !/^\S+@\S+\.\S+$/.test(email.trim()) || !isValidNigeriaPhone(phone) || !howHeardAboutUs || password.length < 10) {
-      Alert.alert("Complete your details", "Add your name, valid email, a valid 10-digit Nigerian phone number, how you heard about us and a password with at least 10 characters."); return;
+    if (signupStep === 0) {
+      if (!name.trim() || !isValidNigeriaPhone(phone)) {
+        Alert.alert("A couple of details first", "Add your full name and a valid Nigerian phone number to continue."); return;
+      }
+      setSignupStep(1);
+      return;
     }
-    if (password !== confirmPassword) { Alert.alert("Passwords don't match", "Check both password fields and try again."); return; }
+    if (!/^\S+@\S+\.\S+$/.test(email.trim()) || password.length < 10) {
+      Alert.alert("Finish setting up your account", "Enter a valid email address and choose a password with at least 10 characters."); return;
+    }
     if (selectedAccountType === "helper") { void toCustomer("signup"); return; }
     setOnboardingStep(0); setRoute("onboarding");
   };
@@ -482,51 +490,67 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     <Pressable accessibilityRole="button" onPress={onExploreDemo} style={s.demoLink}><Text style={s.demoLinkText}>Explore app preview</Text></Pressable>
     <Text style={s.bottomNote}>Phone-first account setup is shown here. Google sign-in requires the Google provider credentials to be configured; account creation currently uses email confirmation.</Text>
   </Animated.ScrollView>;
-  if (route === "login") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
-    <Logo />
-    <Text style={s.formTitle}>Welcome back</Text><Text style={s.formDescription}>Sign in to continue to Neighbourhood Help.</Text>
+  if (route === "login") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={s.formPage}>
+    <View style={s.authTopRow}><Logo /><View style={s.secureTag}><Ionicons name="shield-checkmark" size={13} color={C.primary} /><Text style={s.secureTagText}>PRIVATE & SECURE</Text></View></View>
+    <View style={s.authHeroCard}>
+      <Text style={s.authHeroEyebrow}>GOOD HELP, CLOSE TO HOME</Text>
+      <Text style={s.authHeroTitle}>Your neighbourhood, working better.</Text>
+      <Text style={s.authHeroBody}>Find dependable local help, or offer your skills to people nearby.</Text>
+      <View style={s.authHeroMetaRow}>
+        <View style={s.authHeroMeta}><Ionicons name="shield-checkmark-outline" size={14} color={C.accent} /><Text style={s.authHeroMetaText}>Reviewed helpers</Text></View>
+        <View style={s.authHeroMeta}><Ionicons name="location-outline" size={14} color={C.accent} /><Text style={s.authHeroMetaText}>Nearby support</Text></View>
+      </View>
+      <View style={s.authHeroOrb} /><View style={s.authHeroOrbSmall} />
+    </View>
+    <Text style={s.authSectionEyebrow}>YOUR ACCOUNT</Text>
+    <Text style={[s.formTitle, { marginTop: 4 }]}>Welcome back</Text>
+    <Text style={s.formDescription}>Sign in to continue where you left off.</Text>
     <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" />
     <View><Field label="Password" value={password} onChangeText={setPassword} placeholder="Enter your password" secureTextEntry={!showPassword} autoCapitalize="none" /><Pressable accessibilityRole="button" accessibilityLabel={showPassword ? "Hide password" : "Show password"} onPress={() => setShowPassword(!showPassword)} style={s.passwordEye}><Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={18} color={C.secondary} /></Pressable></View>
     <Pressable accessibilityRole="button" onPress={() => { setRoute("forgot"); setPassword(""); }} style={s.forgotLink}><Text style={s.forgotText}>Forgot password?</Text></Pressable>
     <PrimaryButton label={authSubmitting ? "Signing in…" : "Sign in"} icon="arrow-forward" disabled={authSubmitting} onPress={submitEmailLogin} />
-    <View style={s.phoneOrDivider}><View style={s.phoneDividerLine} /><Text style={s.phoneOrText}>Or</Text><View style={s.phoneDividerLine} /></View>
-    <Pressable accessibilityRole="button" disabled={authSubmitting} onPress={submitGoogleAccess} style={({ pressed }) => [s.phoneSocialButton, authSubmitting && { opacity: 0.55 }, pressed && !authSubmitting && s.pressed]}><Ionicons name="logo-google" size={23} color="#4285F4" /><Text style={s.phoneSocialText}>{authSubmitting ? "Connecting to Google…" : "Sign in with Google"}</Text></Pressable>
-    <Pressable accessibilityRole="button" onPress={() => Alert.alert("Facebook sign-in isn't connected yet", "Facebook authentication will be available after its provider is configured.")} style={({ pressed }) => [s.phoneSocialButton, pressed && s.pressed]}><Ionicons name="logo-facebook" size={23} color="#1877F2" /><Text style={s.phoneSocialText}>Sign in with Facebook</Text></Pressable>
+    <View style={s.phoneOrDivider}><View style={s.phoneDividerLine} /><Text style={s.phoneOrText}>OR CONTINUE WITH</Text><View style={s.phoneDividerLine} /></View>
+    <Pressable accessibilityRole="button" disabled={authSubmitting} onPress={submitGoogleAccess} style={({ pressed }) => [s.phoneSocialButton, authSubmitting && { opacity: 0.55 }, pressed && !authSubmitting && s.pressed]}><Ionicons name="logo-google" size={21} color="#4285F4" /><Text style={s.phoneSocialText}>{authSubmitting ? "Connecting to Google…" : "Continue with Google"}</Text></Pressable>
     <View style={s.authSwitch}><Text style={s.authSwitchText}>New to Neighbourhood Help?</Text><Pressable accessibilityRole="button" onPress={() => startSignup()}><Text style={s.authSwitchAction}>Create account</Text></Pressable></View>
-    <Pressable accessibilityRole="button" onPress={startHelperSignup} style={s.helperLink}><Ionicons name="briefcase-outline" size={16} color={C.primary} /><Text style={s.helperLinkText}>Join as a helper</Text></Pressable>
-    <View style={s.demoNote}><Ionicons name="shield-checkmark-outline" size={17} color={C.primary} /><Text style={s.demoNoteText}>Sign in securely with your email and password.</Text></View>
+    <Pressable accessibilityRole="button" onPress={startHelperSignup} style={({ pressed }) => [s.helperJoinCard, pressed && s.pressed]}><View style={s.helperJoinIcon}><Ionicons name="briefcase-outline" size={20} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={s.helperJoinTitle}>Want to earn in your area?</Text><Text style={s.helperJoinDetail}>Apply to become a Neighbourhood Help provider.</Text></View><Ionicons name="arrow-forward-circle" size={22} color={C.primary} /></Pressable>
+    {hasApplication ? <Pressable accessibilityRole="button" onPress={() => setRoute("helper-review")} style={s.reviewLink}><Text style={s.reviewLinkText}>Check my helper application status</Text><Ionicons name="chevron-forward" size={15} color={C.primary} /></Pressable> : null}
+    <Text style={s.bottomNote}>By signing in, you can manage requests, updates and your account in one place.</Text>
   </ScrollView></AnimatedKeyboardAvoidingView>;
 
-  if (route === "signup") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
-    <Logo />
-    <Text style={s.formTitle}>Let's get you started.</Text><Text style={s.formDescription}>Choose how you want to use Neighbourhood Help. You can use the same account for both.</Text>
-    <Text style={s.fieldLabel}>I want to join as</Text>
-    <View style={s.choiceGrid}>
-      {([{ value: "customer", label: "Customer", detail: "Find trusted help nearby", icon: "home-outline" }, { value: "helper", label: "Helper", detail: "Offer services and earn", icon: "briefcase-outline" }] as const).map((option) => {
-        const selected = selectedAccountType === option.value;
-        return <Pressable key={option.value} accessibilityRole="radio" accessibilityState={{ selected }} onPress={() => setSelectedAccountType(option.value)} style={[s.choiceChip, selected && s.choiceChipActive, { minWidth: "47%", flexGrow: 1, alignItems: "flex-start" }]}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Ionicons name={option.icon} size={19} color={selected ? C.primary : C.secondary} /><Text style={[s.choiceText, selected && s.choiceTextActive]}>{option.label}</Text>{selected ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}</View>
-          <Text style={[s.captureDetail, { marginTop: 4 }]}>{option.detail}</Text>
-        </Pressable>;
-      })}
-    </View>
-    <NigeriaPhoneField value={phone} onChangeText={setPhone} />
-    <Text style={s.demoNoteText}>Your phone number is collected first. SMS one-time-code sign-in is not active yet, so account setup still uses email confirmation.</Text>
-    <Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" />
-    <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" />
-    <Text style={s.fieldLabel}>How did you hear about us?</Text>
-    <View style={s.choiceGrid}>{["Instagram", "TikTok", "Facebook", "Google", "WhatsApp", "Friend or family", "University / campus", "Other"].map((source) => (
-      <Pressable key={source} accessibilityRole="radio" accessibilityState={{ selected: howHeardAboutUs === source }} onPress={() => setHowHeardAboutUs(source)} style={[s.choiceChip, howHeardAboutUs === source && s.choiceChipActive]}>
-        <Text style={[s.choiceText, howHeardAboutUs === source && s.choiceTextActive]}>{source}</Text>
-        {howHeardAboutUs === source ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}
-      </Pressable>
-    ))}</View>
-    <Field label="Password" value={password} onChangeText={setPassword} placeholder="At least 10 characters" secureTextEntry={!showPassword} autoCapitalize="none" />
-    <Field label="Confirm password" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Enter your password again" secureTextEntry={!showPassword} autoCapitalize="none" />
-    <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? "Hide passwords" : "Show passwords"} onPress={() => setShowPassword(!showPassword)} style={s.passwordToggle}><Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={16} color={C.secondary} /><Text style={s.passwordToggleText}>{showPassword ? "Hide passwords" : "Show passwords"}</Text></Pressable>
-    <PrimaryButton label={selectedAccountType === "helper" ? "Create helper account" : "Continue"} icon={selectedAccountType === "helper" ? "briefcase-outline" : "arrow-forward"} disabled={authSubmitting} onPress={submitSignup} />
+  if (route === "signup") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={s.formPage}>
+    <BackBar onBack={() => signupStep === 0 ? setRoute("login") : setSignupStep(0)} label="Back" />
+    <Text style={s.stepEyebrow}>CREATE YOUR ACCOUNT · STEP {signupStep + 1} OF 2</Text><Progress step={signupStep} total={2} />
+    {signupStep === 0 ? <>
+      <Text style={s.formTitle}>How will you use the app?</Text>
+      <Text style={s.formDescription}>Choose the option that fits you. You can use one account to request help and manage your profile.</Text>
+      <View style={s.accountTypeStack}>
+        {([{ value: "customer", title: "I need help nearby", detail: "Request laundry, cleaning, errands and other everyday services.", icon: "home-outline" }, { value: "helper", title: "I want to offer help", detail: "Share your skills, serve nearby households and earn from local jobs.", icon: "briefcase-outline" }] as const).map((option) => {
+          const selected = selectedAccountType === option.value;
+          return <Pressable key={option.value} accessibilityRole="radio" accessibilityState={{ selected }} onPress={() => setSelectedAccountType(option.value)} style={[s.accountTypeCard, selected && s.accountTypeCardActive]}>
+            <View style={[s.accountTypeIcon, selected && s.accountTypeIconActive]}><Ionicons name={option.icon} size={21} color={selected ? "#FFFFFF" : C.primary} /></View>
+            <View style={{ flex: 1 }}><Text style={[s.accountTypeTitle, selected && s.accountTypeTitleActive]}>{option.title}</Text><Text style={[s.accountTypeDetail, selected && s.accountTypeDetailActive]}>{option.detail}</Text></View>
+            <Ionicons name={selected ? "radio-button-on" : "radio-button-off"} size={21} color={selected ? C.primary : C.subtle} />
+          </Pressable>;
+        })}
+      </View>
+      <View style={s.formSectionCard}><Text style={s.formSectionTitle}>A little about you</Text><Text style={s.formSectionDetail}>Use the name people can recognise when arranging a service.</Text>
+        <Field label="Full name" value={name} onChangeText={setName} placeholder="Your full name" autoCapitalize="words" />
+        <NigeriaPhoneField label="Mobile number" value={phone} onChangeText={setPhone} />
+        <Text style={s.inlineHint}><Ionicons name="checkmark-circle" size={14} color={C.primary} /> Nigeria country code +234 is added for you.</Text>
+      </View>
+    </> : <>
+      <Text style={s.formTitle}>Secure your account.</Text>
+      <Text style={s.formDescription}>Your email helps you sign in and receive important account updates.</Text>
+      <View style={s.formSectionCard}><Text style={s.formSectionTitle}>Sign-in details</Text>
+        <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" />
+        <Field label="Create a password" value={password} onChangeText={setPassword} placeholder="At least 10 characters" secureTextEntry={!showPassword} autoCapitalize="none" />
+        <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? "Hide password" : "Show password"} onPress={() => setShowPassword(!showPassword)} style={s.passwordToggle}><Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={16} color={C.secondary} /><Text style={s.passwordToggleText}>{showPassword ? "Hide password" : "Show password"}</Text></Pressable>
+      </View>
+      <View style={s.demoNote}><Ionicons name="mail-outline" size={17} color={C.primary} /><Text style={s.demoNoteText}>We'll send a confirmation link to your email. Open it on this phone to activate your account.</Text></View>
+    </>}
+    <PrimaryButton label={signupStep === 0 ? "Continue" : selectedAccountType === "helper" ? "Create helper account" : "Continue to location"} icon="arrow-forward" disabled={authSubmitting} onPress={submitSignup} />
     <View style={s.authSwitch}><Text style={s.authSwitchText}>Already have an account?</Text><Pressable accessibilityRole="button" onPress={() => setRoute("login")}><Text style={s.authSwitchAction}>Sign in</Text></Pressable></View>
-    <Text style={s.legalNote}>By continuing, you agree to use this preview responsibly. No payment or real service booking is made.</Text>
+    <Text style={s.legalNote}>Your details are used to secure your account and coordinate local services. You can update your profile later.</Text>
   </ScrollView></AnimatedKeyboardAvoidingView>;
 
   if (route === "forgot") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
@@ -547,21 +571,30 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   if (route === "forgot-sent") return <Animated.View style={[s.centerPage, routeMotionStyle]}><View style={s.successIcon}><Ionicons name="mail-open-outline" size={30} color={C.primary} /></View><Text style={s.formTitle}>Check your inbox.</Text><Text style={s.formDescription}>If the address is registered, a secure password-reset link has been sent. Open it on this phone, follow the link and choose a new password. Check your Spam folder too.</Text><PrimaryButton label="Back to sign in" onPress={() => setRoute("login")} /></Animated.View>;
   if (route === "verification-pending") return <Animated.View style={[s.centerPage, routeMotionStyle]}><View style={s.successIcon}><Ionicons name="mail-open-outline" size={30} color={C.primary} /></View><Text style={s.formTitle}>Confirm your email.</Text><Text style={s.formDescription}>We requested a confirmation link for {pendingEmail}. Open it on this phone, then sign in. {selectedAccountType === "helper" ? "Your account will take you straight to helper setup." : "You can continue setting up your customer account after signing in."}</Text><PrimaryButton label="Back to sign in" onPress={() => { setRoute("login"); setPassword(""); }} /></Animated.View>;
 
-  if (route === "onboarding") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
-    <BackBar onBack={() => onboardingStep === 0 ? setRoute("signup") : setOnboardingStep(0)} label="Previous" />
+  if (route === "onboarding") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={s.formPage}>
+    <BackBar onBack={() => onboardingStep === 0 ? setRoute("signup") : setOnboardingStep(0)} label="Back" />
     <Text style={s.stepEyebrow}>CUSTOMER SETUP · STEP {onboardingStep + 1} OF 2</Text><Progress step={onboardingStep} total={2} />
     {onboardingStep === 0 ? <>
-      <View style={s.largeIcon}><Ionicons name="location" size={28} color={C.primary} /></View>
-      <Text style={s.formTitle}>Find your neighbourhood.</Text>
-      <Text style={s.formDescription}>We’ll find your location automatically, just like a ride-hailing app. Allow location access when your phone asks.</Text>
-      <View style={s.summaryCard}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <Ionicons name={locationStatus === "granted" ? "checkmark-circle" : locationStatus === "loading" ? "locate" : "navigate-circle-outline"} size={24} color={locationStatus === "granted" ? C.primary : C.secondary} />
-          <View style={{ flex: 1 }}>
-            <Text style={s.summaryValue}>{locationStatus === "granted" ? area : locationStatus === "loading" ? "Finding your location…" : "Location access is required"}</Text>
-            <Text style={s.summaryDetail}>{locationStatus === "granted" ? address : locationStatus === "denied" ? "Allow location in your phone settings, then try again." : locationStatus === "error" ? "We couldn't get a GPS fix. Check that Location is turned on." : "Your phone will ask you to allow location while using the app."}</Text>
-          </View>
+      <View style={s.customerSetupHero}>
+        <View style={s.customerSetupIcon}><Ionicons name="location" size={23} color={C.primaryDark} /></View>
+        <Text style={s.customerSetupEyebrow}>LET'S START CLOSE TO HOME</Text>
+        <Text style={s.customerSetupTitle}>Where should we find help for you?</Text>
+        <Text style={s.customerSetupBody}>We'll use your phone's location to match you with available helpers around your neighbourhood.</Text>
+        <View style={s.customerSetupSteps}>
+          <View style={s.customerSetupStep}><Ionicons name="locate-outline" size={16} color={C.accent} /><Text style={s.customerSetupStepText}>Allow location</Text></View>
+          <View style={s.customerSetupStep}><Ionicons name="people-outline" size={16} color={C.accent} /><Text style={s.customerSetupStepText}>Find nearby helpers</Text></View>
         </View>
+      </View>
+      <Text style={s.fieldLabel}>YOUR CURRENT LOCATION</Text>
+      <View style={s.locationStatusCard}>
+        <View style={[s.locationStatusIcon, locationStatus === "granted" && s.locationStatusIconDone]}>
+          <Ionicons name={locationStatus === "granted" ? "checkmark-circle" : locationStatus === "loading" ? "locate" : "navigate-circle-outline"} size={23} color={locationStatus === "granted" ? C.primary : C.secondary} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.locationStatusTitle}>{locationStatus === "granted" ? area : locationStatus === "loading" ? "Finding your location…" : "Location access is needed"}</Text>
+          <Text style={s.locationStatusDetail}>{locationStatus === "granted" ? address : locationStatus === "denied" ? "Location permission is off. Allow it in your phone settings, then try again." : locationStatus === "error" ? "We couldn't get a GPS fix. Turn on Location and try again." : "When your phone asks, choose 'Allow while using the app'."}</Text>
+        </View>
+        {locationStatus === "granted" ? <Ionicons name="checkmark-circle" size={20} color={C.primary} /> : null}
       </View>
       {locationPoint ? <View style={s.onboardingMapWrap}>
         <MapView accessibilityLabel="Map showing your detected current location" style={s.onboardingMap} region={{ latitude: locationPoint.latitude, longitude: locationPoint.longitude, latitudeDelta: 0.006, longitudeDelta: 0.006 }} scrollEnabled={false} zoomEnabled={false} rotateEnabled={false} pitchEnabled={false}>
@@ -569,29 +602,30 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
         </MapView>
         <View style={s.onboardingMapCaption}><Ionicons name="checkmark-circle" size={15} color={C.primary} /><Text style={s.onboardingMapCaptionText}>{area || "Current GPS location"}</Text></View>
       </View> : null}
-      {locationStatus !== "granted" ? <PrimaryButton label={locationStatus === "loading" ? "Finding location…" : "Try location again"} icon="locate-outline" disabled={locationStatus === "loading"} onPress={() => { void captureCustomerLocation(); }} /> : null}
+      {locationStatus !== "granted" ? <PrimaryButton label={locationStatus === "loading" ? "Finding your location…" : "Use my current location"} icon="locate-outline" disabled={locationStatus === "loading"} onPress={() => { void captureCustomerLocation(); }} /> : null}
       {locationStatus === "denied" || locationStatus === "error" ? <PrimaryButton label="Open phone location settings" secondary icon="settings-outline" onPress={() => { void Linking.openSettings().catch(() => Alert.alert("Settings unavailable", "Open your phone Settings, choose Apps → Neighbourhood Help → Permissions → Location, and allow access while using the app.")); }} /> : null}
-      <Text style={s.demoNoteText}>Your location is detected from your phone automatically. You can change or revoke location permission from phone settings at any time.</Text>
+      <View style={s.locationPrivacyNote}><Ionicons name="shield-checkmark-outline" size={16} color={C.primary} /><Text style={s.locationPrivacyText}>Your location helps us find nearby providers. It is not displayed as a public profile address.</Text></View>
     </> : null}
     {onboardingStep === 1 ? <>
-      <View style={s.largeIcon}><Ionicons name="checkmark-circle" size={28} color={C.primary} /></View>
-      <Text style={s.formTitle}>You're all set.</Text>
-      <Text style={s.formDescription}>We'll use your actual location to look for helpers nearby. You can update your service address when you place a request.</Text>
+      <View style={s.customerSetupHero}>
+        <View style={s.customerSetupIcon}><Ionicons name="checkmark-circle" size={23} color={C.primaryDark} /></View>
+        <Text style={s.customerSetupEyebrow}>READY WHEN YOU ARE</Text>
+        <Text style={s.customerSetupTitle}>Your account is almost ready.</Text>
+        <Text style={s.customerSetupBody}>Check the details below. You can request a service or update your service address any time.</Text>
+      </View>
       <View style={s.summaryCard}>
-        <Text style={s.summaryLabel}>YOUR PROFILE</Text>
+        <Text style={s.summaryLabel}>YOUR ACCOUNT</Text>
         <Text style={s.summaryValue}>{name || "Your name"}</Text>
         <Text style={s.summaryDetail}>{email}</Text>
         <Text style={s.summaryDetail}>{nigeriaPhoneE164(phone)}</Text>
         <View style={s.summaryDivider} />
-        <Text style={s.summaryLabel}>DETECTED LOCATION</Text>
+        <Text style={s.summaryLabel}>YOUR NEIGHBOURHOOD</Text>
         <Text style={s.summaryValue}>{area}</Text>
         <Text style={s.summaryDetail}>{address}</Text>
-        <View style={s.summaryDivider} />
-        <Text style={s.summaryLabel}>HOW YOU FOUND US</Text>
-        <Text style={s.summaryValue}>{howHeardAboutUs}</Text>
       </View>
+      <View style={s.locationNextCard}><Ionicons name="sparkles-outline" size={19} color={C.primary} /><View style={{ flex: 1 }}><Text style={s.locationNextTitle}>What happens next?</Text><Text style={s.locationNextText}>Once your account is created, choose a service, tell us what you need and we'll look for an available helper nearby. You won't be asked to pay before a helper is matched.</Text></View></View>
     </> : null}
-    <PrimaryButton label={onboardingStep === 1 ? "Create my account" : locationStatus === "loading" ? "Finding location…" : "Continue"} icon={onboardingStep === 1 ? "checkmark" : "arrow-forward"} disabled={authSubmitting || (onboardingStep === 0 && (!locationPoint || locationStatus !== "granted"))} onPress={() => { if (onboardingStep === 0) { if (!locationPoint || locationStatus !== "granted") { void captureCustomerLocation(); return; } setOnboardingStep(1); } else void toCustomer("signup"); }} />
+    <PrimaryButton label={onboardingStep === 1 ? "Create my account" : locationStatus === "loading" ? "Finding your location…" : "Continue"} icon={onboardingStep === 1 ? "checkmark" : "arrow-forward"} disabled={authSubmitting || (onboardingStep === 0 && (!locationPoint || locationStatus !== "granted"))} onPress={() => { if (onboardingStep === 0) { if (!locationPoint || locationStatus !== "granted") { void captureCustomerLocation(); return; } setOnboardingStep(1); } else void toCustomer("signup"); }} />
   </ScrollView></AnimatedKeyboardAvoidingView>;
 
   if (route === "helper-application") return <AnimatedKeyboardAvoidingView style={[s.screen, routeMotionStyle]} behavior={Platform.OS === "ios" ? "padding" : undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.formPage}>
@@ -718,13 +752,59 @@ const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.background },
   phoneOrDivider: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 18, marginBottom: 18 },
   phoneDividerLine: { height: 1, backgroundColor: C.line, flex: 1 },
-  phoneOrText: { color: C.ink, fontSize: 14 },
-  phoneSocialButton: { minHeight: 56, borderRadius: 15, borderWidth: 1, borderColor: C.line, backgroundColor: "#FFFFFF", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 18, marginBottom: 14, paddingHorizontal: 20 },
+  phoneOrText: { color: C.subtle, fontSize: 9, fontWeight: "800", letterSpacing: 1.2 },
+  phoneSocialButton: { minHeight: 54, borderRadius: 15, borderWidth: 1, borderColor: C.line, backgroundColor: "#FFFFFF", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 18, marginBottom: 14, paddingHorizontal: 20 },
   phoneSocialText: { color: C.ink, fontSize: 15, fontWeight: "500" },
   onboardingMapWrap: { borderRadius: 17, overflow: "hidden", borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginBottom: 13 },
   onboardingMap: { width: "100%", height: 150 },
   onboardingMapCaption: { flexDirection: "row", alignItems: "center", gap: 6, padding: 10 },
   onboardingMapCaptionText: { color: C.primary, fontSize: 10, fontWeight: "800" },
+  authTopRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 18 },
+  authHeroCard: { position: "relative", overflow: "hidden", backgroundColor: C.primaryDark, borderRadius: 24, padding: 20, marginBottom: 22, minHeight: 184 },
+  authHeroEyebrow: { color: C.accent, fontSize: 9, fontWeight: "900", letterSpacing: 1.6, marginBottom: 11 },
+  authHeroTitle: { color: "#FFFFFF", fontSize: 26, lineHeight: 32, letterSpacing: -0.7, fontWeight: "800", maxWidth: 280 },
+  authHeroBody: { color: "#D9E9E0", fontSize: 12, lineHeight: 18, marginTop: 8, maxWidth: 280 },
+  authHeroMetaRow: { flexDirection: "row", flexWrap: "wrap", gap: 14, marginTop: 17 },
+  authHeroMeta: { flexDirection: "row", alignItems: "center", gap: 6 },
+  authHeroMetaText: { color: "#FFFFFF", fontSize: 9, fontWeight: "700" },
+  authHeroOrb: { position: "absolute", width: 150, height: 150, borderRadius: 75, right: -75, top: -62, backgroundColor: "rgba(255,255,255,0.07)" },
+  authHeroOrbSmall: { position: "absolute", width: 62, height: 62, borderRadius: 31, right: 18, bottom: -30, backgroundColor: "rgba(217,243,109,0.18)" },
+  authSectionEyebrow: { color: C.primary, fontSize: 9, fontWeight: "900", letterSpacing: 1.5 },
+  helperJoinCard: { minHeight: 78, flexDirection: "row", alignItems: "center", gap: 12, padding: 13, borderRadius: 17, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, marginTop: 6 },
+  helperJoinIcon: { width: 42, height: 42, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: C.primarySoft },
+  helperJoinTitle: { color: C.ink, fontSize: 12, fontWeight: "800" },
+  helperJoinDetail: { color: C.secondary, fontSize: 10, lineHeight: 15, marginTop: 3 },
+  accountTypeStack: { gap: 10, marginTop: 4, marginBottom: 18 },
+  accountTypeCard: { minHeight: 92, flexDirection: "row", alignItems: "center", gap: 11, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, borderRadius: 18, padding: 13 },
+  accountTypeCardActive: { borderColor: C.primary, backgroundColor: C.primarySoft },
+  accountTypeIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: C.surfaceMuted, alignItems: "center", justifyContent: "center" },
+  accountTypeIconActive: { backgroundColor: C.primary },
+  accountTypeTitle: { color: C.ink, fontSize: 13, fontWeight: "800" },
+  accountTypeTitleActive: { color: C.primaryDark },
+  accountTypeDetail: { color: C.secondary, fontSize: 10, lineHeight: 15, marginTop: 4 },
+  accountTypeDetailActive: { color: C.ink },
+  formSectionCard: { backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 18, padding: 15, marginBottom: 12 },
+  formSectionTitle: { color: C.ink, fontSize: 13, fontWeight: "800", marginBottom: 4 },
+  formSectionDetail: { color: C.secondary, fontSize: 10, lineHeight: 15, marginBottom: 14 },
+  inlineHint: { color: C.secondary, fontSize: 10, lineHeight: 15, flexDirection: "row", alignItems: "center", marginTop: -2 },
+  customerSetupHero: { backgroundColor: C.primaryDark, borderRadius: 22, padding: 18, marginTop: 8, marginBottom: 17 },
+  customerSetupIcon: { width: 43, height: 43, borderRadius: 14, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", marginBottom: 13 },
+  customerSetupEyebrow: { color: C.accent, fontSize: 9, letterSpacing: 1.4, fontWeight: "900", marginBottom: 7 },
+  customerSetupTitle: { color: "#FFFFFF", fontSize: 23, lineHeight: 29, fontWeight: "800", letterSpacing: -0.5 },
+  customerSetupBody: { color: "#E2EEE7", fontSize: 11, lineHeight: 17, marginTop: 7 },
+  customerSetupSteps: { flexDirection: "row", flexWrap: "wrap", gap: 13, marginTop: 15 },
+  customerSetupStep: { flexDirection: "row", alignItems: "center", gap: 6 },
+  customerSetupStepText: { color: "#FFFFFF", fontSize: 9, fontWeight: "700" },
+  locationStatusCard: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 16, padding: 13, marginBottom: 12 },
+  locationStatusIcon: { width: 42, height: 42, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: C.surfaceMuted },
+  locationStatusIconDone: { backgroundColor: C.primarySoft },
+  locationStatusTitle: { color: C.ink, fontSize: 12, fontWeight: "800" },
+  locationStatusDetail: { color: C.secondary, fontSize: 10, lineHeight: 15, marginTop: 3 },
+  locationPrivacyNote: { flexDirection: "row", alignItems: "flex-start", gap: 8, backgroundColor: C.primarySoft, borderRadius: 13, padding: 11, marginTop: 8, marginBottom: 12 },
+  locationPrivacyText: { color: C.secondary, fontSize: 10, lineHeight: 15, flex: 1 },
+  locationNextCard: { flexDirection: "row", alignItems: "flex-start", gap: 9, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 16, padding: 14, marginBottom: 12 },
+  locationNextTitle: { color: C.ink, fontSize: 12, fontWeight: "800", marginBottom: 3 },
+  locationNextText: { color: C.secondary, fontSize: 10, lineHeight: 15 },
   welcomeContent: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 36 },
   welcomeHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 },
   logoRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 0 },
