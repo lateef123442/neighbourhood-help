@@ -1,93 +1,68 @@
 # Neighbourhood Help
 
-A native-first neighbourhood services app built with Expo, React Native and TypeScript.
+A native-first Expo React Native app for customers requesting everyday neighbourhood services and helpers offering approved local services. The mobile client connects to Supabase Auth, PostgreSQL and authenticated Edge Functions.
 
-## Run the mobile app
+## Current product flows
 
-Use Node.js 22.13 or newer.
+**Customer:** sign in/create account → location setup → browse the service catalogue → submit a request → follow matching/assignment → chat and optional foreground location sharing → confirm completion using a customer-only code → review/support.
+
+**Helper:** create account as a helper → confirm email → five-step application (contact, typed NIN + NIN-card image, services, work areas, final review) → wait for private scan and manual review → after approval, choose availability and receive eligible nearby offers.
+
+Helper identity rules are deliberate: the 11-digit NIN and a clear NIN card/slip image are required. An additional document is optional. The app does not request a selfie, profile photograph or animal photograph. Uploading an image is not approval. The required NIN image must pass the private malware scan and be accepted by an authorised human reviewer; the typed NIN must also be inspected through the audited review flow and contact confirmed before approval.
+
+## Repository layout
+
+- `App.tsx`: mobile app shell and workspace screens.
+- `src/native/EntryFlow.tsx`: sign-in, signup, customer location setup and entry UI.
+- `src/native/api.ts`: authenticated Supabase and Edge Function client calls.
+- `src/native/model.ts`: typed domain model, request labels and demo data.
+- `supabase/functions/`: live app Edge Function source.
+- `supabase/migrations/`: tracked PostgreSQL schema and workflow migrations.
+- `admin-web/`: separate browser operations/reviewer portal source.
+- `scanner/`: private ClamAV worker source for quarantined helper evidence.
+- `.github/workflows/`: mobile tests/bundles, Android APK, admin portal and scanner image checks.
+
+## Work branch and builds
+
+The active redesign/release work is on `redesign/match-pdf`. Do not treat `main` or an older APK as containing the current screens. The latest signed APK must be built from the final approved branch head and pass the workflow's signature/launcher checks before distribution.
+
+Mobile CI commands (Node.js 22+):
 
 ```bash
 npm install
 npx expo install --fix
 npm test
 npm run typecheck
-npx expo start
+npx expo export --platform android
+npx expo export --platform ios
 ```
 
-Install Expo Go on a compatible phone and scan the QR code, or run `npm run android` / `npm run ios` with the relevant native toolchain available.
+Operations portal (from `admin-web/`):
 
-## Entry and account screens
+```bash
+npm install
+npm run build
+```
 
-- Native welcome screen with customer, helper and demo entry paths.
-- Supabase email/password sign-in and account registration flows.
-- Password-recovery presentation flow; delivery of real reset emails still depends on SMTP configuration.
-- Three-step customer onboarding for profile, neighbourhood and location preferences.
-- Four-step helper application for contact details, profile photo and ID image selection, service selection, coverage areas, availability and verification consent.
-- Saved helper application review status, accessible later from the profile.
+## Current release status — 18 December 2026
 
-Phone OTP and Google sign-in are not enabled yet. Email/password authentication is implemented in the app, but SMTP delivery is not configured, so new-account verification and password-reset email delivery are not ready for production. The helper phone-verification endpoint exists, but it requires the phone provider to be configured.
+**Not production-ready / not cleared for user distribution yet.** Static mobile checks passed on a recent source commit, and the Android workflow has been exercised, but the entire final branch head still needs successful CI, signed APK verification and real-device QA.
 
-Helper evidence is uploaded to a private Supabase Storage bucket through a signed-upload flow. Files are stored in quarantine until the private ClamAV scanner is deployed and a human reviewer accepts them. Do not treat an uploaded document as verified.
+Operational blockers:
 
-## Customer experience
+- The ClamAV scanner source is not deployed to a private container host. Until then uploaded evidence remains quarantined.
+- No `verification_reviewer`, `operations_admin` or `support_agent` role has been assigned in the connected Supabase project. A trusted owner must designate a named account.
+- The admin/reviewer portal source now includes private NIN image preview and evidence accept/reject controls, but it is not deployed to a verified staff-only URL or operationally tested.
+- Custom SMTP is not configured; email-confirmation/password-reset delivery has not been proven for production.
+- Supabase Google OAuth is disabled. The Google sign-in button is intentionally hidden until enabled and tested.
+- The Firebase Android build configuration is stored privately for GitHub builds, but FCM v1/EAS and APNs push delivery remain unverified.
+- `PAYSTACK_SECRET_KEY` is present in Supabase, but Test-versus-Live mode is unknown and no controlled transaction has been completed. Refunds and helper payouts are not active.
+- Phone OTP/Twilio is not configured. The helper process currently uses manual reviewer call/WhatsApp confirmation.
+- No full physical-device/end-to-end test pass has been completed.
+- Root dependencies still include wildcard versions and there is no root package lockfile, so build reproducibility needs improvement.
 
-- Home and nearby service discovery, backed by the live service and neighbourhood catalogue.
-- Ten everyday, home-care, repair and delivery services.
-- Request creation with device location, or saved/manual address where supported.
-- Remote customer request listing, cancellation and request status refresh for signed-in accounts.
-- Server-side helper matching, request offers, price negotiation and locked agreed prices.
-- Request-linked private customer/helper chat and live location sharing.
-- Request review before submission, ASAP or scheduled date/time, cancellation rules and a distinct customer completion-confirmation flow.
-- Remote recurring routines, reviews, support cases/messages and notification preferences.
-- Role-specific notifications; push-token registration is implemented, but external push delivery still requires Firebase/Expo credentials.
-- Help Centre, Trust and Safety, Data & Privacy and saved addresses.
-- Payments & Receipts screen uses the payment backend, but Paystack secret credentials are not configured, so real checkout is not active.
+See [Frontend Audit](docs/FRONTEND_AUDIT.md), [QA & Release Checklist](docs/QA_AND_RELEASE_CHECKLIST.md), [Backend Status](docs/BACKEND_IMPLEMENTATION_STATUS.md), [Integrations Setup](docs/INTEGRATIONS_SETUP.md), [Admin Access Setup](docs/ADMIN_ACCESS_SETUP.md) and [Release Readiness Audit](docs/RELEASE_READINESS_AUDIT_2026-12-18.md) for verified details.
 
-## Helper experience
+## Security boundaries
 
-- Online/offline availability and server-side matching.
-- Matching request feed, helper offer acceptance/decline, assigned jobs and progression updates.
-- Foreground GPS sharing with explicit stop control and native map markers. Background tracking is not implemented.
-- Persisted working-day/time schedule enforced by server-side matching.
-- Helper-specific remote activity, support and notifications.
-- Earnings & Payouts remains unavailable until a real Paystack transfer and payout workflow is configured and tested.
-
-## Important preview and release boundaries
-
-The app is now a **hybrid mobile implementation**: several core customer and helper workflows call the live Supabase backend, while demo entry paths and some presentation/cache state remain local in AsyncStorage. A demo profile is not a verified customer or helper account. Use a signed-in account for the live server-backed flows.
-
-The following are not ready for production: phone OTP, Google sign-in, SMTP delivery, private scanner deployment, human helper review operations, push-provider credentials, Paystack checkout and helper transfers, background location, and physical-device end-to-end QA. The EAS Android build quota was exhausted for December 2026; do not assume an older APK contains the latest work.
-
-The tracking map uses native map tiles and shows helper and service-destination markers when coordinates are available. Store-distributed native binaries need the applicable map-provider configuration and API key.
-
-The completion code appears only in the customer view after the helper marks a job as ready for confirmation. It is never rendered in the helper workspace.
-
-## Project structure
-
-- `App.tsx`: native app shell and screen composition.
-- `src/native/model.ts`: typed service model, helper eligibility and demo data.
-- `src/native/api.ts`: authenticated Supabase and Edge Function client calls.
-- `src/native/theme.ts`: shared design tokens.
-- `app.json`: Expo app identity and native permissions.
-- `.github/workflows/frontend-build.yml`: Expo typecheck and Android/iOS bundle exports.
-- `.github/workflows/scanner-image-check.yml`: private scanner image and ClamAV smoke checks.
-
-## Product and engineering documents
-
-- [Frontend audit and completion gate](docs/FRONTEND_AUDIT.md) — screen inventory, tested interactions and remaining visual/device sign-off.
-- [Product roadmap](docs/PRODUCT_ROADMAP.md)
-- [Mobile screen flow](docs/MOBILE_SCREEN_FLOW.md)
-- [Mobile app blueprint](docs/MOBILE_APP_BLUEPRINT.md)
-- [Backend, database and API blueprint](docs/BACKEND_AND_API_BLUEPRINT.md)
-- [Backend implementation status](docs/BACKEND_IMPLEMENTATION_STATUS.md)
-- [QA and release checklist](docs/QA_AND_RELEASE_CHECKLIST.md)
-
-## Backend API
-
-A separate Node.js/TypeScript API and PostgreSQL database foundation live in `backend/`. The Node API itself has not been deployed. The Expo app currently connects directly to the Supabase project using a client-safe publishable key and authenticated Supabase Edge Functions. The `neighbourhood-help-api` Edge Function exposes the public health, service-catalogue and area reads; authenticated workflows use dedicated Edge Functions.
-
-Never put `DATABASE_URL`, JWT secrets, SMTP credentials, storage secrets or the Supabase service-role key in the Expo client or commit them to Git. Keep customer-facing previews clearly labelled until the remaining production and device-QA gates are closed.
-
-## Provider integrations
-
-See [docs/INTEGRATIONS_SETUP.md](docs/INTEGRATIONS_SETUP.md) for Paystack, Firebase push notifications and Android Google sign-in setup.
+Never put a Supabase service-role key, Paystack secret, Firebase service-account private JSON, SMTP password or database password in Expo client code, `EXPO_PUBLIC_` variables, browser portal config, Git or ordinary chat. Do not bypass evidence quarantine or grant staff roles to an unconfirmed account. Keep demo/sample data visibly labelled; a demo helper is not a real approved provider.
