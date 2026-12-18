@@ -508,14 +508,14 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   const statusTitle = statusIsApproved ? "Application approved"
     : statusIsRejected ? "Application not approved"
     : needsInfo ? "More information needed"
-    : "We’ll get back to you within 24 hours";
+    : "Manual review pending";
   const statusDescription = statusIsApproved
     ? "Your helper application has been approved. You can now continue with helper setup."
     : statusIsRejected
       ? "Your application was not approved. Contact support if you need clarification."
       : needsInfo
         ? "Our review team needs an additional detail. Check your account or contact support."
-        : "Your application is received. Our team is manually checking your NIN and phone details. We may call or message you on WhatsApp during the next 24 hours.";
+        : "Your application is received. Your NIN image will be checked after its security scan. An authorised reviewer may call or message you on WhatsApp to confirm your details.";
   return <Animated.View style={[s.centerPage, routeMotionStyle]}>
     <View style={s.successIcon}><Ionicons name={statusIsApproved ? "checkmark-circle-outline" : "time-outline"} size={31} color={C.primary} /></View>
     <Text style={s.reviewEyebrow}>APPLICATION RECEIVED</Text>
@@ -536,7 +536,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
       <Text style={s.summaryDetail}>WhatsApp: {hasApplication.whatsappPhone || hasApplication.phone}</Text>
       {hasApplication.ninLast4 ? <Text style={s.summaryDetail}>NIN ending {hasApplication.ninLast4}</Text> : null}
       <Text style={s.summaryDetail}>Submitted: {new Date(hasApplication.submittedAt).toLocaleString()}</Text>
-      {hasApplication.reviewDueAt ? <Text style={s.summaryDetail}>Review due: {new Date(hasApplication.reviewDueAt).toLocaleString()}</Text> : <Text style={s.summaryDetail}>Review target: within 24 hours</Text>}
+      {hasApplication.reviewDueAt ? <Text style={s.summaryDetail}>Review due: {new Date(hasApplication.reviewDueAt).toLocaleString()}</Text> : <Text style={s.summaryDetail}>Review status: pending</Text>}
       <Text style={s.summaryDetail}>{hasApplication.services.map((id) => SERVICES.find((service) => service.id === id)?.shortName ?? id).join(" · ")}</Text>
       <Text style={s.summaryDetail}>{hasApplication.areas.join(" · ")}</Text>
     </View> : null}
@@ -546,25 +546,26 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
 }
 
 
-export function HelperApplicationStatusScreen({ application, onBack, onEdit, onPreviewHelper, onRefresh }: {
+export function HelperApplicationStatusScreen({ application, onBack, onEdit, onOpenCustomer, onOpenHelperWorkspace, onRefresh }: {
   application: HelperApplicationDraft;
   onBack: () => void;
   onEdit: () => void;
-  onPreviewHelper: () => void;
+  onOpenCustomer: () => void;
+  onOpenHelperWorkspace: () => void;
   onRefresh?: () => void;
 }) {
   const remoteStatus = application.remoteStatus;
   const statusTitle = remoteStatus === "approved" ? "Application approved"
     : remoteStatus === "rejected" ? "Application not approved"
     : remoteStatus === "more_information_required" ? "More information needed"
-    : "We’ll get back to you within 24 hours";
+    : "Manual review pending";
   const statusDescription = remoteStatus === "approved"
     ? "Your helper application has been approved."
     : remoteStatus === "rejected"
       ? "Your application was not approved. Contact support if you need clarification."
       : remoteStatus === "more_information_required"
         ? "Our review team needs an additional detail. Please check your account."
-        : "Our team is manually checking your NIN and contact details. We may call or WhatsApp you during the next 24 hours.";
+        : "Our team is manually checking your NIN and contact details. We may call or WhatsApp you after your application is reviewed.";
   return <ScrollView style={s.screen} contentContainerStyle={s.statusScroll} showsVerticalScrollIndicator={false}>
     <View style={{ paddingTop: 4, alignSelf: "stretch" }}><BackBar onBack={onBack} /></View>
     <View style={s.statusContent}>
@@ -583,7 +584,7 @@ export function HelperApplicationStatusScreen({ application, onBack, onEdit, onP
         <Text style={s.summaryLabel}>MANUAL REVIEW</Text>
         <Text style={s.summaryDetail}>Status: {(application.manualNinStatus ?? "pending").replaceAll("_", " ")}</Text>
         <Text style={s.summaryDetail}>Your NIN is encrypted. Only an authorised reviewer can view it.</Text>
-        {application.reviewDueAt ? <Text style={s.summaryDetail}>Review due: {new Date(application.reviewDueAt).toLocaleString()}</Text> : <Text style={s.summaryDetail}>Our team aims to review it within 24 hours.</Text>}
+        {application.reviewDueAt ? <Text style={s.summaryDetail}>Review due: {new Date(application.reviewDueAt).toLocaleString()}</Text> : <Text style={s.summaryDetail}>We will notify you when the manual review status changes.</Text>}
         <View style={s.summaryDivider} />
         <Text style={s.summaryLabel}>SERVICES</Text>
         <Text style={s.summaryDetail}>{application.services.map((id) => SERVICES.find((item) => item.id === id)?.shortName ?? id).join(" · ")}</Text>
@@ -596,8 +597,9 @@ export function HelperApplicationStatusScreen({ application, onBack, onEdit, onP
       </View>
       <View style={s.reviewStatus}><View style={s.pendingDot} /><View style={{ flex: 1 }}><Text style={s.valueTitle}>{remoteStatus === "approved" ? "Approved by review" : remoteStatus === "rejected" ? "Review decision recorded" : "Manual review pending"}</Text><Text style={s.valueDetail}>You can still use your customer account while we review. Your helper profile and job access remain hidden until an authorised reviewer approves the application.</Text></View></View>
       {onRefresh ? <PrimaryButton label="Refresh application status" secondary icon="refresh-outline" onPress={onRefresh} /> : null}
+      <PrimaryButton label="Open customer app" secondary icon="home-outline" onPress={onOpenCustomer} />
       <PrimaryButton label="Edit application details" secondary icon="create-outline" onPress={onEdit} />
-      {remoteStatus === "approved" ? <PrimaryButton label="Open helper workspace preview" secondary icon="briefcase-outline" onPress={onPreviewHelper} /> : null}
+      {remoteStatus === "approved" ? <PrimaryButton label="Open helper workspace" icon="briefcase-outline" onPress={onOpenHelperWorkspace} /> : null}
     </View>
   </ScrollView>;
 }
