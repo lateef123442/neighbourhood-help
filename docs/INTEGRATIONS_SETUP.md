@@ -63,7 +63,7 @@ Do not manually mark evidence clean or bypass quarantine. The server now require
 
 ## Operations staff portal
 
-The browser portal source is in `admin-web/`. It uses only the Supabase URL and publishable key in the browser. It now includes a role-gated helper review queue, audited typed-NIN reveal, manual contact confirmation, private temporary NIN-card image preview and evidence accept/reject controls. The portal is not publicly deployed or operationally verified yet.
+The browser portal source is in `admin-web/`. It uses only the Supabase URL and publishable key in the browser. It now includes a role-gated helper review queue, manual contact confirmation, private temporary NIN-card image preview and evidence accept/reject controls. New applicants do not type their NIN. The portal is not publicly deployed or operationally verified yet.
 
 A trusted project owner must assign least-privilege staff roles before the queue can be used. See `ADMIN_ACCESS_SETUP.md`. Do not create a public registration or role-grant workflow.
 
