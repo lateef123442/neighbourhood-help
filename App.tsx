@@ -1161,7 +1161,7 @@ function NativeApp() {
     setReturnTab("home");
     setView("home");
   };
-  const previewApprovedHelperDemo = () => {
+  const openApprovedHelperWorkspace = () => {
     setState((previous) => ({ ...previous, entryCompleted: true, hasLocalCustomerProfile: true, mode: "helper" }));
     setReturnTab("home");
     setView("home");
@@ -1294,7 +1294,7 @@ function NativeApp() {
       setState((previous) => ({ ...previous, helperApplication: next }));
       Alert.alert("Application status refreshed", next.remoteStatus === "approved"
         ? "Your helper application has been approved."
-        : "Your application is still in manual review. Our team aims to contact you within 24 hours.");
+        : "Your application is still in manual review. You will receive an update when the review status changes.");
     } catch (error) {
       Alert.alert("Status not refreshed", error instanceof Error ? error.message : "Please try again.");
     }
@@ -1305,7 +1305,7 @@ function NativeApp() {
     setView("application-status");
     Alert.alert(
       "Application received",
-      "Your NIN has been stored securely for manual review. Our team aims to check it and contact you by phone or WhatsApp within 24 hours."
+      "Your NIN details have been stored securely. The NIN-card image must pass its security scan before an authorised reviewer can inspect it. The team may contact you by phone or WhatsApp. You cannot receive jobs until approval."
     );
   };
 
@@ -2319,7 +2319,7 @@ function NativeApp() {
     }}
   />;
   else if (view === "helper-profile-edit") body = <HelperProfileEditScreen helper={currentHelper} onBack={goBack} onSave={(profile) => { setState((previous) => ({ ...previous, helperProfile: { ...currentHelper, ...profile } })); setView("you"); Alert.alert("Work profile updated", "Your local helper preview profile has been saved."); }} />;
-  else if (view === "application-status" && state.helperApplication) body = <HelperApplicationStatusScreen application={state.helperApplication} onBack={goBack} onEdit={() => setView("helper-application-edit")} onPreviewHelper={previewApprovedHelperDemo} onRefresh={() => { void refreshHelperApplicationStatus(); }} />;
+  else if (view === "application-status" && state.helperApplication) body = <HelperApplicationStatusScreen application={state.helperApplication} onBack={goBack} onEdit={() => setView("helper-application-edit")} onOpenCustomer={() => switchMode("customer")} onOpenHelperWorkspace={openApprovedHelperWorkspace} onRefresh={() => { void refreshHelperApplicationStatus(); }} />;
   else if (view === "helper-application-edit") body = <HelperApplicationEditScreen application={state.helperApplication ?? { fullName: displayPersonName(state.customerName), email: state.email, phone: state.phone, whatsappPhone: state.phone, services: [], areas: [], available: true, verificationConsent: false, status: "pending", submittedAt: new Date().toISOString() }} onBack={goBack} onSubmit={submitSignedInHelperApplication} />;
   else if (view === "review-compose" && reviewingRequest) body = <CustomerReviewScreen request={reviewingRequest} helper={HELPERS.find((item) => item.id === reviewingRequest.helperId)} existingReview={state.reviews.find((item) => item.requestId === reviewingRequest.id)} liveAccount={Boolean(currentAuthUserId)} onBack={() => setView("request-detail")} onSave={saveReview} />;
   else if (view === "issue-report" && reportingRequest) body = <IssueReportScreen request={reportingRequest} existingCase={state.supportCases.find((item) => item.requestId === reportingRequest.id)} onBack={() => setView("request-detail")} onSave={saveIssueReport} />;
@@ -2916,7 +2916,7 @@ function OperationsPreviewScreen({ section, onSectionChange, requests, applicati
           <View style={styles.opsMetricCard}><Text style={styles.opsMetricValue}>{supportCases.length}</Text><Text style={styles.opsMetricLabel}>Issue reports</Text></View>
         </View>
         <View style={styles.opsSectionCard}><Text style={styles.opsCardTitle}>Helper verification queue</Text><Text style={styles.opsCardValue}>{application ? "1 application waiting" : "No local application submitted"}</Text><Text style={styles.opsCardDetail}>{application ? "A pending application exists in this device preview. No identity checks have been performed." : "Submitted applications will be visible here in a connected operations system."}</Text><View style={styles.opsPendingPill}><View style={styles.opsPendingDot} /><Text style={styles.opsPendingText}>Approval is not available in this preview</Text></View></View>
-        <View style={styles.opsSectionCard}><Text style={styles.opsCardTitle}>Operational safeguards</Text>{["Only approved helpers with a reviewed NIN and verified contact can receive real requests.", "The server must enforce eligibility and first-valid-acceptance rules.", "Completion codes stay private to customers.", "Support cases and safety escalations require a monitored team workflow."].map((item) => <View key={item} style={styles.opsRuleRow}><Ionicons name="shield-checkmark-outline" size={16} color={C.primary} /><Text style={styles.opsRuleText}>{item}</Text></View>)}</View>
+        <View style={styles.opsSectionCard}><Text style={styles.opsCardTitle}>Operational safeguards</Text>{["Only approved and photo-checked helpers can receive real requests.", "The server must enforce eligibility and first-valid-acceptance rules.", "Completion codes stay private to customers.", "Support cases and safety escalations require a monitored team workflow."].map((item) => <View key={item} style={styles.opsRuleRow}><Ionicons name="shield-checkmark-outline" size={16} color={C.primary} /><Text style={styles.opsRuleText}>{item}</Text></View>)}</View>
       </> : null}
       {section === "requests" ? <><Text style={styles.opsSectionTitle}>Service requests</Text>{requests.length ? requests.map((request) => <View key={request.id} style={styles.opsListCard}><View style={{ flex: 1 }}><Text style={styles.opsCardTitle}>{displayRequestTitle(request)}</Text><Text style={styles.opsCardDetail}>{request.id} · {request.area}</Text><Text style={styles.opsCardDetail}>{request.address}</Text></View><StatusPill status={request.status} /></View>) : <EmptyState icon="file-tray-outline" title="No requests yet" detail="Requests will appear here when the service is connected." />}</> : null}
       {section === "helpers" ? <><Text style={styles.opsSectionTitle}>Helper applications</Text>{application ? <View style={styles.opsListCard}><View style={{ flex: 1 }}><Text style={styles.opsCardTitle}>Pending helper application</Text><Text style={styles.opsCardDetail}>Local application · {application.services.length} services · {application.areas.length} areas</Text><Text style={styles.opsCardDetail}>Submitted {new Date(application.submittedAt).toLocaleDateString()}</Text></View><View style={styles.opsPendingPill}><Text style={styles.opsPendingText}>PENDING</Text></View></View> : <EmptyState icon="people-outline" title="No applications in preview" detail="A real operations queue needs authenticated reviewers and secure document access." />}</> : null}
@@ -3164,7 +3164,7 @@ function HelperApplicationEditScreen({ application, onBack, onSubmit }: {
           <View style={styles.helperWizardReviewDivider} />
           <Text style={styles.helperWizardReviewHeading}>WORK AREAS</Text><Text style={styles.smallMuted}>{areas.join(" · ") || "No work areas selected"}</Text>
         </View>
-        <View style={styles.helperWizardPrivacy}><Ionicons name="time-outline" size={20} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.helperWizardPrivacyTitle}>What happens after submission?</Text><Text style={styles.helperWizardPrivacyText}>Your application will show as pending review. Our team aims to review your NIN and contact details within 24 hours. Your helper profile remains hidden and you cannot receive jobs until approval.</Text></View></View>
+        <View style={styles.helperWizardPrivacy}><Ionicons name="time-outline" size={20} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.helperWizardPrivacyTitle}>What happens after submission?</Text><Text style={styles.helperWizardPrivacyText}>Your application will show as pending review. An authorised reviewer will check your NIN image after its security scan and may contact you by phone or WhatsApp. Your helper profile remains hidden and you cannot receive jobs until approval.</Text></View></View>
         <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setConsent(!consent)} style={styles.helperApplicationConsentRow}><Ionicons name={consent ? "checkbox" : "square-outline"} size={22} color={consent ? C.primary : C.subtle} /><Text style={styles.helperApplicationConsentText}>I agree that Neighbourhood Help may securely store and manually review my NIN and uploaded document, and contact me by phone or WhatsApp. I understand that submitting an application does not mean I am approved.</Text></Pressable>
       </> : null}
 
@@ -3251,7 +3251,7 @@ function HelperProfileEditScreen({ helper, onBack, onSave }: {
         const initials = name.trim().split(/\s+/).slice(0, 2).map((part: string) => part[0]).join("").toUpperCase();
         onSave({ name: name.trim(), initials, specialty: specialty.trim(), services, areas });
       }} />
-      <Text style={styles.formFootnote}>Approval status, identity-review outcome, rating and completed-job totals are not editable here.</Text>
+      <Text style={styles.formFootnote}>Approval status, photo-check status, rating and completed-job totals are not editable here.</Text>
     </ScrollView>
   </KeyboardAvoidingView>;
 }
@@ -3272,7 +3272,7 @@ function TrustSafetyScreen({ onBack, onContactSupport, onCallSupport }: { onBack
         <Text style={styles.safetyIntroTitle}>Your safety comes first.</Text>
         <Text style={styles.safetyIntroDetail}>A few simple rules help protect customers and helpers when arranging services close to home.</Text>
       </View>
-      <SafetyTip icon="person-circle-outline" title="Use approved helpers" detail="Before real customer requests can be assigned, a helper must pass the manual NIN review, NIN-card image scan and human review, contact verification and service checks. An application or uploaded image alone is not approval." />
+      <SafetyTip icon="person-circle-outline" title="Use approved helpers" detail="Before real customer requests can be assigned, a helper must pass identity, profile-photo and service checks. An application or uploaded image alone is not approval." />
       <SafetyTip icon="clipboard-outline" title="Keep requests inside the app" detail="Use the request details and support flow to keep instructions and updates connected to the service. Do not rely on an unrecorded change to the job." />
       <SafetyTip icon="key-outline" title="Protect your completion code" detail="The code belongs to the customer. Share it only after the work is finished and you have checked it. A helper should never ask for it before starting or while work is still in progress." />
       <SafetyTip icon="location-outline" title="You control location sharing" detail="Location permission is requested when an active job needs it. Sharing is controlled from the job screen and should be stopped when it is no longer needed." />
