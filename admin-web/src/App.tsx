@@ -348,7 +348,6 @@ export default function App() {
   };
 
   const signOut = async () => {
-    setRevealedNin(null);
     if (supabase) await supabase.auth.signOut();
     setSession(null);
     setReviewQueue(null);
