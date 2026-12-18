@@ -86,16 +86,14 @@ Deno.serve(async (request: Request) => {
   const fullName = cleanText(input.fullName, 100);
   const phone = cleanText(input.phone, 20);
   const whatsapp = cleanText(input.whatsapp, 20);
-  const identityNumber = typeof input.ninNumber === "string" ? input.ninNumber.trim() : "";
   const consentVersion = cleanText(input.consentVersion, 40);
   if (!fullName || fullName.length < 2 || !phone || !/^\+[1-9]\d{7,14}$/.test(phone) ||
       !whatsapp || !/^\+[1-9]\d{7,14}$/.test(whatsapp) ||
-      !/^\d{11}$/.test(identityNumber) ||
       !consentVersion || input.verificationConsent !== true ||
       typeof input.available !== "boolean" ||
       !isStringArray(input.services, 1, 20, 64) ||
       !isStringArray(input.areas, 1, 30, 80)) {
-    return json({ error: { code: "INVALID_APPLICATION_INPUT", message: "Check your name, phone, WhatsApp number, 11-digit identity number, selected services and work areas." } }, 400);
+    return json({ error: { code: "INVALID_APPLICATION_INPUT", message: "Check your name, phone, WhatsApp number, selected services and work areas." } }, 400);
   }
 
   // Match the same authorization rule as the submit RPC before writing any
@@ -213,16 +211,17 @@ Deno.serve(async (request: Request) => {
     return json({ error: { code: "APPLICATION_SUBMISSION_FAILED", message: "The server did not return your application reference." } }, 503);
   }
 
-  // The unmasked value is sent only to the Vault-backed RPC and is never returned or logged.
-  const { data: identity, error: identityError } = await admin.rpc("store_helper_private_identity", {
+  // Applicants upload the NIN card image instead of typing the NIN number.
+  // Keep the WhatsApp/contact record private; the accepted image review is the
+  // identity-verification event used by the manual approval workflow.
+  const { data: identity, error: identityError } = await admin.rpc("store_helper_private_identity_contact", {
     p_user_id: userId,
     p_application_id: application.id,
-    p_nin: identityNumber,
     p_whatsapp_e164: whatsapp,
   });
   if (identityError) {
     const message = identityError.message ?? "";
-    if (message.includes("INVALID_MANUAL_IDENTITY_INPUT")) return json({ error: { code: "INVALID_MANUAL_IDENTITY_INPUT", message: "Check the identity number and WhatsApp number." } }, 400);
+    if (message.includes("INVALID_MANUAL_IDENTITY_INPUT")) return json({ error: { code: "INVALID_MANUAL_IDENTITY_INPUT", message: "Check your WhatsApp number." } }, 400);
     if (message.includes("CUSTOMER_ACCESS_REQUIRED")) return json({ error: { code: "CUSTOMER_ACCESS_REQUIRED", message: "A verified customer account is required." } }, 403);
     if (message.includes("APPLICATION_NOT_REVIEWABLE")) return json({ error: { code: "APPLICATION_NOT_REVIEWABLE", message: "This application cannot be submitted for review." } }, 409);
     console.error("Private manual identity storage failed", { code: identityError.code });
@@ -239,7 +238,7 @@ Deno.serve(async (request: Request) => {
     submitted_at: application.submitted_at ?? new Date().toISOString(),
     services: serviceIds,
     areas: areaNames,
-    nin_last4: identity?.nin_last4 ?? identityNumber.slice(-4),
+    nin_last4: null,
     manual_nin_status: "pending",
     review_due_at: identity?.review_due_at ?? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
     evidence_upload_enabled: false,
