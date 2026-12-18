@@ -1167,6 +1167,8 @@ function NativeApp() {
     setView("home");
     setTrackingEnabled(false);
   };
+  // Keep the separately labelled EntryFlow sample entry point available.
+  const previewApprovedHelperDemo = openApprovedHelperWorkspace;
   const openOperationsPreview = () => {
     setState((previous) => ({ ...previous, entryCompleted: true, mode: "customer" }));
     setOperationsSection("overview");
