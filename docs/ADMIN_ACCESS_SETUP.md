@@ -1,39 +1,52 @@
-# First operations-admin account
+# Neighbourhood Help — staff access setup
 
-The admin portal does not have public registration. Every staff member must first have a normal Supabase Auth account, a matching active row in public.users, and an authorised role in public.user_roles.
+**Audit date:** 18 December 2026. The operations portal does not have public staff registration. Role assignment must be performed by a trusted Supabase project owner, not from the portal or mobile app.
 
-## Assign the platform owner
+## Current live status
 
-1. Create or confirm the owner's account through the normal Supabase Auth email/password flow.
-2. In the Supabase Dashboard, open the SQL Editor for project czfkfufhpigdxgaooaua.
-3. Replace the example email below with the exact email address of the account that is meant to administer Neighbourhood Help.
-4. Run this statement as the trusted database owner:
+The connected Supabase project currently has two customer-role assignments and no `helper`, `verification_reviewer`, `operations_admin` or `support_agent` role assignments. No staff reviewer is currently authorised to process helper applications. The portal source exists but is not yet deployed to a verified staff URL.
 
-    insert into public.user_roles (user_id, role)
-    select u.id, 'operations_admin'
-    from public.users as u
-    join auth.users as a on a.id = u.id
-    where lower(a.email) = lower('owner@example.com')
-      and u.status = 'active'
-      and u.deleted_at is null
-    on conflict (user_id, role) do nothing
-    returning user_id, role;
+## Available least-privilege roles
 
-The query returns the account ID and role when it inserts a new grant. If it returns no rows, verify that the email exists in auth.users and that the matching public.users record is active and not deleted.
+- `verification_reviewer`: inspect helper identity applications, open typed NIN through the audited reveal flow, view scan-cleared NIN images through temporary private links, record image accept/reject decisions, verify call/WhatsApp contact and make the final helper decision.
+- `support_agent`: access the permitted complaint/support queue and respond to cases.
+- `operations_admin`: platform-wide operations, service/area administration and broader support access, including helper review. Assign only to a person trusted with platform-wide authority.
 
-## Add specialist staff
+## Grant a role to an existing trusted account
 
-Use the same pattern with one of these roles for staff who need narrower permissions:
+1. Confirm the person has an existing Supabase Auth account and has verified their email.
+2. Confirm the corresponding `public.users` row is active and not deleted.
+3. Open Supabase Dashboard → SQL Editor for project `czfkfufhpigdxgaooaua` as the trusted database owner.
+4. Replace `reviewer@example.com` with the exact email of the person approved to review NIN documents, then run:
 
-- verification_reviewer — helper application manual NIN and contact review.
-- support_agent — complaint inbox, case claiming, customer replies and resolution.
+```sql
+insert into public.user_roles (user_id, role)
+select u.id, 'verification_reviewer'::public.app_role
+from public.users as u
+join auth.users as a on a.id = u.id
+where lower(a.email) = lower('reviewer@example.com')
+  and u.status = 'active'::public.account_status
+  and u.email_verified_at is not null
+  and u.deleted_at is null
+on conflict (user_id, role) do nothing
+returning user_id, role;
+```
 
-Only assign operations_admin to a person trusted with platform-wide access. The role table supports multiple roles per account. Never expose role assignment in a public browser form.
+Use `support_agent` for a support-only operator. Use `operations_admin` only for a trusted platform owner; do not grant it just to make the queue visible. If the query returns no rows, verify the account's email, verification and active profile state before retrying.
 
-## Portal access
+Never give a staff role to an account merely because it is the only account available. Confirm the intended email and role with the project owner first. Do not paste service-role keys or passwords into chat.
 
-Deploy/open the admin website, sign in using the staff account's Supabase email and password, then refresh the portal. The portal checks the role on the server for every protected action; hiding a navigation item is not the security boundary.
+## Portal configuration and operation
 
-## Important
+The portal lives in `admin-web/`. Build with `npm run build` from that directory. Deploy the `dist/` directory to a protected staff-only static host and configure only:
 
-Do not paste a Supabase service-role key into the browser, Vercel public environment variables, or a mobile app. Role grants must be performed by a trusted project owner in the Supabase Dashboard or another private administrative environment. Do not delete a user directly from the database to handle a complaint; use the existing audited privacy/deletion workflow.
+- `VITE_SUPABASE_URL=https://czfkfufhpigdxgaooaua.supabase.co`
+- `VITE_SUPABASE_PUBLISHABLE_KEY=<the project publishable key>`
+
+Add the deployed origin to Supabase Auth redirect/site URL configuration. Never set the service-role key in a Vite/browser environment variable.
+
+After deployment, sign in using the designated staff account. The backend rechecks staff roles on every protected operation; hiding navigation items is not a security boundary.
+
+## Helper document review safety
+
+The private ClamAV scanner must be deployed and healthy before new document uploads can be reviewed. The portal only receives a temporary, application-scoped viewing link for malware-scan-clean, pending evidence. Reviewers separately accept/reject the NIN image. Final approval additionally requires audited typed-NIN inspection and call/WhatsApp contact confirmation. The optional additional document is not a requirement for approval.
