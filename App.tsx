@@ -48,13 +48,12 @@ const CURRENT_HELPER_ID = "helper-kemi";
 function mapRemoteHelperApplication(remote: {
   full_name: string; phone_e164: string; whatsapp_e164?: string | null;
   services: string[]; areas: string[]; availability_preference: boolean;
-  submitted_at?: string | null; status: string; nin_last4?: string | null;
+  submitted_at?: string | null; status: string;
   manual_nin_status?: string | null; review_due_at?: string | null; phone_verified_at?: string | null;
 }, email: string, evidence: HelperEvidenceStatus[] = []): HelperApplicationDraft {
   return {
     fullName: remote.full_name, email, phone: remote.phone_e164,
     whatsappPhone: remote.whatsapp_e164 ?? remote.phone_e164,
-    ninLast4: remote.nin_last4 ?? undefined,
     manualNinStatus: remote.manual_nin_status ?? "pending",
     reviewDueAt: remote.review_due_at ?? null,
     phoneVerifiedAt: remote.phone_verified_at ?? null,
