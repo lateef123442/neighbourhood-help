@@ -4977,6 +4977,7 @@ const styles = StyleSheet.create({
   opsCardTitle: { color: C.ink, fontSize: 12, fontWeight: "800" },
   opsCardValue: { color: C.primary, fontSize: 16, fontWeight: "900", marginTop: 8 },
   opsCardDetail: { color: C.secondary, fontSize: 10, lineHeight: 15, marginTop: 4 },
+  opsEvidenceRow: { flexDirection: "row", alignItems: "flex-start", gap: 10, paddingVertical: 11, borderTopWidth: 1, borderTopColor: C.line },
   opsPendingPill: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 6, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: C.amberSoft, borderRadius: 10, marginTop: 10 },
   opsPendingText: { color: C.secondary, fontSize: 8, fontWeight: "900", letterSpacing: 0.4 },
   opsPendingDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.amber },
