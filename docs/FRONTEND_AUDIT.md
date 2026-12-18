@@ -1,138 +1,65 @@
-# Neighbourhood Help — Frontend Audit and Completion Gate
+# Neighbourhood Help — frontend audit and completion gate
 
-**Scope:** Expo React Native frontend audit. Backend implementation has now started separately under `backend/` at the product owner’s direction; this does not close the frontend audit gate. The mobile UI is still a local preview and has not been connected to the deployed API. A screen existing in code is not proof that it has been visually or interactively verified on a device.
+**Audit date:** 18 December 2026  
+**Release status:** **Not cleared for APK distribution or public launch.**  
+**Working branch:** `redesign/match-pdf`
 
-## Current audit result
-
-The main customer, helper and read-only operations journeys are represented by native screens. Recent changes added real request date/time selection and a pre-submit review, recurring schedule date/time selection, helper work-hour rules, request completion/cancellation guards, location stop controls, accessibility labels, role-specific notifications and entry-screen transitions. Automated Node tests, TypeScript and Android/iOS JavaScript bundle exports run in GitHub Actions.
-
-**Frontend sign-off is still open.** A source-level review and successful bundle export do not prove that every layout, animation, touch target, keyboard interaction, OS permission flow or accessibility behaviour renders correctly. Those require visual/runtime review. Backend work is now proceeding in parallel, but the mobile app must remain clearly identified as a local preview until API integration and physical-device QA are complete.
-
-## 1. Screen inventory
+## What is implemented in the current source
 
 ### Entry and account journey
 
-| Screen / flow | Current behaviour | Boundary |
-|---|---|---|
-| Welcome | Customer sign-in/signup, helper application, customer demo, read-only operations preview | Local preview entry |
-| Customer sign-in | Email validation and password field | Does not authenticate with a server |
-| Customer signup | Name, email, phone, password and confirmation | Password is not stored; no account is created remotely |
-| Password recovery | Email validation and confirmation screen | No reset email is sent |
-| Customer onboarding | Profile, neighbourhood and address/location explanation | Saves local profile fields |
-| Helper application | Contact, camera/gallery image selection, services, areas, availability and consent | Image URIs remain local; no secure upload or identity verification |
-| Helper application confirmation/status | Pending state, evidence summary and editable application details | No reviewer is notified; no approval is performed |
-| Approved helper demo | Opens seeded sample helper workspace | This does not approve the user's application |
+- A refreshed sign-in screen with email/password entry, password reset access and a separate helper entry path.
+- Account creation is a guided two-step flow: choose Customer or Helper and enter contact details, then set email/password.
+- Confirm-password duplication has been removed. Passwords must still meet the configured 10-character minimum.
+- Customer setup is a two-step location journey with permission explanation, detected-location status/map and a final account summary.
+- The Google sign-in button is deliberately hidden while Supabase Google OAuth is disabled. Firebase configuration alone does not activate Supabase Google sign-in.
 
-### Customer workspace
+### Helper application and identity review
 
-| Screen | Current behaviour | Boundary |
-|---|---|---|
-| Home | Services, active request, routines, notifications entry | Demo data and local state |
-| Service selection/request form | Service, instructions, address, ASAP or scheduled date/time | Native date/time picker; no remote booking |
-| Request review | Summary before final local request creation | Does not show a price or choose a provider |
-| Requests | All, active, completed and cancelled filters | Local request records |
-| Request detail | Progress, helper summary, map, cancellation, completion, review and issue report | Local state; no real assignment or server token |
-| Completion | “Ready to confirm” is distinct from “Completed”; customer action is guarded and confirmed | Six-digit preview code is only displayed in the customer view |
-| Review | Five-star rating and optional comment; can be edited | Local only; not published or sent to helper |
-| Issue report | Request-linked category and description; can be reopened/edited from Inbox | Local only; no agent receives the report |
-| Routines | Create/edit/pause/resume/delete, frequency and first visit date/time | Schedule is stored locally; no background occurrence scheduler |
-| Inbox | Demo customer support conversation and locally saved issue reports | No live support delivery |
-| Notifications | Request/routine activity feed respecting local customer preferences | No push/SMS/email delivery |
-| Saved addresses | Add, de-duplicate, select and confirm removal | Local only |
-| Profile editor | Name, valid email and phone | No account verification |
-| Notification preferences | Request updates, routine reminders and community news switches | Local preference state only |
-| Help Centre | Customer FAQ with expandable answers and contact-support route | Content is static preview guidance |
-| Payments & receipts | Explicit unavailable state and future capability list | No pricing, checkout, card storage or receipts |
-| Trust and Safety | Completion code, helper checks, location and privacy guidance | Guidance only; no live emergency/support operation |
-| Data & Privacy | Explains local AsyncStorage, foreground location and reset-to-sample-data action | Reset restores seeded demo data; it is not a real account deletion/privacy-request service |
+- The live helper editor is a five-step wizard: contact details, identity, services, work coverage and review/consent.
+- A typed 11-digit NIN and an image of the NIN card/slip are required. An additional document is optional. No selfie, profile photograph or animal photograph is requested.
+- The NIN image is uploaded through the existing authenticated signed-upload path into the private `helper-verification-evidence` bucket. The image is quarantined until malware scanning succeeds.
+- The browser staff portal has a role-gated helper-review queue, audited typed-NIN reveal, call/WhatsApp contact confirmation, a short-lived private image preview, and separate accept/reject evidence decisions.
+- Server-side approval now requires the typed NIN to have been opened by an authorised reviewer, manual contact confirmation, and a scan-clean, reviewer-accepted `identity_front` NIN image. The additional document is not required.
+- Helper accounts selected at signup now open in Helper mode after email confirmation. The server still blocks job access until approval and eligibility checks pass.
 
-### Helper workspace
+### Main customer and helper workspaces
 
-| Screen | Current behaviour | Boundary |
-|---|---|---|
-| Home | Online/offline switch, eligible offers and active jobs | Local matching preview |
-| Requests | Eligible offers; can accept or decline | Matching rule is client-side demo logic |
-| Jobs | Assigned jobs and progress | Local state only |
-| Job detail | Directions, status progression, map, GPS sharing and simulated route | Foreground-only device location; no backend location service |
-| Location sharing | Explicit start/stop, request-scoped foreground watch and “last shared” state after stop/restart | No background tracking or other-device live sync |
-| Profile | Seeded demo profile, availability and workspace navigation | Demo helper is not a real verified account |
-| Work-profile editor | Name, specialty, services and areas | Local profile; not submitted for review |
-| Working hours | Weekdays and start/end time | Local matching preview now checks the saved day/time window |
-| Helper notifications | Eligible offers and own active jobs only | Local activity; no remote push/offer delivery |
-| Support inbox | Separate helper-only demo conversation with its own local message state | Never renders customer messages; no live support delivery |
-| Earnings & payouts | Explicit unavailable state and future payout capability list | No balances, income calculations or payouts |
-| Help Centre | Helper-specific FAQ and support route | Static preview guidance |
-| Application status/edit | Shows pending application and local evidence references; permits edits | Does not contact a reviewer or change approval state |
-| Trust and Safety / Data & Privacy | Same safety and local-data guidance as customer workspace | No production safety operations |
+The app is a hybrid native implementation. Signed-in customer/helper flows use Supabase Edge Functions for the supported request, matching, job, schedule, support, privacy, notification and payment operations. Seeded demo screens/data remain in the source and must stay visibly labelled as previews; demo records are not proof of a real account, helper or transaction.
 
-### Operations concept
+## Checks that have run
 
-| Screen | Current behaviour | Boundary |
-|---|---|---|
-| Overview | Counts local preview requests/issues and application presence | Not live operational metrics |
-| Requests | Read-only local request list | No assignment or override controls |
-| Helpers | Read-only application presence | No evidence viewing or approve/reject action |
-| Issues | Read-only local issue reports | No case assignment or agent replies |
+- The mobile CI workflow passed its Node domain tests, React Native TypeScript check and Expo Android/iOS bundle exports on the helper-account mode fix commit (`901627d`).
+- Earlier APK failures exposed and led to fixes for a TypeScript callback mismatch, an invalid icon name and the base64 format of the private Firebase build secret.
+- The operations portal now has an automated typecheck/build workflow. The evidence-review UI changes must pass that workflow on the current branch head before they are considered validated.
+- The approval migration and updated verification-review Edge Function have been applied/deployed. The function is active with JWT verification enabled.
 
-The operations concept has no staff authentication, private-document access, account-control actions or audit log. A production staff console is still future work.
+A passing typecheck or bundle export is not an end-to-end test. These checks do not prove that email delivery, document scanning, staff review, push notifications, payments or real device permissions work.
 
-## 2. Important interaction rules now covered in source/tests
+## Remaining frontend and release checks
 
-- Customers cannot cancel after helper travel has begun; the local cancellation guard only permits matching or assigned requests.
-- A request can be confirmed complete only when it is awaiting customer confirmation and has a valid six-digit completion code. Confirmation asks the customer to confirm.
-- The progress timeline separates “Ready to confirm” from “Completed”.
-- The completion code is shown only in the customer request view and is not rendered in helper job UI.
-- Request creation has a review-before-submit step; appointment dates/times must be in the future.
-- Routine creation/edit uses an actual first-visit date/time; the screen validates the selected time.
-- Helper matching checks approval, photo check, service, area, availability, capacity and the helper's saved working-day/time window.
-- Helper location is request-scoped, foreground-only, can be started on an assigned/travelling/working job, and can be stopped. The watcher now covers assigned jobs too; permission loss or watcher failure clears the live flag while retaining the last position.
-- Notifications differ by role; the customer feed shows requests/routines, while the helper feed shows only matching offers and that helper's own active jobs.
-- Permanent unread dots were removed because the preview does not yet persist a read/unread state.
-- Profile settings return to the originating profile; notification detail returns to Notifications.
-- Entry and main app screen transitions use short, restrained fade/slide motion, with OS Reduce Motion support that disables the movement when requested.
-- Request, routine, support, review and issue-report submission controls use local duplicate-tap guards and disabled/loading feedback.
-- Reusable buttons, icon actions, form fields and interactive controls expose accessibility roles/labels. Static code inspection found no Pressable without a role and no direct TextInput without an accessibility label; the EntryFlow `Field` component applies its label to the underlying input.
+- [ ] Install and inspect the newest signed APK on a physical Android device after all required backend/provider gates are cleared.
+- [ ] Test fresh customer registration, confirmation link, sign-in, sign-out, password reset and session restoration.
+- [ ] Test Helper registration, confirmation return, all five wizard steps, camera/gallery permissions, image selection/removal, required NIN image validation and optional attachment.
+- [ ] Test an uploaded NIN image through quarantine, malware scan, staff preview, evidence accept/reject and final approval on real accounts.
+- [ ] Test customer request creation, scheduling, matching, helper offer, assignment, chat, foreground tracking, completion code and customer confirmation end to end.
+- [ ] Test payment with an explicitly confirmed Paystack Test key and a controlled test request. Do not make a live charge.
+- [ ] Check responsive layouts, safe areas, keyboard avoidance, font scaling, screen-reader labels, touch targets, offline/reconnect behaviour and reduced-motion settings on device.
+- [ ] Run the current admin-web typecheck/build after the evidence-review UI commit and verify the staff portal on a deployed/staging origin.
+- [ ] Confirm the release APK artifact belongs to the latest branch commit and passes the workflow's signed-APK verification step.
 
-## 3. Automated checks
+## Release-blocking operational dependencies
 
-GitHub Actions runs:
+1. The private ClamAV evidence scanner source exists but is **not deployed** to a private container host. Until it is deployed and healthy, uploaded ID images remain quarantined and cannot be opened by reviewers.
+2. The live Supabase project has no `verification_reviewer`, `operations_admin` or `support_agent` role assigned. The staff portal has no authorised operator yet. A trusted account must be explicitly selected and granted the appropriate least-privilege role.
+3. The staff portal code is not publicly deployed. CI builds the portal, but there is no verified production URL.
+4. Custom SMTP is not configured in Supabase Auth; confirmation/reset email delivery has not been verified for production use.
+5. Supabase Google OAuth is disabled. The Google button remains hidden.
+6. Firebase Android configuration is stored securely for GitHub builds, but FCM v1 service-account credentials/EAS delivery and iOS APNs delivery have not been verified.
+7. The Paystack secret exists in Supabase, but its Test/Live mode is unknown and no controlled end-to-end transaction has been completed. Refunds and helper payouts are not activated.
+8. Twilio/phone OTP is not configured. The helper process currently relies on authorised manual call/WhatsApp confirmation.
+9. No full UI end-to-end suite or physical-device QA has been completed.
 
-1. `npm install`
-2. `npx expo install --fix`
-3. `npm test` — Node's built-in test runner
-4. `npm run typecheck`
-5. `npx expo export --platform android`
-6. `npx expo export --platform ios`
+## Audit conclusion
 
-The test suite covers helper approval/photo/service/area/availability/capacity eligibility, helper working-day/time windows, service lookup fallback, request-state labels, customer cancellation boundaries, completion-code/status requirements and initial preview data. These are domain tests, not UI end-to-end tests.
-
-## 4. Remaining frontend gate — do before device QA or backend
-
-- [ ] Confirm the newest GitHub Actions run on the current `main` commit completes tests, TypeScript and both platform exports successfully.
-- [ ] Review every route entry and return target against the screen inventory; verify all menus and buttons lead to the intended screen.
-- [ ] Inspect the native date/time picker on both platform render targets and confirm date/time values, dismiss and boundary behaviour.
-- [ ] Check form validation for empty values, invalid email, duplicate addresses, past appointment times, missing helper consent and empty helper schedule.
-- [x] Request, routine, support, review and issue-report save actions include local duplicate-tap guards.
-- [ ] Visually verify disabled/loading feedback and repeated-tap behaviour in a rendered runtime.
-- [x] Customer and helper use separate support message lists and role-specific notification screens.
-- [ ] Check all role-specific screens show only the relevant customer's or helper's local information in a rendered runtime.
-- [ ] Review empty, populated, pending, completed, cancelled and unavailable states for every list/screen.
-- [ ] Review small-screen scrollability, safe-area padding, keyboard avoidance and content overflow by static layout inspection and then runtime visual check.
-- [ ] Review accessible names, selected/checked states, focus order, contrast and touch targets. Automated source inspection cannot replace VoiceOver/TalkBack review.
-- [ ] Check motion is short, consistent and does not block touch. Add a reduced-motion path before release.
-- [ ] Keep all preview-only states clearly labelled; no fake balance, payment, push notification, KYC or live support claim.
-- [ ] Update this document when a screen or acceptance rule changes.
-
-## 5. Explicitly not required to call the frontend feature-complete
-
-Production authentication, backend APIs, cross-device sync, secure KYC upload/review, push delivery, real payment/pricing/payouts, server-side matching, staff operations, background location, and release signing belong to later stages. They should not be started as a substitute for closing the frontend gate.
-
-## 6. Honest completion status
-
-Current status: **feature-rich frontend preview with automated domain/build checks; visual/runtime sign-off still open.** A passing TypeScript check or bundle export does not prove the app is perfect or production-ready. Physical-device testing is the next validation step only after the remaining source-level and screen-inventory gate has been closed.
-
-
-## Dependency and configuration note
-
-The direct React Native and TypeScript versions reported as mismatched by Expo SDK 58 have been pinned to the SDK-compatible versions. The system date/time picker does not require calendar access; the unnecessary calendar permission config was removed. CI still reports three moderate npm advisories during install; these need a separate dependency-level review before production, without blindly running `npm audit fix --force`.
-
+The entry and helper forms have been redesigned in source, and the most recent mobile static checks passed. This is **not yet a release-ready app**. Do not distribute the APK until the scanner, authorised reviewer, staff portal deployment, email delivery and device/payment checks above are addressed or explicitly scoped out of the intended release.
