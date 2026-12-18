@@ -141,8 +141,6 @@ export default function App() {
   const [trackingLoading, setTrackingLoading] = useState(false);
   const [reviewQueue, setReviewQueue] = useState<ReviewQueue | null>(null);
   const [selectedApplicationId, setSelectedApplicationId] = useState("");
-  const [revealedNin, setRevealedNin] = useState<{ id: string; value: string } | null>(null);
-  const [ninBusy, setNinBusy] = useState(false);
   const [evidenceBusyId, setEvidenceBusyId] = useState<string | null>(null);
   const [evidencePreview, setEvidencePreview] = useState<{ id: string; url: string } | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
@@ -201,8 +199,7 @@ export default function App() {
       setSession(nextSession);
       if (!nextSession) {
         setCapabilities(EMPTY_CAPS);
-        setRevealedNin(null);
-      }
+          }
     });
     return () => { active = false; listener.subscription.unsubscribe(); };
   }, []);
@@ -360,22 +357,6 @@ export default function App() {
     setPayments(null);
   };
 
-  const revealNin = async (application: HelperApplication) => {
-    if (!session) return;
-    setNinBusy(true);
-    setError("");
-    try {
-      const result = await reviewerPost<{ application_id: string; nin_number: string }>(session, { action: "nin-reveal", applicationId: application.id });
-      setRevealedNin({ id: application.id, value: result.nin_number });
-      await loadReviews(false);
-      flash("NIN opened. This access has been recorded in the audit log.");
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "NIN could not be opened.");
-    } finally {
-      setNinBusy(false);
-    }
-  };
-
   const openEvidence = async (application: HelperApplication, evidence: import("./api").HelperEvidence) => {
     if (!session) return;
     if (evidence.scan_state !== "clean" || evidence.review_state !== "pending") {
@@ -436,10 +417,6 @@ export default function App() {
 
   const decideApplication = async (application: HelperApplication, decision: "approved" | "rejected" | "more_information_required") => {
     if (!session) return;
-    if (decision === "approved" && (!application.nin_last_viewed_at && revealedNin?.id !== application.id)) {
-      setError("Open and inspect the NIN before approving this helper.");
-      return;
-    }
     if (decision === "approved" && !application.phone_verified_at) {
       setError("Call or WhatsApp the applicant and confirm contact before approval.");
       return;
@@ -452,7 +429,6 @@ export default function App() {
     setReviewBusy(true);
     try {
       await reviewerPost(session, { applicationId: application.id, decision, reasonCode });
-      setRevealedNin(null);
       await loadReviews(false);
       flash(decision === "approved" ? "Helper approved. They can now be activated by the matching system." : "Application decision recorded.");
     } catch (caught) {
@@ -620,7 +596,7 @@ export default function App() {
           <div className="review-layout">
             <div className="panel review-list">
               <div className="panel-heading"><div><h3>Review queue</h3><p>Pending manual identity checks</p></div><button className="icon-button" onClick={() => void loadReviews()} title="Refresh queue">↻</button></div>
-              {applications.map((application) => <button className={"review-list-item " + (selectedApplicationId === application.id ? "selected" : "")} key={application.id} onClick={() => { setSelectedApplicationId(application.id); setRevealedNin(null); }}>
+              {applications.map((application) => <button className={"review-list-item " + (selectedApplicationId === application.id ? "selected" : "")} key={application.id} onClick={() => { setSelectedApplicationId(application.id); }}>
                 <span className="avatar">{initials(application.full_name)}</span><span className="review-person"><strong>{application.full_name}</strong><small>{application.email}</small><small>Submitted {formatDate(application.submitted_at)}</small></span><span className="review-arrow">›</span>
               </button>)}
               {!applications.length ? <Empty title="Review queue is clear" detail="New helper applications will appear here." /> : null}
@@ -637,9 +613,7 @@ export default function App() {
                 </div>
                 <div className="review-section-title">Identity check</div>
                 <div className="nin-card">
-                  <div><small>11-DIGIT NIN</small><strong>{revealedNin?.id === selectedApplication.id ? revealedNin.value : "•••• ••• •" + (selectedApplication.nin_last4 || "••••")}</strong><span>{selectedApplication.nin_last_viewed_at ? "Opened by an authorised reviewer" : "Not opened yet"}</span></div>
-                  <Button variant="secondary" busy={ninBusy} onClick={() => void revealNin(selectedApplication)}>{revealedNin?.id === selectedApplication.id ? "Refresh NIN" : "Open NIN"}</Button>
-                  {revealedNin?.id === selectedApplication.id ? <button className="hide-link" onClick={() => setRevealedNin(null)}>Hide NIN</button> : null}
+                  <div><small>IDENTITY CHECK</small><strong>NIN card / slip image</strong><span>The applicant uploads the card image instead of typing their NIN. Open the private preview below after its security scan clears.</span></div>
                 </div>
                 <div className="review-section-title">Uploaded identity documents</div>
                 <div className="evidence-review-list">
@@ -681,13 +655,13 @@ export default function App() {
                   {selectedApplication.phone_verified_at ? <div className="confirmed-line">✓ Contact confirmed {formatDate(selectedApplication.phone_verified_at)}</div> : <Button variant="secondary" busy={reviewBusy} onClick={() => void confirmContact(selectedApplication)}>I have contacted this applicant</Button>}
                 </div>
                 <div className="review-gates">
-                  <span className={selectedApplication.nin_last_viewed_at || revealedNin?.id === selectedApplication.id ? "done" : ""}>1. NIN opened</span>
+                  <span className={(selectedApplication.evidence ?? []).some((item) => item.kind === "identity_front" && item.scan_state === "clean" && item.review_state === "accepted") ? "done" : ""}>1. NIN image accepted</span>
                   <span className={selectedApplication.phone_verified_at ? "done" : ""}>2. Contact confirmed</span>
                 </div>
                 <div className="decision-row">
                   <Button variant="danger" disabled={reviewBusy} onClick={() => void decideApplication(selectedApplication, "rejected")}>Reject</Button>
                   <Button variant="secondary" disabled={reviewBusy} onClick={() => void decideApplication(selectedApplication, "more_information_required")}>Request information</Button>
-                  <Button disabled={reviewBusy || Boolean(evidenceBusyId) || !(selectedApplication.nin_last_viewed_at || revealedNin?.id === selectedApplication.id) || !selectedApplication.phone_verified_at || !(selectedApplication.evidence ?? []).some((item) => item.kind === "identity_front" && item.scan_state === "clean" && item.review_state === "accepted")} busy={reviewBusy} onClick={() => void decideApplication(selectedApplication, "approved")}>Approve helper</Button>
+                  <Button disabled={reviewBusy || Boolean(evidenceBusyId) || !selectedApplication.phone_verified_at || !(selectedApplication.evidence ?? []).some((item) => item.kind === "identity_front" && item.scan_state === "clean" && item.review_state === "accepted")} busy={reviewBusy} onClick={() => void decideApplication(selectedApplication, "approved")}>Approve helper</Button>
                 </div>
               </> : <Empty title="Choose an application" detail="Select a helper from the queue to start a manual review." />}
             </div>
