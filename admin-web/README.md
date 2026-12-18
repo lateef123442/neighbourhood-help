@@ -38,12 +38,12 @@ Deploy `dist/` to a protected staff-only static host after build and role testin
 ## Deploy on Vercel
 
 1. In Vercel, choose **Add New → Project** and import `lateef123442/neighbourhood-help` from GitHub.
-2. Set **Root Directory** to `admin-web` (not the repository root, `backend`, or the mobile app folder).
+2. Set **Root Directory** to `admin-web` (not the repository root, `backend`, or the mobile app folder). Set the Vercel **Production Branch** to `redesign/match-pdf`, because that is where the current admin portal work is committed.
 3. Keep the framework as **Vite**. The included `vercel.json` sets `npm install`, `npm run build`, and the `dist` output directory.
 4. Add these Production environment variables in the project settings:
    - `VITE_SUPABASE_URL` = `https://czfkfufhpigdxgaooaua.supabase.co`
    - `VITE_SUPABASE_PUBLISHABLE_KEY` = the Supabase project's publishable key (or its legacy anon public key if that is what the project exposes).
-5. Deploy. After Vercel gives you a domain, add that exact HTTPS URL to Supabase Authentication → URL Configuration as the Site URL and an allowed Redirect URL. Add the Vercel preview URL pattern only if you intend to test preview deployments.
+5. Deploy. After Vercel gives you a domain, add that exact HTTPS URL to Supabase Authentication → URL Configuration → Additional Redirect URLs (for example `https://your-admin-project.vercel.app/**`). Keep the existing Site URL and the mobile redirect `neighbourhoodhelp://auth/callback`; do not replace the mobile app callback with the Vercel URL. Add the Vercel preview URL pattern only if you intend to test preview deployments.
 6. Open the deployed URL and sign in with an existing active account that has `verification_reviewer` or `operations_admin`. There is no public staff registration. The backend checks the role again for every protected action.
 
 Only the Supabase URL and publishable/anon public key belong in Vercel's `VITE_` variables. **Never** add `SUPABASE_SERVICE_ROLE_KEY`, a database password or any server secret to Vercel's browser environment.
