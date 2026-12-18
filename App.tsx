@@ -1252,18 +1252,16 @@ function NativeApp() {
     catch (error) { Alert.alert("Decision not saved", error instanceof Error ? error.message : "The server rejected this decision."); }
   };
 
-  const saveHelperApplication = async (application: HelperApplicationDraft, identityNumber: string, ninImageUri: string, additionalDocumentUri?: string): Promise<string> => {
+  const saveHelperApplication = async (application: HelperApplicationDraft, ninImageUri: string, additionalDocumentUri?: string): Promise<string> => {
     const profile = await getCurrentAuthProfile();
     if (!profile) throw new Error("Sign in or create a customer account and verify your email before applying. Your application has not been saved.");
     if (profile.email.trim().toLowerCase() !== application.email.trim().toLowerCase()) {
       throw new Error("The application email must match the signed-in account email.");
     }
-    if (!/^\d{11}$/.test(identityNumber)) throw new Error("Enter the 11-digit NIN so our reviewer can match it to your uploaded NIN image.");
     const saved = await submitHelperApplication({
       fullName: application.fullName,
       phone: application.phone,
       whatsapp: application.whatsappPhone || application.phone,
-      ninNumber: identityNumber,
       services: application.services,
       areas: application.areas,
       available: application.available,
@@ -1302,8 +1300,8 @@ function NativeApp() {
     }
   };
 
-  const submitSignedInHelperApplication = async (application: HelperApplicationDraft, identityNumber: string, ninImageUri: string, additionalDocumentUri?: string) => {
-    await saveHelperApplication(application, identityNumber, ninImageUri, additionalDocumentUri);
+  const submitSignedInHelperApplication = async (application: HelperApplicationDraft, ninImageUri: string, additionalDocumentUri?: string) => {
+    await saveHelperApplication(application, ninImageUri, additionalDocumentUri);
     setView("application-status");
     Alert.alert(
       "Application received",
@@ -2931,7 +2929,7 @@ function OperationsPreviewScreen({ section, onSectionChange, requests, applicati
 function HelperApplicationEditScreen({ application, onBack, onSubmit }: {
   application: HelperApplicationDraft;
   onBack: () => void;
-  onSubmit: (next: HelperApplicationDraft, ninNumber: string, ninImageUri: string, additionalDocumentUri?: string) => Promise<void>;
+  onSubmit: (next: HelperApplicationDraft, ninImageUri: string, additionalDocumentUri?: string) => Promise<void>;
 }) {
   const [step, setStep] = useState(0);
   const [fullName, setFullName] = useState(application.fullName);
@@ -2942,7 +2940,6 @@ function HelperApplicationEditScreen({ application, onBack, onSubmit }: {
   const [areas, setAreas] = useState(application.areas);
   const [available, setAvailable] = useState(application.available);
   const [consent, setConsent] = useState(application.verificationConsent);
-  const [ninNumber, setNinNumber] = useState("");
   const [ninImageUri, setNinImageUri] = useState<string | null>(null);
   const [additionalDocumentUri, setAdditionalDocumentUri] = useState<string | null>(null);
   const [existingEvidence, setExistingEvidence] = useState<Array<{ kind: string; review_state?: string; scan_state?: string }>>([]);
@@ -3029,7 +3026,6 @@ function HelperApplicationEditScreen({ application, onBack, onSubmit }: {
       setPhone(normalizePhone(phone)); setWhatsappPhone(normalizePhone(whatsappPhone));
     }
     if (step === 1) {
-      if (!/^\d{11}$/.test(ninNumber)) { setFormError("Enter the 11 digits printed on your National Identification Number slip or card."); return; }
       if (!ninImageUri && !hasUsableNinEvidence) { setFormError("Upload a clear photo of your NIN card before continuing."); return; }
     }
     if (step === 2 && !services.length) { setFormError("Choose at least one service you can confidently provide."); return; }
@@ -3044,7 +3040,7 @@ function HelperApplicationEditScreen({ application, onBack, onSubmit }: {
         phone: normalizePhone(phone), whatsappPhone: normalizePhone(whatsappPhone),
         services, areas, available, verificationConsent: true,
         status: "pending", submittedAt: new Date().toISOString(),
-      }, ninNumber, ninImageUri ?? "", additionalDocumentUri ?? undefined)
+      }, ninImageUri ?? "", additionalDocumentUri ?? undefined)
         .catch((error) => setFormError(error instanceof Error ? error.message : "Your application could not be submitted. Please try again."))
         .finally(() => setSubmitting(false));
     }
@@ -3108,12 +3104,10 @@ function HelperApplicationEditScreen({ application, onBack, onSubmit }: {
         <Text style={styles.formSubtitle}>We need your NIN details and a clear image of your NIN card or slip for a manual identity review.</Text>
         <View style={styles.helperWizardPrivacy}><Ionicons name="shield-checkmark" size={20} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.helperWizardPrivacyTitle}>Private identity review</Text><Text style={styles.helperWizardPrivacyText}>Your NIN details and document are uploaded through a private verification service. They are not shown on your public helper profile.</Text></View></View>
         <View style={styles.helperWizardSectionCard}>
-          <Text style={styles.helperWizardSectionTitle}>NIN number</Text>
-          <Text style={styles.inputLabel}>11-digit National Identification Number</Text>
-          <TextInput accessibilityLabel="11-digit National Identification Number" value={ninNumber} editable={!approved} onChangeText={(value) => setNinNumber(value.replace(/\D/g, "").slice(0, 11))} keyboardType="number-pad" style={styles.textInput} placeholder="Enter the 11 digits" placeholderTextColor={C.subtle} />
-          <Text style={styles.smallMuted}>This number is encrypted for authorised manual review. We do not ask for a selfie or face scan.</Text>
+          <Text style={styles.helperWizardSectionTitle}>Your NIN card or slip</Text>
+          <Text style={styles.smallMuted}>You do not need to type your NIN. Upload a clear image so an authorised reviewer can check it privately after the security scan.</Text>
         </View>
-        {uploadCard("NIN card / slip image", "Take a clear photo of the front of your NIN card or slip. Make sure the details are readable.", ninImageUri, "nin", true, hasUsableNinEvidence)}
+        {uploadCard("NIN card / slip image", "Required. Take a clear photo of the front of your NIN card or slip. Make sure every detail is readable.", ninImageUri, "nin", true, hasUsableNinEvidence)}
         {uploadCard("Additional document", "Optional. Add another relevant document or the reverse of your NIN card if the team may need it.", additionalDocumentUri, "additional", false, hasUsableAdditionalEvidence)}
         <Text style={styles.formFootnote}>No profile selfie, face photo or animal photo is required.</Text>
       </> : null}
