@@ -8,7 +8,7 @@ The connected Supabase project currently has two customer-role assignments and n
 
 ## Available least-privilege roles
 
-- `verification_reviewer`: inspect helper identity applications, open typed NIN through the audited reveal flow, view scan-cleared NIN images through temporary private links, record image accept/reject decisions, verify call/WhatsApp contact and make the final helper decision.
+- `verification_reviewer`: inspect helper identity applications, open uploaded NIN-card image through the audited reveal flow, view scan-cleared NIN images through temporary private links, record image accept/reject decisions, verify call/WhatsApp contact and make the final helper decision.
 - `support_agent`: access the permitted complaint/support queue and respond to cases.
 - `operations_admin`: platform-wide operations, service/area administration and broader support access, including helper review. Assign only to a person trusted with platform-wide authority.
 
@@ -49,4 +49,9 @@ After deployment, sign in using the designated staff account. The backend rechec
 
 ## Helper document review safety
 
-The private ClamAV scanner must be deployed and healthy before new document uploads can be reviewed. The portal only receives a temporary, application-scoped viewing link for malware-scan-clean, pending evidence. Reviewers separately accept/reject the NIN image. Final approval additionally requires audited typed-NIN inspection and call/WhatsApp contact confirmation. The optional additional document is not a requirement for approval.
+The private ClamAV scanner must be deployed and healthy before new document uploads can be reviewed. The portal only receives a temporary, application-scoped viewing link for malware-scan-clean, pending evidence. Reviewers separately accept/reject the NIN image. Final approval additionally requires audited NIN-card image inspection and call/WhatsApp contact confirmation. The optional additional document is not a requirement for approval.
+
+
+## Applicant identity entry (updated 18 December 2026)
+
+Applicants do not type their NIN into the app. They upload a clear front image of the NIN card/slip. An additional supporting document image is optional. The required image is private, quarantined until a malware scan passes, then opened through a short-lived reviewer link for a separate accept/reject decision. Contact confirmation is performed separately. No selfie or profile photo is required.
