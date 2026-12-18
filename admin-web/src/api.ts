@@ -98,7 +98,8 @@ export type HelperApplication = {
   status: string;
   full_name: string;
   email: string;
-  phone_e164: string;
+  phone_e164: string | null;
+  whatsapp_e164?: string | null;
   review_due_at?: string | null;
   submitted_at?: string | null;
   availability_preference: boolean;

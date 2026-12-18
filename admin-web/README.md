@@ -34,6 +34,20 @@ npm run dev
 
 Deploy `dist/` to a protected staff-only static host after build and role testing. Add the hosted origin to Supabase Auth redirect/site URL settings.
 
+
+## Deploy on Vercel
+
+1. In Vercel, choose **Add New → Project** and import `lateef123442/neighbourhood-help` from GitHub.
+2. Set **Root Directory** to `admin-web` (not the repository root, `backend`, or the mobile app folder).
+3. Keep the framework as **Vite**. The included `vercel.json` sets `npm install`, `npm run build`, and the `dist` output directory.
+4. Add these Production environment variables in the project settings:
+   - `VITE_SUPABASE_URL` = `https://czfkfufhpigdxgaooaua.supabase.co`
+   - `VITE_SUPABASE_PUBLISHABLE_KEY` = the Supabase project's publishable key (or its legacy anon public key if that is what the project exposes).
+5. Deploy. After Vercel gives you a domain, add that exact HTTPS URL to Supabase Authentication → URL Configuration as the Site URL and an allowed Redirect URL. Add the Vercel preview URL pattern only if you intend to test preview deployments.
+6. Open the deployed URL and sign in with an existing active account that has `verification_reviewer` or `operations_admin`. There is no public staff registration. The backend checks the role again for every protected action.
+
+Only the Supabase URL and publishable/anon public key belong in Vercel's `VITE_` variables. **Never** add `SUPABASE_SERVICE_ROLE_KEY`, a database password or any server secret to Vercel's browser environment.
+
 ## Staff roles
 
 See [`../docs/ADMIN_ACCESS_SETUP.md`](../docs/ADMIN_ACCESS_SETUP.md). `verification_reviewer` is sufficient for helper identity review; `support_agent` is for support; `operations_admin` is platform-wide. A trusted project owner must assign roles explicitly. There is no role-management UI.
@@ -41,7 +55,7 @@ See [`../docs/ADMIN_ACCESS_SETUP.md`](../docs/ADMIN_ACCESS_SETUP.md). `verificat
 ## Private evidence and tracking
 
 - Applicants do not type NIN digits. The portal only opens the private uploaded image through a short-lived signed link; it does not reveal a stored typed NIN.
-- NIN-card evidence remains in a private bucket. A short-lived signed image URL is returned only for clean, pending evidence belonging to an application in the current review queue.
+- NIN-card evidence remains in a private bucket. A short-lived signed image URL is returned only for pending evidence belonging to an application in the current authorised review queue.
 - GPS history is tied to a service request and explicit helper consent; the portal does not silently start tracking or claim background tracking.
 - Completion codes are never exposed to staff or helpers.
 - Payment screens show provider records/status. Live checkout requires a verified Paystack Test-mode transaction before production; automated refunds/transfers are not enabled.

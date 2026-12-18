@@ -18,6 +18,13 @@ function initials(value?: string) {
   return (value ?? "NH").trim().split(/s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "NH";
 }
 
+function applicantWhatsAppUrl(application: HelperApplication) {
+  const digits = cleanPhone(application.whatsapp_e164);
+  if (!digits) return null;
+  const message = `Hello ${application.full_name}, this is Neighbourhood Help. We are contacting you about your helper application. Please reply here if you need to update any details.`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
 function statusTone(value?: string) {
   const normalized = (value ?? "").toLowerCase();
   if (["completed", "captured", "paid", "approved", "resolved", "verified", "succeeded"].includes(normalized)) return "good";
@@ -551,7 +558,7 @@ export default function App() {
         </section> : null}
 
         {tab === "helpers" && capabilities.reviewer ? <section className="page-stack">
-          <div className="section-intro"><div><span className="eyebrow">TRUST & SAFETY</span><h2>Review helper applications</h2><p className="muted">Manually inspect the submitted NIN, contact the applicant and record your decision.</p></div><span className="review-count">{applications.length} waiting</span></div>
+          <div className="section-intro"><div><span className="eyebrow">TRUST & SAFETY</span><h2>Review helper applications</h2><p className="muted">Open the uploaded NIN image, contact the applicant by email, phone or WhatsApp if needed, then record your decision.</p></div><span className="review-count">{applications.length} waiting</span></div>
           <div className="review-layout">
             <div className="panel review-list">
               <div className="panel-heading"><div><h3>Review queue</h3><p>Pending manual identity checks</p></div><button className="icon-button" onClick={() => void loadReviews()} title="Refresh queue">↻</button></div>
@@ -565,9 +572,19 @@ export default function App() {
                 <div className="detail-heading"><div><span className="eyebrow">HELPER APPLICATION</span><h3>{selectedApplication.full_name}</h3><p>{selectedApplication.email}</p></div><Pill value={selectedApplication.status} /></div>
                 <div className="review-section-title">Contact details</div>
                 <div className="detail-grid">
+                  <Detail label="Email address" value={selectedApplication.email} />
                   <Detail label="Phone number" value={selectedApplication.phone_e164} />
+                  <Detail label="WhatsApp number" value={selectedApplication.whatsapp_e164 || "Not provided"} />
                   <Detail label="Review target" value={formatDate(selectedApplication.review_due_at)} />
                   <Detail label="Submitted" value={formatDate(selectedApplication.submitted_at)} />
+                </div>
+                <div className="contact-card">
+                  <div><strong>Contact the applicant</strong><p>Use these direct links if you need to ask for a correction, missing detail or another document.</p></div>
+                  <div className="contact-actions">
+                    {selectedApplication.email ? <a className="button secondary" href={`mailto:${selectedApplication.email}?subject=${encodeURIComponent("Neighbourhood Help helper application")}`}>Email applicant</a> : <span className="button secondary" aria-disabled="true">No email</span>}
+                    {selectedApplication.phone_e164 ? <a className="button secondary" href={`tel:${selectedApplication.phone_e164}`}>Call applicant</a> : <span className="button secondary" aria-disabled="true">No phone</span>}
+                    {applicantWhatsAppUrl(selectedApplication) ? <a className="button primary" href={applicantWhatsAppUrl(selectedApplication) ?? undefined} target="_blank" rel="noopener noreferrer">WhatsApp applicant ↗</a> : <span className="button secondary" aria-disabled="true">No WhatsApp</span>}
+                  </div>
                 </div>
                 <div className="review-section-title">Identity check</div>
                 <div className="nin-card">
@@ -716,7 +733,7 @@ function Metric({ icon, label, value, detail, tone }: { icon: string; label: str
   return <div className="metric-card"><span className={"metric-icon " + tone}>{icon}</span><span className="metric-label">{label}</span><strong className="metric-value">{value}</strong><small>{detail}</small></div>;
 }
 
-function Detail({ label, value }: { label: string; value: string }) {
+function Detail({ label, value }: { label: string; value: string | null | undefined }) {
   return <div className="detail-cell"><small>{label}</small><strong>{value || "—"}</strong></div>;
 }
 
