@@ -36,7 +36,6 @@ export interface HelperApplicationDraft {
   email: string;
   phone: string;
   whatsappPhone: string;
-  ninLast4?: string;
   manualNinStatus?: string;
   reviewDueAt?: string | null;
   phoneVerifiedAt?: string | null;
