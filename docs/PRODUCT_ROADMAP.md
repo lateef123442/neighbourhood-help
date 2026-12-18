@@ -28,7 +28,7 @@ The live helper onboarding editor is a five-step wizard:
 4. Work neighbourhoods and availability preference.
 5. Application review, consent and submission.
 
-The mobile app does not request a selfie, profile image or animal photo. This is an identity-review flow, not face matching. A typed NIN is encrypted for manual reviewer inspection. The image goes to private signed storage and remains quarantined until a private ClamAV worker reports it clean. An authorised reviewer can then view it via a short-lived link and accept/reject it. Approval requires the typed NIN to have been opened in the audited review flow, contact confirmation, and the required NIN image to be scan-clean and accepted. The optional supporting document is not part of the approval gate.
+The mobile app does not request a selfie, profile image or animal photo. This is an identity-review flow, not face matching. A applicant-submitted NIN digits are not collected; reviewer inspects the private NIN-card image after its scan. The image goes to private signed storage and remains quarantined until a private ClamAV worker reports it clean. An authorised reviewer can then view it via a short-lived link and accept/reject it. Approval requires the NIN-card image to have been accepted in the audited review flow, contact confirmation, and the required NIN image to be scan-clean and accepted. The optional supporting document is not part of the approval gate.
 
 After approval, the helper profile/services/areas become approved and the helper is left offline until they choose to go online. The server continues to check service, area, phone, approval, fresh location, working-hours and capacity eligibility at matching time.
 
@@ -61,3 +61,8 @@ The portal source is not yet deployed to a verified staff-only URL. The live pro
 ## Explicitly not production-ready
 
 No claim should be made that the scanner is deployed, helpers can be reviewed by staff, Google OAuth/SMTP/push/Paystack are fully working, refunds/payouts are active, background tracking is available or the app is production-ready until each corresponding provider/operational/device gate has been verified. A successful TypeScript check or APK build alone is not a launch sign-off.
+
+
+## Applicant identity entry (updated 18 December 2026)
+
+Applicants do not type their NIN into the app. They upload a clear front image of the NIN card/slip. An additional supporting document image is optional. The required image is private, quarantined until a malware scan passes, then opened through a short-lived reviewer link for a separate accept/reject decision. Contact confirmation is performed separately. No selfie or profile photo is required.
