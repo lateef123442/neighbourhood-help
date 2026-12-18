@@ -49,14 +49,13 @@ function mapRemoteHelperApplication(remote: {
   full_name: string; phone_e164: string; whatsapp_e164?: string | null;
   services: string[]; areas: string[]; availability_preference: boolean;
   submitted_at?: string | null; status: string;
-  manual_nin_status?: string | null; review_due_at?: string | null; phone_verified_at?: string | null;
+  manual_nin_status?: string | null; review_due_at?: string | null;
 }, email: string, evidence: HelperEvidenceStatus[] = []): HelperApplicationDraft {
   return {
     fullName: remote.full_name, email, phone: remote.phone_e164,
     whatsappPhone: remote.whatsapp_e164 ?? remote.phone_e164,
     manualNinStatus: remote.manual_nin_status ?? "pending",
     reviewDueAt: remote.review_due_at ?? null,
-    phoneVerifiedAt: remote.phone_verified_at ?? null,
     services: remote.services ?? [], areas: remote.areas ?? [],
     available: remote.availability_preference, verificationConsent: true,
     status: "pending", submittedAt: remote.submitted_at ?? new Date().toISOString(),
@@ -2076,7 +2075,7 @@ function NativeApp() {
   const helperHome = () => {
     if (helperSessionStatus === "loading" || helperSessionStatus === "unknown") return <View style={styles.flex}><BackHeader title="Helper workspace" onBack={goBack} /><View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Checking your helper approval and live job access…</Text></View></View>;
     if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" helperName={displayPersonName(state.helperApplication?.fullName || state.customerName)} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onAvailability={changeHelperAvailability} onRespond={handleHelperOffer} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
-    if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="Helper workspace" onBack={goBack} /><View style={styles.subPageContent}><View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Live helper access is protected by identity, profile and phone verification.</Text></View><Text style={styles.formTitle}>Not ready for live jobs yet</Text><Text style={styles.formSubtitle}>{helperSessionMessage || "Your helper account has not passed all required checks."}</Text><AppButton label="Check again" icon="refresh-outline" onPress={() => { void refreshLiveHelperWork(); }} /><AppButton label="View helper application" variant="secondary" onPress={() => setView(state.helperApplication ? "application-status" : "helper-application-edit")} /></View></View>;
+    if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="Helper workspace" onBack={goBack} /><View style={styles.subPageContent}><View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Live helper access is available after an admin approves your NIN-card image and helper application.</Text></View><Text style={styles.formTitle}>Not ready for live jobs yet</Text><Text style={styles.formSubtitle}>{helperSessionMessage || "Your helper account has not passed all required checks."}</Text><AppButton label="Check again" icon="refresh-outline" onPress={() => { void refreshLiveHelperWork(); }} /><AppButton label="View helper application" variant="secondary" onPress={() => setView(state.helperApplication ? "application-status" : "helper-application-edit")} /></View></View>;
     const jobs = state.requests.filter((item) => item.helperId === currentHelper.id && !["completed", "cancelled"].includes(item.status));
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
@@ -2109,7 +2108,7 @@ function NativeApp() {
     if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="Available requests" onBack={goBack} /><View style={styles.subPageContent}><Text style={styles.formTitle}>Live offers unavailable</Text><Text style={styles.formSubtitle}>{helperSessionMessage}</Text><AppButton label="Refresh eligibility" onPress={() => { void refreshLiveHelperWork(); }} /></View></View>;
     return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
       <View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>DEMO PREVIEW · These sample requests are stored on this device. They are not live customer assignments.</Text></View>
-      <ScreenHeading title="Available requests" subtitle="Sample requests are shown for exploring the helper workflow. Live offers require a verified helper account." />
+      <ScreenHeading title="Available requests" subtitle="Sample requests are shown for exploring the helper workflow. Live offers require an admin-approved helper account." />
       {!state.helperOnline ? <EmptyState icon="pause-circle-outline" title="You're offline" detail="Turn your availability on from the Home tab." /> : eligibleRequests.length ? eligibleRequests.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "requests")} />) : <EmptyState icon="search-outline" title="No matching requests yet" detail="New requests appear when your service, area and capacity match." />}
     </ScrollView>;
   };
@@ -2182,12 +2181,12 @@ function NativeApp() {
     const isLiveBlocked = helperSessionStatus === "blocked";
     const displayName = displayPersonName(isLiveApproved ? (state.helperApplication?.fullName || state.customerName) : currentHelper.name, "Helper");
     const liveAvailability = remoteHelperWork?.availability_state;
-    const availabilityLabel = isLiveApproved ? (liveAvailability === "online" ? "Online and receiving eligible offers" : liveAvailability === "busy" ? "At active job capacity" : "Offline") : isLiveBlocked ? "Unavailable until verification is complete" : state.helperOnline ? "Demo preview · online" : "Demo preview · offline";
+    const availabilityLabel = isLiveApproved ? (liveAvailability === "online" ? "Online and receiving eligible offers" : liveAvailability === "busy" ? "At active job capacity" : "Offline") : isLiveBlocked ? "Unavailable until admin approval" : state.helperOnline ? "Demo preview · online" : "Demo preview · offline";
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <ScreenHeading title="Helper profile" subtitle="Your work profile and verification status." />
-        <View style={styles.profileCard}><Avatar initials={displayName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} /><View style={{ flex: 1 }}><Text style={styles.profileName}>{displayName}</Text><Text style={styles.rowSub}>{isLiveApproved ? (state.helperApplication?.services.map((id) => serviceFor(id).shortName).join(", ") || "Approved helper") : currentHelper.specialty}</Text><Text style={styles.memberLabel}>{isLiveApproved ? "LIVE VERIFIED HELPER" : isLiveBlocked ? "VERIFICATION REQUIRED" : "DEMO PROFILE ONLY"}</Text></View></View>
-        {isLiveApproved ? <View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Your live helper access has passed the server's manual NIN review, contact verification and approval checks.</Text></View> : <View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>{isLiveBlocked ? helperSessionMessage : "This is sample helper data only. It is not approved for real work."}</Text></View>}
+        <ScreenHeading title="Helper profile" subtitle="Your work profile and admin approval status." />
+        <View style={styles.profileCard}><Avatar initials={displayName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} /><View style={{ flex: 1 }}><Text style={styles.profileName}>{displayName}</Text><Text style={styles.rowSub}>{isLiveApproved ? (state.helperApplication?.services.map((id) => serviceFor(id).shortName).join(", ") || "Approved helper") : currentHelper.specialty}</Text><Text style={styles.memberLabel}>{isLiveApproved ? "APPROVED HELPER" : isLiveBlocked ? "APPROVAL REQUIRED" : "DEMO PROFILE ONLY"}</Text></View></View>
+        {isLiveApproved ? <View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Your helper access is active because an admin approved your NIN-card image and application.</Text></View> : <View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>{isLiveBlocked ? helperSessionMessage : "This is sample helper data only. It is not approved for real work."}</Text></View>}
         {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Application status" detail={state.helperApplication.remoteStatus?.replaceAll("_", " ") ?? "Local preview application"} onPress={openApplicationStatus} /> : null}
         <MenuRow icon="create-outline" title="Edit work profile" detail="The live helper profile is managed after reviewer approval." onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
         <MenuRow icon="briefcase-outline" title="Services" detail={isLiveApproved ? (state.helperApplication?.services.map((id) => serviceFor(id).shortName).join(", ") || "Approved services") : currentHelper.services.map((id) => serviceFor(id).shortName).join(", ")} onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />

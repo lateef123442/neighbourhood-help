@@ -258,7 +258,7 @@ export async function cancelCustomerRequest(requestId: string): Promise<void> {
 export interface RemoteHelperApplication {
   id: string; status: string; full_name: string; phone_e164: string;
   whatsapp_e164?: string | null; manual_nin_status?: string | null;
-  phone_verified_at?: string | null; review_due_at?: string | null;
+  review_due_at?: string | null;
   availability_preference: boolean; consent_version?: string; submitted_at?: string | null;
   reviewed_at?: string | null; decision_reason_code?: string | null;
   services: string[]; areas: string[]; evidence_count?: number; evidence_upload_enabled?: boolean;

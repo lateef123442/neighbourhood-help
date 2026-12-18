@@ -37,12 +37,10 @@ export interface HelperApplicationDraft {
   whatsappPhone: string;
   manualNinStatus?: string;
   reviewDueAt?: string | null;
-  phoneVerifiedAt?: string | null;
   services: string[];
   areas: string[];
   available: boolean;
   verificationConsent: boolean;
-  profilePhotoUri?: string;
   identityDocumentFrontUri?: string;
   identityDocumentBackUri?: string;
   status: "pending";
