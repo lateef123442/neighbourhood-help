@@ -6,9 +6,9 @@ A separate browser-based, role-gated staff workspace. The customer/helper produc
 
 - Supabase email/password staff sign-in; no public staff registration.
 - Role-aware operations, support and helper-review tabs.
-- Helper review queue with audited typed-NIN reveal and manual phone/WhatsApp contact confirmation.
+- Helper review queue with private NIN-card image review and manual phone/WhatsApp contact confirmation.
 - NIN-card and optional supporting-document evidence states. Reviewers can open an application-scoped, 120-second private image preview only after the malware scan is clean, then record a separate audited accept/reject decision.
-- Approval is blocked until the required NIN image has been scan-cleared and accepted, the typed NIN has been inspected and contact has been verified.
+- Approval is blocked until the required NIN image has been scan-cleared and accepted, the NIN-card image has been accepted and contact has been verified.
 - Complaints inbox, active-job monitoring, request-scoped GPS route history, payments/records and service/area management for authorised roles.
 
 The portal source is not a public customer website and is not yet deployed to a verified staff URL. The live project has no staff role currently assigned. Do not use it for real reviews until the scanner is deployed, an authorised staff role is assigned and the portal is hosted behind the intended access policy.
@@ -45,3 +45,8 @@ See [`../docs/ADMIN_ACCESS_SETUP.md`](../docs/ADMIN_ACCESS_SETUP.md). `verificat
 - GPS history is tied to a service request and explicit helper consent; the portal does not silently start tracking or claim background tracking.
 - Completion codes are never exposed to staff or helpers.
 - Payment screens show provider records/status. Live checkout requires a verified Paystack Test-mode transaction before production; automated refunds/transfers are not enabled.
+
+
+## Applicant identity entry (updated 18 December 2026)
+
+Applicants do not type their NIN into the app. They upload a clear front image of the NIN card/slip. An additional supporting document image is optional. The required image is private, quarantined until a malware scan passes, then opened through a short-lived reviewer link for a separate accept/reject decision. Contact confirmation is performed separately. No selfie or profile photo is required.
