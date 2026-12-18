@@ -7,7 +7,7 @@ export interface GeoPoint { latitude: number; longitude: number; accuracy?: numb
 export interface Service { id: string; name: string; shortName: string; description: string; icon: string; color: string; background: string; amountMinor?: number | null; currency?: string | null; }
 export interface Helper {
   id: string; name: string; initials: string; specialty: string; services: string[]; areas: string[];
-  approved: boolean; photoChecked: boolean; available: boolean; rating: number; completedJobs: number; maxActiveJobs: number;
+  approved: boolean; identityChecked: boolean; available: boolean; rating: number; completedJobs: number; maxActiveJobs: number;
 }
 export interface ServiceRequest {
   id: string; serviceId: string; taskTitle: string; description: string; area: string; address: string;
@@ -100,11 +100,11 @@ export function applyRemoteCatalogue(
 
 
 export const HELPERS: Helper[] = [
-  { id: "helper-kemi", name: "Kemi Adebayo", initials: "KA", specialty: "Home and errands helper", services: ["waste", "water", "market", "parcel"], areas: ["Yaba", "Surulere", "Gbagada"], approved: true, photoChecked: true, available: true, rating: 4.9, completedJobs: 184, maxActiveJobs: 4 },
-  { id: "helper-samuel", name: "Samuel Okeke", initials: "SO", specialty: "Home repair technician", services: ["plumbing", "electrical"], areas: ["Yaba", "Ikeja", "Surulere"], approved: true, photoChecked: true, available: true, rating: 4.8, completedJobs: 126, maxActiveJobs: 3 },
-  { id: "helper-ify", name: "Ifeoma Nwosu", initials: "IN", specialty: "Household essentials", services: ["water", "gas", "market"], areas: ["Yaba", "Gbagada", "Maryland"], approved: true, photoChecked: true, available: true, rating: 4.9, completedJobs: 207, maxActiveJobs: 4 },
-  { id: "helper-zainab", name: "Zainab Bello", initials: "ZB", specialty: "Cleaning and laundry", services: ["cleaning", "laundry"], areas: ["Yaba", "Surulere", "Ikeja"], approved: true, photoChecked: true, available: true, rating: 5.0, completedJobs: 93, maxActiveJobs: 3 },
-  { id: "helper-pending", name: "Chuka Eze", initials: "CE", specialty: "General errands", services: ["market", "parcel", "moving"], areas: ["Yaba", "Ikeja"], approved: false, photoChecked: false, available: true, rating: 0, completedJobs: 0, maxActiveJobs: 2 }
+  { id: "helper-kemi", name: "Kemi Adebayo", initials: "KA", specialty: "Home and errands helper", services: ["waste", "water", "market", "parcel"], areas: ["Yaba", "Surulere", "Gbagada"], approved: true, identityChecked: true, available: true, rating: 4.9, completedJobs: 184, maxActiveJobs: 4 },
+  { id: "helper-samuel", name: "Samuel Okeke", initials: "SO", specialty: "Home repair technician", services: ["plumbing", "electrical"], areas: ["Yaba", "Ikeja", "Surulere"], approved: true, identityChecked: true, available: true, rating: 4.8, completedJobs: 126, maxActiveJobs: 3 },
+  { id: "helper-ify", name: "Ifeoma Nwosu", initials: "IN", specialty: "Household essentials", services: ["water", "gas", "market"], areas: ["Yaba", "Gbagada", "Maryland"], approved: true, identityChecked: true, available: true, rating: 4.9, completedJobs: 207, maxActiveJobs: 4 },
+  { id: "helper-zainab", name: "Zainab Bello", initials: "ZB", specialty: "Cleaning and laundry", services: ["cleaning", "laundry"], areas: ["Yaba", "Surulere", "Ikeja"], approved: true, identityChecked: true, available: true, rating: 5.0, completedJobs: 93, maxActiveJobs: 3 },
+  { id: "helper-pending", name: "Chuka Eze", initials: "CE", specialty: "General errands", services: ["market", "parcel", "moving"], areas: ["Yaba", "Ikeja"], approved: false, identityChecked: false, available: true, rating: 0, completedJobs: 0, maxActiveJobs: 2 }
 ];
 
 export const INITIAL_STATE: AppState = {
@@ -148,7 +148,7 @@ export const INITIAL_STATE: AppState = {
 };
 
 export function helperCanReceiveRequest(helper: Helper, request: ServiceRequest, activeJobs: number): boolean {
-  return helper.approved && helper.photoChecked && helper.available && activeJobs < helper.maxActiveJobs
+  return helper.approved && helper.identityChecked && helper.available && activeJobs < helper.maxActiveJobs
     && helper.services.includes(request.serviceId) && helper.areas.includes(request.area);
 }
 
