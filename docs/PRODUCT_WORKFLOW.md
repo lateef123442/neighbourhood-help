@@ -1,48 +1,50 @@
 # Product workflow specification
 
+## Account types and sign-up
+
+A person creates one Neighbourhood Help account and chooses how they intend to use it:
+
+- **Customer:** request nearby services, manage addresses, follow requests and confirm completed work.
+- **Helper:** apply to offer services in a local coverage area. A helper selection does not grant job access; server-side approval and eligibility checks remain mandatory.
+
+Account creation is deliberately short and guided. Customer onboarding explains location permission and shows the detected location before account creation completes. Email confirmation and password reset depend on working Supabase Auth email delivery.
+
 ## Customer request
-Required: service category, neighbourhood, task description, customer contact and request intent.
-Optional: task photos, access instructions, preferred date/window and recurrence schedule.
-The request screen does not show provider bids, an estimated arrival time or an estimated price.
+
+The customer chooses an available service, describes the task, provides a service location and selects an ASAP or scheduled window. The app creates the request through an authenticated backend workflow. The app must not invent a helper, ETA, price or payment result. The backend owns request validation, matching, price negotiation, assignment and request-state transitions.
 
 ## Automatic matching
-Eligible provider query:
-- helper is approved and not suspended
-- helper has verified phone and required identity/photo checks
-- helper is enabled for requested service
-- helper covers the customer's selected service area
-- helper is currently available and has capacity
-- helper meets any service-specific qualification policy
 
-Ranking can consider proximity, accepted/completed-job ratio, customer feedback, cancellation rate and workload. Use configurable weights and avoid always assigning the same top-ranked helper. Offer the request to one eligible helper at a time. Use an assignment-offer expiry, retry/fallback and a clear no-helper-available state. Never show fake availability.
+The server considers only helpers who have an active account, the helper role, approved helper profile, accepted identity checks, verified phone, approved service and area, available status, fresh location, valid working-hours window and remaining capacity. Offer expiry and atomic acceptance are server-authoritative.
 
-## Assignment and customer view
-On acceptance, assign the helper transactionally and send the customer the helper's verified profile and contact/task details. Keep internal matching signals private. Do not display a made-up ETA or estimated price.
+## Assignment, service and completion
 
-## Completion and payment
-- Payment provider integration is required; do not store card credentials.
-- Customer sees the final payable amount and authorises payment at the relevant confirmation point before the task begins.
-- Once task work has started, issue a secure one-time completion code to the customer's account.
-- The helper does not see the completion code before the customer provides it.
-- Verify code server-side with task binding, expiry, maximum attempts, single use and replay protection.
-- Only successful code verification can move the task into completed state and trigger payment release/payout logic.
-- Use payment webhooks as the source of truth for settlement and payout status.
+The customer sees assigned helper details and request updates. Request-linked chat and foreground location are visible only to the customer and assigned helper. The customer-only completion code is created server-side and never displayed in helper screens. A job reaches completed state only after the helper marks the work ready and the customer confirms using the private code.
 
 ## Helper verification lifecycle
-pending -> submitted -> under_review -> approved | rejected | needs_more_information.
-An approved helper can later become suspended. Every change is audited. Profile photo should be checked against a live selfie; check identity and phone ownership; validate neighbourhood/service area; require qualifications where appropriate. Store only data required for the checks and define retention/deletion rules.
 
-## Recurrence
-A recurring schedule is a template. When due, it creates a normal service request and runs standard matching. If no helper is available, notify the customer and offer retry/reschedule; do not silently mark a service as fulfilled. Support pause, skip-next, edit and cancel.
+1. **Contact:** full legal name, email, phone and WhatsApp number.
+2. **Identity number:** enter the 11-digit NIN for encrypted manual review.
+3. **Required NIN evidence:** upload a clear image of the NIN card or slip. The mobile UI does not request a selfie, profile photograph or animal photograph.
+4. **Optional supporting evidence:** a second relevant document may be attached, but it is not required for the application.
+5. **Skills and coverage:** select services and neighbourhoods; set availability preference.
+6. **Consent and submit:** the applicant consents to secure identity storage and manual contact/review.
+7. **Quarantine and scan:** evidence is stored in the private bucket, validated and held in quarantine until the private ClamAV scanner marks it clean. An upload is not approval.
+8. **Human evidence review:** an authorised reviewer opens a temporary signed image link and records accept/reject. Only malware-scan-clean evidence can be opened or accepted.
+9. **Manual identity/contact review:** the reviewer opens the encrypted typed NIN through the audited endpoint and calls or WhatsApps the applicant before marking contact verified.
+10. **Approval:** the server permits approval only when the typed NIN has been reviewed, contact is verified and the required NIN-card image is scan-clean and reviewer-accepted. The optional supporting document is not a gate.
+11. **Activation:** approval activates the helper role/profile, approved services and areas. The helper still chooses when to go online; matching checks all eligibility rules again.
 
-## Support
-Use a single support entry point linked to each task. Cases have status, category, assigned support agent, notes, attachments, audit history and escalation path. Support staff access must be role-based and logged.
+Rejected evidence or a request for more information leaves the helper unavailable until the applicant supplies acceptable information and an authorised reviewer completes the checks. No application or uploaded image alone equals approval.
+
+## Recurrence and support
+
+Recurring customer routines create ordinary service requests that pass through the same matching and safety rules. Support cases and messages are request-linked and role-restricted. Safety escalation, complaints and privacy requests must remain auditable.
+
+## Payment and payout
+
+Customer checkout uses server-side Paystack initialization and transaction verification. A request is marked paid only after trusted verification. The Paystack key must be confirmed as Test before a controlled test transaction. Refund automation, chargeback handling and helper transfers/payouts are not enabled merely because checkout endpoints exist.
 
 ## Non-functional requirements
-- Server-side authorisation for every customer/helper/admin action.
-- No user may access another user's private task details.
-- Rate limits for auth, code validation and request creation.
-- Idempotency for payment and request-creation endpoints.
-- Atomic transitions for matching, completion and payment.
-- Logs must not expose identity documents, secrets or completion codes.
-- Clear dispute, refund, cancellation, and provider-failure policies before launch.
+
+Private identity and location data must be access-controlled, audited, encrypted and retained only as long as required. No client-supplied role, price, approval or payment state is trusted. The scanner and reviewer role are prerequisites for real helper approval. Device QA, provider delivery, monitoring, backup/restore and security review are release gates.
