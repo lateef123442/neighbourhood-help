@@ -27,11 +27,11 @@ The customer sees assigned helper details and request updates. Request-linked ch
 2. **Required identity image:** upload a clear image of the front of the NIN card/slip. The applicant does not type NIN digits.
 
 3. **Optional supporting image:** upload one additional relevant document if available; it is not required.
-4. **Skills and coverage:** select services and neighbourhoods; set availability preference.
+4. **Skills and coverage:** select the services to provide, then type/select the neighbourhoods or towns where the helper is willing to work. Selected areas can be added or removed before submission. This is named work coverage, not a request for the helper’s current GPS location; set availability preference.
 5. **Submit:** the applicant consents to secure storage and admin review.
 6. **Private upload:** the server checks ownership, image format, size, file signature and checksum, then saves the image in the private evidence bucket. The images are marked pending for admin review.
 7. **Admin image review:** an authorised admin opens temporary private links for the NIN-card front image and optional supporting image.
-8. **One application decision:** after viewing the images and application details, the admin approves or rejects the whole application. No separate image accept/reject or contact-confirmation step is required.
+8. **One application decision:** the admin sees contact details, services, selected working neighbourhoods, availability preference and uploaded images, then approves or rejects the whole application. No separate image accept/reject or contact-confirmation step is required.
 9. **Approval:** approval activates the helper profile, services and areas. The helper remains offline until choosing to go online.
 
 

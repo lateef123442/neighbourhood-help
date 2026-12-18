@@ -558,12 +558,12 @@ export default function App() {
         </section> : null}
 
         {tab === "helpers" && capabilities.reviewer ? <section className="page-stack">
-          <div className="section-intro"><div><span className="eyebrow">TRUST & SAFETY</span><h2>Review helper applications</h2><p className="muted">Open the uploaded NIN image, contact the applicant by email, phone or WhatsApp if needed, then record your decision.</p></div><span className="review-count">{applications.length} waiting</span></div>
+          <div className="section-intro"><div><span className="eyebrow">TRUST & SAFETY</span><h2>Review helper applications</h2><p className="muted">Review the applicant’s NIN image, contact details, services, working neighbourhoods and availability before deciding.</p></div><span className="review-count">{applications.length} waiting</span></div>
           <div className="review-layout">
             <div className="panel review-list">
               <div className="panel-heading"><div><h3>Review queue</h3><p>Pending manual identity checks</p></div><button className="icon-button" onClick={() => void loadReviews()} title="Refresh queue">↻</button></div>
               {applications.map((application) => <button className={"review-list-item " + (selectedApplicationId === application.id ? "selected" : "")} key={application.id} onClick={() => { setSelectedApplicationId(application.id); }}>
-                <span className="avatar">{initials(application.full_name)}</span><span className="review-person"><strong>{application.full_name}</strong><small>{application.email}</small><small>Submitted {formatDate(application.submitted_at)}</small></span><span className="review-arrow">›</span>
+                <span className="avatar">{initials(application.full_name)}</span><span className="review-person"><strong>{application.full_name}</strong><small>{application.email}</small><small>{application.services.length} services · {application.areas.length} working areas</small><small>Submitted {formatDate(application.submitted_at)}</small></span><span className="review-arrow">›</span>
               </button>)}
               {!applications.length ? <Empty title="Review queue is clear" detail="New helper applications will appear here." /> : null}
             </div>
@@ -575,6 +575,7 @@ export default function App() {
                   <Detail label="Email address" value={selectedApplication.email} />
                   <Detail label="Phone number" value={selectedApplication.phone_e164} />
                   <Detail label="WhatsApp number" value={selectedApplication.whatsapp_e164 || "Not provided"} />
+                  <Detail label="Availability preference" value={selectedApplication.availability_preference ? "Available for work when approved" : "Prefers to stay offline"} />
                   <Detail label="Review target" value={formatDate(selectedApplication.review_due_at)} />
                   <Detail label="Submitted" value={formatDate(selectedApplication.submitted_at)} />
                 </div>
@@ -612,8 +613,11 @@ export default function App() {
                   })}
                   {!(selectedApplication.evidence ?? []).some((item) => item.kind === "identity_front" || item.kind === "identity_back") ? <p className="muted">No NIN card image or supporting document has been uploaded.</p> : null}
                 </div>
-                <div className="review-section-title">Services and neighbourhoods</div>
-                <div className="tag-list">{selectedApplication.services.map((service) => <span className="service-tag" key={service.id}>{service.name}</span>)}{selectedApplication.areas.map((area) => <span className="service-tag neutral-tag" key={area}>{area}</span>)}</div>
+                <div className="review-section-title">Services offered · {selectedApplication.services.length}</div>
+                <div className="tag-list">{selectedApplication.services.map((service) => <span className="service-tag" key={service.id}>{service.name}</span>)}{!selectedApplication.services.length ? <span className="muted">No services selected.</span> : null}</div>
+                <div className="review-section-title">Working neighbourhoods · {selectedApplication.areas.length}</div>
+                <p className="muted" style={{ padding: "0 20px", margin: "0 0 10px" }}>These are the places the applicant says they are willing to work. They are not the helper’s live/current GPS location.</p>
+                <div className="tag-list">{selectedApplication.areas.map((area) => <span className="service-tag neutral-tag" key={area}>⌖ {area}</span>)}{!selectedApplication.areas.length ? <span className="muted">No working neighbourhoods selected.</span> : null}</div>
                 <div className="review-section-title">Admin decision</div>
                 <p className="muted">Review the NIN-card image and the optional supporting document. Then approve or reject the complete helper application.</p>
                 <div className="decision-row">

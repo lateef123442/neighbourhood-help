@@ -6,7 +6,7 @@ A separate browser-based, role-gated staff workspace. The customer/helper produc
 
 - Supabase email/password staff sign-in; no public staff registration.
 - Role-aware operations, support and helper-review tabs.
-- Helper review queue with private NIN-card and optional supporting-image previews, followed by one application approve/reject decision.
+- Helper review queue showing contact details, availability preference, requested services and the working neighbourhoods selected by the applicant, with private NIN-card and optional supporting-image previews before one application approve/reject decision.
 - NIN-card and optional supporting-document uploads with private, application-scoped 120-second previews.
 - Approval requires the uploaded NIN-card front image and one admin application decision. The second supporting image is optional.
 - Complaints inbox, active-job monitoring, request-scoped GPS route history, payments/records and service/area management for authorised roles.
@@ -51,6 +51,8 @@ Only the Supabase URL and publishable/anon public key belong in Vercel's `VITE_`
 ## Staff roles
 
 See [`../docs/ADMIN_ACCESS_SETUP.md`](../docs/ADMIN_ACCESS_SETUP.md). `verification_reviewer` is sufficient for helper identity review; `support_agent` is for support; `operations_admin` is platform-wide. A trusted project owner must assign roles explicitly. There is no role-management UI.
+
+Working neighbourhoods are names the helper manually adds or selects in the application. They describe where the helper is willing to accept work, not the helper’s current GPS location. The staff review page lists those areas separately from the services offered.
 
 ## Private evidence and tracking
 

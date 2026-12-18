@@ -2886,8 +2886,6 @@ function HelperApplicationEditScreen({ application, onBack, onSubmit }: {
   const [existingEvidence, setExistingEvidence] = useState<Array<{ kind: string; review_state?: string }>>([]);
   const [submitting, setSubmitting] = useState(false);
   const [areaSearch, setAreaSearch] = useState("");
-  const [areaSearchBusy, setAreaSearchBusy] = useState(false);
-  const [resolvedAreaAddress, setResolvedAreaAddress] = useState("");
   const [areaSearchMessage, setAreaSearchMessage] = useState("");
   const [formError, setFormError] = useState("");
   const applicationDetailsLocked = ["submitted", "under_review"].includes(application.remoteStatus ?? "");
@@ -2933,29 +2931,24 @@ function HelperApplicationEditScreen({ application, onBack, onSubmit }: {
     }
   };
 
-  const addSearchedWorkLocation = async () => {
-    const query = areaSearch.trim();
-    if (!query) { setAreaSearchMessage("Enter a street, neighbourhood or city first."); return; }
-    setAreaSearchBusy(true); setAreaSearchMessage("");
-    try {
-      const lookupQuery = /\bnigeria\b/i.test(query) ? query : `${query}, Nigeria`;
-      const matches = await Location.geocodeAsync(lookupQuery);
-      if (!matches.length) { setAreaSearchMessage("We couldn't find that place. Try a nearby street or neighbourhood name."); return; }
-      const point = { latitude: matches[0].latitude, longitude: matches[0].longitude };
-      const places = await Location.reverseGeocodeAsync(point).catch(() => []);
-      const place = places[0];
-      const city = place?.city || place?.subregion || place?.region || "";
-      const neighbourhood = place?.district || place?.subregion || place?.name || city || query;
-      const areaLabel = [neighbourhood, city].filter((value, index, values) => Boolean(value) && values.indexOf(value) === index).join(", ") || query;
-      const fullAddress = [place?.name, place?.street, place?.district, place?.subregion, place?.city, place?.region, place?.country]
-        .filter((value, index, values): value is string => Boolean(value) && values.indexOf(value) === index).join(", ") || query;
-      setAreas((previous) => previous.includes(areaLabel) ? previous : [...previous, areaLabel]);
-      setResolvedAreaAddress(fullAddress);
-      setAreaSearchMessage("Location found and added to your work coverage.");
-      setAreaSearch("");
-    } catch {
-      setAreaSearchMessage("Location search is unavailable right now. Check your connection and try again.");
-    } finally { setAreaSearchBusy(false); }
+  const addWorkArea = () => {
+    const name = areaSearch.trim().replace(/\s+/g, " ");
+    if (name.length < 2) { setAreaSearchMessage("Enter a neighbourhood or town name."); return; }
+    if (name.length > 80) { setAreaSearchMessage("Keep each working area under 80 characters."); return; }
+    if (areas.some((area) => area.trim().toLowerCase() === name.toLowerCase())) {
+      setAreaSearchMessage("That working area is already on your list.");
+      return;
+    }
+    if (areas.length >= 30) { setAreaSearchMessage("You can add up to 30 working areas."); return; }
+    setAreas((previous) => [...previous, name]);
+    setAreaSearch("");
+    setAreaSearchMessage(name + " added to your working areas.");
+  };
+
+  const toggleWorkArea = (area: string) => {
+    setAreas((previous) => previous.some((item) => item.toLowerCase() === area.toLowerCase())
+      ? previous.filter((item) => item.toLowerCase() !== area.toLowerCase())
+      : previous.length < 30 ? [...previous, area] : previous);
   };
 
   const continueStep = () => {
@@ -3068,20 +3061,28 @@ function HelperApplicationEditScreen({ application, onBack, onSubmit }: {
       </> : null}
 
       {step === 3 ? <>
-        <Text style={styles.formTitle}>Where can you work?</Text>
-        <Text style={styles.formSubtitle}>Add the neighbourhoods you can reach reliably. Customers nearby can then be matched with you when you're approved.</Text>
+        <Text style={styles.formTitle}>Where are you willing to work?</Text>
+        <Text style={styles.formSubtitle}>Choose the neighbourhoods and towns where you can accept jobs. These are the places you are willing to work. This does not use your current GPS location.</Text>
         <View style={styles.helperWizardSectionCard}>
-          <Text style={styles.helperWizardSectionTitle}>Search a work location</Text>
-          <TextInput accessibilityLabel="Search work location" value={areaSearch} editable={!applicationDetailsLocked} onChangeText={setAreaSearch} onSubmitEditing={() => { void addSearchedWorkLocation(); }} returnKeyType="search" autoCapitalize="words" style={styles.textInput} placeholder="e.g. Ekosodin, Benin City" placeholderTextColor={C.subtle} />
-          <AppButton label={areaSearchBusy ? "Finding location…" : "Find and add this area"} icon="search-outline" variant="secondary" disabled={applicationDetailsLocked || areaSearchBusy || !areaSearch.trim()} onPress={() => { void addSearchedWorkLocation(); }} />
-          {resolvedAreaAddress ? <View style={styles.noticeBox}><Ionicons name="location-outline" size={18} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.cardTitle}>Location found</Text><Text style={styles.smallMuted}>{resolvedAreaAddress}</Text></View></View> : null}
+          <Text style={styles.helperWizardSectionTitle}>Add a working neighbourhood</Text>
+          <TextInput accessibilityLabel="Working neighbourhood or town" value={areaSearch} editable={!applicationDetailsLocked} onChangeText={(value) => { setAreaSearch(value); setAreaSearchMessage(""); }} onSubmitEditing={addWorkArea} returnKeyType="done" autoCapitalize="words" autoCorrect={false} maxLength={80} style={styles.textInput} placeholder="e.g. Ekosodin, Benin City" placeholderTextColor={C.subtle} />
+          <AppButton label="Add working area" icon="add-circle-outline" variant="secondary" disabled={applicationDetailsLocked || !areaSearch.trim() || areas.length >= 30} onPress={addWorkArea} />
           {areaSearchMessage ? <Text style={styles.smallMuted}>{areaSearchMessage}</Text> : null}
-          <Text style={styles.inputLabel}>Popular areas</Text>
+          <Text style={styles.inputLabel}>Suggested neighbourhoods</Text>
           <View style={styles.helperAreaGrid}>{SERVICE_AREAS.map((area) => {
-            const selected = areas.includes(area);
-            return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected, disabled: applicationDetailsLocked }} accessibilityLabel={area} key={area} disabled={applicationDetailsLocked} onPress={() => toggle(areas, area, setAreas)} style={[styles.helperAreaChip, selected && styles.helperAreaChipActive]}><Text style={[styles.helperAreaText, selected && styles.helperAreaTextActive]}>{area}</Text>{selected ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}</Pressable>;
+            const selected = areas.some((item) => item.toLowerCase() === area.toLowerCase());
+            return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected, disabled: applicationDetailsLocked }} accessibilityLabel={area} key={area} disabled={applicationDetailsLocked} onPress={() => toggleWorkArea(area)} style={[styles.helperAreaChip, selected && styles.helperAreaChipActive]}><Text style={[styles.helperAreaText, selected && styles.helperAreaTextActive]}>{area}</Text>{selected ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}</Pressable>;
           })}</View>
-          {areas.length ? <View style={styles.helperWizardSelection}><Ionicons name="checkmark-circle" size={17} color={C.primary} /><Text style={styles.smallMuted}>Your coverage: {areas.join(" · ")}</Text></View> : null}
+          <View style={{ height: 1, backgroundColor: C.line, marginVertical: 13 }} />
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 9 }}>
+            <Text style={styles.helperWizardSectionTitle}>Your selected working areas</Text>
+            <Text style={styles.smallMuted}>{areas.length}/30</Text>
+          </View>
+          {areas.length ? <View style={{ gap: 8 }}>{areas.map((area) => <View key={area.toLowerCase()} style={{ flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 }}>
+            <Ionicons name="business-outline" size={17} color={C.primary} />
+            <Text style={[styles.cardTitle, { flex: 1 }]}>{area}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${area}`} disabled={applicationDetailsLocked} onPress={() => { setAreas((previous) => previous.filter((item) => item.toLowerCase() !== area.toLowerCase())); setAreaSearchMessage(area + " removed from your working areas."); }} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 3, paddingLeft: 8 }}><Ionicons name="close-circle-outline" size={17} color={C.danger} /><Text style={{ color: C.danger, fontSize: 11, fontWeight: "700" }}>Remove</Text></Pressable>
+          </View>)}</View> : <Text style={styles.smallMuted}>No working areas selected yet. Add at least one neighbourhood or town.</Text>}
         </View>
         <View style={styles.helperApplicationAvailabilityCard}><View style={{ flex: 1 }}><Text style={styles.helperApplicationValueTitle}>Available for work</Text><Text style={styles.helperApplicationValueDetail}>This is your preference. You can turn availability on or off later.</Text></View><Switch accessibilityLabel="Available for work" value={available} disabled={applicationDetailsLocked} onValueChange={setAvailable} trackColor={{ false: C.line, true: C.primarySoft }} thumbColor={available ? C.primary : "#FFFFFF"} /></View>
       </> : null}
@@ -3099,7 +3100,7 @@ function HelperApplicationEditScreen({ application, onBack, onSubmit }: {
           <View style={styles.helperWizardReviewDivider} />
           <Text style={styles.helperWizardReviewHeading}>SERVICES</Text><Text style={styles.smallMuted}>{services.map((id) => SERVICES.find((service) => service.id === id)?.shortName ?? id).join(" · ") || "No services selected"}</Text>
           <View style={styles.helperWizardReviewDivider} />
-          <Text style={styles.helperWizardReviewHeading}>WORK AREAS</Text><Text style={styles.smallMuted}>{areas.join(" · ") || "No work areas selected"}</Text>
+          <Text style={styles.helperWizardReviewHeading}>WORKING NEIGHBOURHOODS</Text><Text style={styles.smallMuted}>{areas.join(" · ") || "No working areas selected"}</Text>
         </View>
         <View style={styles.helperWizardPrivacy}><Ionicons name="time-outline" size={20} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.helperWizardPrivacyTitle}>What happens after submission?</Text><Text style={styles.helperWizardPrivacyText}>Your application will show as pending review. An admin will open your NIN image and any optional supporting image, then approve or reject your application. Your helper profile remains hidden until approval.</Text></View></View>
         <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setConsent(!consent)} style={styles.helperApplicationConsentRow}><Ionicons name={consent ? "checkbox" : "square-outline"} size={22} color={consent ? C.primary : C.subtle} /><Text style={styles.helperApplicationConsentText}>I agree that Neighbourhood Help may securely store and manually review my NIN and uploaded document, and contact me by phone or WhatsApp. I understand that submitting an application does not mean I am approved.</Text></Pressable>
