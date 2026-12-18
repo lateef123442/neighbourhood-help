@@ -32,3 +32,19 @@
 .directory-pagination strong{color:#50675a;font-size:10px}
 .directory-pagination .button{min-height:32px;font-size:9px}
 @media(max-width:560px){.user-directory-toolbar{align-items:stretch;flex-direction:column}.user-search{min-width:0;max-width:none}.directory-pagination{align-items:flex-start;flex-direction:column}.directory-pagination>div{width:100%;justify-content:space-between}}
+
+/* Private helper identity evidence review */
+.evidence-review-list{display:grid;gap:10px;margin:0 0 18px}
+.evidence-review-item{display:grid;gap:12px;border:1px solid var(--line,#e2e8e3);border-radius:14px;padding:13px;background:var(--surface,#fff)}
+.evidence-review-main{display:flex;align-items:flex-start;gap:11px;min-width:0}
+.evidence-icon{display:grid;place-items:center;flex:0 0 36px;height:36px;border-radius:11px;background:#edf5ef;color:#0b5b45;font-size:18px;font-weight:800}
+.evidence-review-meta{display:grid;gap:4px;min-width:0}
+.evidence-review-meta strong{font-size:13px;color:var(--ink,#14231c)}
+.evidence-review-meta small{font-size:11px;color:var(--muted,#657269);overflow-wrap:anywhere}
+.evidence-state{font-size:11px;font-weight:700;color:#58665d}
+.evidence-state.done{color:#0b6c45}
+.evidence-state.rejected{color:#a33f36}
+.evidence-review-actions{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding-left:47px}
+.evidence-waiting{font-size:11px;line-height:1.5;color:#8a6224}
+@media(max-width:680px){.evidence-review-actions{padding-left:0}.evidence-review-actions>*{flex:1 1 100%}}
+
