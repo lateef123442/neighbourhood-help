@@ -322,7 +322,7 @@ function OperationsReviewDashboardScreen(props: {
       <View style={styles.opsPreviewBanner}>
         <View style={styles.opsPreviewTag}><Ionicons name="shield-checkmark-outline" size={13} color="#FFFFFF" /><Text style={styles.opsPreviewTagText}>ROLE-PROTECTED WORKSPACE</Text></View>
         <Text style={styles.opsPreviewTitle}>Manual helper review</Text>
-        <Text style={styles.opsPreviewSub}>Open the NIN-card image and optional supporting image. Check the documents, confirm the applicant's contact details, then approve or reject the application. Applicants upload images only; they do not type their NIN.</Text>
+        <Text style={styles.opsPreviewSub}>Open the NIN-card image and optional supporting image, then approve or reject the application. Applicants upload images only; they do not type their NIN.</Text>
       </View>
       <AppButton label="Open service & support administration" icon="settings-outline" variant="secondary" onPress={props.onOpenAdmin} />
       <AppButton label="Refresh review queue" icon="refresh-outline" variant="secondary" loading={props.loading} onPress={props.onRefresh} />
@@ -351,7 +351,6 @@ function OperationsReviewDashboardScreen(props: {
           <Text style={styles.opsCardTitle}>{application.full_name}</Text>
           <Text style={styles.opsCardDetail}>{application.email}</Text>
           <Text style={styles.opsCardDetail}>Phone: {application.phone_e164 || "Not supplied"}</Text>
-          <Text style={styles.opsCardDetail}>WhatsApp: {whatsapp || "Not supplied"}</Text>
           <Text style={styles.opsCardDetail}>Status: {application.status.replaceAll("_", " ")} · {application.availability_preference ? "Available" : "Not currently available"}</Text>
           <Text style={styles.opsCardDetail}>Services: {application.services.map((item) => item.name).join(" · ") || "None"}</Text>
           <Text style={styles.opsCardDetail}>Areas: {application.areas.join(" · ") || "None"}</Text>

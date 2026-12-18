@@ -566,7 +566,6 @@ export default function App() {
                 <div className="review-section-title">Contact details</div>
                 <div className="detail-grid">
                   <Detail label="Phone number" value={selectedApplication.phone_e164} />
-                  <Detail label="WhatsApp" value={selectedApplication.whatsapp_e164 || selectedApplication.phone_e164} />
                   <Detail label="Review target" value={formatDate(selectedApplication.review_due_at)} />
                   <Detail label="Submitted" value={formatDate(selectedApplication.submitted_at)} />
                 </div>

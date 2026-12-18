@@ -23,10 +23,9 @@ export interface ServiceReview { id: string; requestId: string; helperId: string
 export interface SupportCase { id: string; requestId: string; category: string; description: string; status: string; createdAt: string; }
 export interface HelperEvidenceStatus {
   id: string;
-  kind: "profile_photo" | "identity_front" | "identity_back" | "qualification";
+  kind: "identity_front" | "identity_back";
   mime_type: string;
   byte_size: number;
-  scan_state: "quarantined" | "clean" | "rejected";
   review_state: "pending" | "accepted" | "rejected";
   created_at: string;
 }
