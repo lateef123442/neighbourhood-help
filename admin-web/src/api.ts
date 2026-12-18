@@ -84,6 +84,16 @@ export async function probeCapabilities(session: Session) {
   return { operations: overview, support, reviewer: review };
 }
 
+export type HelperEvidence = {
+  id: string;
+  kind: "profile_photo" | "identity_front" | "identity_back";
+  mime_type: string;
+  byte_size: number;
+  scan_state: "quarantined" | "clean" | "rejected";
+  review_state: "pending" | "accepted" | "rejected";
+  created_at: string;
+};
+
 export type HelperApplication = {
   id: string;
   status: string;
@@ -100,6 +110,7 @@ export type HelperApplication = {
   availability_preference: boolean;
   services: Array<{ id: string; name: string }>;
   areas: string[];
+  evidence: HelperEvidence[];
 };
 
 export type ReviewQueue = { applications: HelperApplication[]; generated_at: string };
