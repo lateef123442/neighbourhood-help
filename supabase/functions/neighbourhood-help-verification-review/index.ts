@@ -53,21 +53,6 @@ Deno.serve(async (request: Request) => {
     return json({ error: { code: "INVALID_JSON", message: "The request body must be valid JSON." } }, 400);
   }
 
-  if (input.action === "nin-reveal") {
-    if (!isUuid(input.applicationId)) return json({ error: { code: "INVALID_APPLICATION_ID", message: "Choose a valid helper application." } }, 400);
-    const { data, error } = await admin.rpc("get_helper_application_nin", {
-      p_reviewer_id: reviewerId, p_application_id: input.applicationId,
-    });
-    if (error) {
-      const message = error.message ?? "";
-      if (message.includes("REVIEWER_ACCESS_REQUIRED")) return json({ error: { code: "REVIEWER_ACCESS_REQUIRED", message: "This account does not have verification reviewer permission." } }, 403);
-      if (message.includes("MANUAL_NIN_NOT_AVAILABLE")) return json({ error: { code: "MANUAL_NIN_NOT_AVAILABLE", message: "The identity number is not available for review." } }, 404);
-      console.error("Manual identity reveal failed", { code: error.code });
-      return json({ error: { code: "MANUAL_NIN_REVEAL_FAILED", message: "The identity number could not be opened. Refresh the queue and try again." } }, 503);
-    }
-    return json({ data });
-  }
-
   if (input.action === "contact-verified") {
     if (!isUuid(input.applicationId)) return json({ error: { code: "INVALID_APPLICATION_ID", message: "Choose a valid helper application." } }, 400);
     const { data, error } = await admin.rpc("record_helper_contact_verification", {
