@@ -2366,7 +2366,7 @@ function NativeApp() {
       onExploreDemo={exploreCustomerDemo}
       onOperationsPreview={openOperationsDashboard}
       onHelperDemo={previewApprovedHelperDemo}
-      onHelperApplication={saveHelperApplication}
+      
             
       
     /></View>;
@@ -3162,7 +3162,7 @@ function HelperApplicationEditScreen({ application, onBack, onSubmit }: {
           <View style={styles.helperWizardReviewDivider} />
           <Text style={styles.helperWizardReviewHeading}>WORK AREAS</Text><Text style={styles.smallMuted}>{areas.join(" · ") || "No work areas selected"}</Text>
         </View>
-        <View style={styles.helperWizardPrivacy}><Ionicons name="clock-outline" size={20} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.helperWizardPrivacyTitle}>What happens after submission?</Text><Text style={styles.helperWizardPrivacyText}>Your application will show as pending review. Our team aims to review your NIN and contact details within 24 hours. Your helper profile remains hidden and you cannot receive jobs until approval.</Text></View></View>
+        <View style={styles.helperWizardPrivacy}><Ionicons name="time-outline" size={20} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.helperWizardPrivacyTitle}>What happens after submission?</Text><Text style={styles.helperWizardPrivacyText}>Your application will show as pending review. Our team aims to review your NIN and contact details within 24 hours. Your helper profile remains hidden and you cannot receive jobs until approval.</Text></View></View>
         <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setConsent(!consent)} style={styles.helperApplicationConsentRow}><Ionicons name={consent ? "checkbox" : "square-outline"} size={22} color={consent ? C.primary : C.subtle} /><Text style={styles.helperApplicationConsentText}>I agree that Neighbourhood Help may securely store and manually review my NIN and uploaded document, and contact me by phone or WhatsApp. I understand that submitting an application does not mean I am approved.</Text></Pressable>
       </> : null}
 
