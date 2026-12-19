@@ -15,18 +15,16 @@ module.exports = ({ config }) => {
   if (androidGoogleMapsApiKey) mapPluginOptions.androidGoogleMapsApiKey = androidGoogleMapsApiKey;
   if (iosGoogleMapsApiKey) mapPluginOptions.iosGoogleMapsApiKey = iosGoogleMapsApiKey;
 
-  // Nitro's Expo plugin insists on iOS URL-scheme/config even for an Android-only
-  // build. For this Android-only integration, the explicit Web client ID is passed
-  // at runtime and Expo's built-in android.googleServicesFile config handles FCM.
-  // Add the Nitro plugin only once the complete cross-platform Firebase/iOS config
-  // exists, or when a real iOS reversed client ID is provided.
+  // Register the Nitro Google Sign-In config plugin whenever a platform has
+  // Google configuration. Android can be configured independently of iOS.
+  // Passing androidGoogleServicesFile applies Google's Gradle plugin and creates
+  // the native resources required by the Android Credential Manager integration.
   const googleSignInPlugins = [];
-  if (hasAndroidGoogleServices && hasIosGoogleServices) {
-    googleSignInPlugins.push("react-native-nitro-google-signin");
-  } else if (iosUrlScheme) {
+  if (hasAndroidGoogleServices || hasIosGoogleServices || iosUrlScheme) {
     googleSignInPlugins.push(["react-native-nitro-google-signin", {
-      iosUrlScheme,
       ...(hasAndroidGoogleServices ? { androidGoogleServicesFile: googleServicesFile } : {}),
+      ...(hasIosGoogleServices ? { iosGoogleServicesFile: iosGoogleServicesFile } : {}),
+      ...(iosUrlScheme ? { iosUrlScheme } : {}),
     }]);
   }
 
