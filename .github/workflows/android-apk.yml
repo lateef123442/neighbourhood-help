@@ -67,6 +67,39 @@ jobs:
             echo "GOOGLE_SERVICES_JSON_BASE64 is not configured; building without Android FCM configuration."
           fi
 
+      - name: Validate Android Google sign-in configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require("node:fs");
+          const file = "google-services.json";
+          if (!fs.existsSync(file)) {
+            console.log("GOOGLE_CONFIG: google-services.json is missing from this build.");
+            process.exit(1);
+          }
+          const config = JSON.parse(fs.readFileSync(file, "utf8"));
+          const expectedPackage = "com.ahmedabdullateef.neighbourhoodhelp";
+          const clients = config.client ?? [];
+          const androidInfo = clients.map(c => c.client_info?.android_client_info).find(Boolean);
+          const oauth = clients.flatMap(c => c.oauth_client ?? []);
+          const android = oauth.filter(c => c.client_type === 1).map(c => ({
+            client_id: c.client_id,
+            certificate_hash: c.android_info?.certificate_hash ?? null
+          }));
+          const web = oauth.filter(c => c.client_type === 3).map(c => c.client_id);
+          console.log("GOOGLE_CONFIG package:", androidInfo?.package_name ?? "missing");
+          console.log("GOOGLE_CONFIG Android OAuth clients:", JSON.stringify(android));
+          console.log("GOOGLE_CONFIG Web OAuth clients:", JSON.stringify(web));
+          if (androidInfo?.package_name !== expectedPackage) {
+            console.error("GOOGLE_CONFIG ERROR: package name does not match the installed app.");
+            process.exit(1);
+          }
+          const apkSha1 = "5e8f16062ea3cd2c4a0d547876baa6f38cabf625";
+          const hasApkFingerprint = android.some(c => (c.certificate_hash ?? "").replace(/:/g, "").toLowerCase() === apkSha1);
+          console.log("GOOGLE_CONFIG APK SHA-1 registered:", hasApkFingerprint ? "YES" : "NO");
+          NODE
+
       - name: Generate Android project
         env:
           GOOGLE_MAPS_ANDROID_API_KEY: ${{ secrets.GOOGLE_MAPS_ANDROID_API_KEY }}
