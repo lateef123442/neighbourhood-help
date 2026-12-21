@@ -98,6 +98,10 @@ jobs:
           const apkSha1 = "5e8f16062ea3cd2c4a0d547876baa6f38cabf625";
           const hasApkFingerprint = android.some(c => (c.certificate_hash ?? "").replace(/:/g, "").toLowerCase() === apkSha1);
           console.log("GOOGLE_CONFIG APK SHA-1 registered:", hasApkFingerprint ? "YES" : "NO");
+          if (!hasApkFingerprint) {
+            console.error("GOOGLE_CONFIG ERROR: APK signing SHA-1 is not registered in Firebase. Refusing to build an APK with broken Google sign-in.");
+            process.exit(1);
+          }
           NODE
 
       - name: Generate Android project
