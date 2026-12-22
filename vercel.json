@@ -1,0 +1,9 @@
+{
+  "framework": "vite",
+  "installCommand": "cd admin-web && npm install",
+  "buildCommand": "cd admin-web && npm run build",
+  "outputDirectory": "admin-web/dist",
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
