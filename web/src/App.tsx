@@ -271,8 +271,8 @@ function CustomerRequestForm({ catalog, onCreated, notify }: { catalog: Catalog 
   </Panel>;
 }
 
-function RequestsPage({ requests, workflows, refresh, notify }: {
-  requests: ServiceRequest[]; workflows: CustomerWorkflows | null; refresh: () => void; notify: (message: string, isError?: boolean) => void;
+function RequestsPage({ requests, workflows, refresh, notify, onOpenMessages }: {
+  requests: ServiceRequest[]; workflows: CustomerWorkflows | null; refresh: () => void; notify: (message: string, isError?: boolean) => void; onOpenMessages: () => void;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [completionCode, setCompletionCode] = useState<{ id: string; code: string; expiresAt: string } | null>(null);
