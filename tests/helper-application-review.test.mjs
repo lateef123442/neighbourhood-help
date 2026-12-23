@@ -67,3 +67,24 @@ test("approval endpoint explains missing NIN image instead of returning an opaqu
   assert.match(reviewApi, /NIN_DOCUMENT_REQUIRED/);
   assert.match(reviewApi, /security check before approval/);
 });
+
+
+test("approved helper applications route password and Google sign-ins straight to the helper dashboard", () => {
+  assert.match(mobileApp, /async function activateCustomerAccount[\s\S]*getMyHelperApplication\(\)/);
+  assert.match(mobileApp, /remoteApplication\.status === "approved"/);
+  assert.match(mobileApp, /mode: approved \? "helper" : "customer"/);
+  assert.match(mobileApp, /const completeSignedInAccount = async/);
+  assert.match(mobileApp, /await completeSignedInAccount\(authenticated\)/);
+  assert.match(mobileApp, /Your helper application has been approved successfully/);
+});
+
+test("restored approved helper sessions reopen the helper workspace and refresh live helper access", () => {
+  assert.match(mobileApp, /approvedHelperOnRestore/);
+  assert.match(mobileApp, /\.\.\.\(approved \? \{ mode: "helper" as const \} : \{\}\)/);
+  assert.match(mobileApp, /if \(!loaded \|\| state\.mode !== "helper" \|\| !currentAuthUserId\) return;[\s\S]*refreshLiveHelperWork\(\)/);
+});
+
+test("approval notifications refresh the decision without forcing approved helpers onto the application status page", () => {
+  assert.match(mobileApp, /reference\.aggregateType === "helper_application"\) \{\s*void refreshHelperApplicationStatus\(false\)/);
+  assert.match(mobileApp, /if \(approved\) \{[\s\S]*setView\("home"\)/);
+});

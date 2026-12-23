@@ -535,6 +535,7 @@ function NativeApp() {
     let mounted = true;
     const hydrate = async () => {
       let restoredState = INITIAL_STATE;
+      let approvedHelperOnRestore = false;
       try {
         const saved = await AsyncStorage.getItem(STORAGE_KEY);
         if (saved) {
@@ -564,8 +565,14 @@ function NativeApp() {
           try {
             const remoteApplication = await getMyHelperApplication();
             if (remoteApplication) {
-              const evidence = await getMyHelperEvidence();
-              restoredState = { ...restoredState, helperApplication: mapRemoteHelperApplication(remoteApplication, authProfile.email, evidence) };
+              const evidence = await getMyHelperEvidence().catch(() => []);
+              const approved = remoteApplication.status === "approved";
+              restoredState = {
+                ...restoredState,
+                helperApplication: mapRemoteHelperApplication(remoteApplication, authProfile.email, evidence),
+                ...(approved ? { mode: "helper" as const } : {}),
+              };
+              approvedHelperOnRestore = approved;
             }
           } catch (error) {
             console.warn("Could not refresh helper application", error);
@@ -604,7 +611,15 @@ function NativeApp() {
       } catch {
         // Keep the local preview available if storage or Auth is temporarily unavailable.
       } finally {
-        if (mounted) { setState(restoredState); setLoaded(true); }
+        if (mounted) {
+          setState(restoredState);
+          setLoaded(true);
+          if (approvedHelperOnRestore) {
+            setReturnTab("home");
+            setView("home");
+            Alert.alert("Helper approval successful", "Your helper application has been approved successfully. Welcome to your helper dashboard.");
+          }
+        }
       }
     };
     void hydrate();
@@ -714,6 +729,10 @@ function NativeApp() {
       setHelperSessionMessage(error instanceof Error ? error.message : "This account cannot access live helper jobs yet.");
     }
   };
+  useEffect(() => {
+    if (!loaded || state.mode !== "helper" || !currentAuthUserId) return;
+    void refreshLiveHelperWork();
+  }, [loaded, state.mode, currentAuthUserId]);
   useEffect(() => {
     if (state.mode !== "helper" || helperSessionStatus !== "ready"
       || remoteHelperWork?.availability_state !== "online" || !currentAuthUserId) return;
@@ -926,12 +945,11 @@ function NativeApp() {
         const authType = parsed.searchParams.get("type") ?? hash.get("type");
         const profile = await handleAuthRedirect(url);
         if (!mounted || !profile) return;
-        activateCustomerAccount(profile);
         if (authType === "recovery") {
+          await activateCustomerAccount(profile);
           setView("password-reset");
-        } else if (profile.accountType === "helper") {
-          setReturnTab("you");
-          setView("helper-application-edit");
+        } else {
+          await completeSignedInAccount(profile);
         }
       } catch (error) {
         if (mounted) Alert.alert("Email confirmation failed", error instanceof Error ? error.message : "Please try signing in again.");
@@ -1011,13 +1029,12 @@ function NativeApp() {
     setReturnTab(tab ?? (state.mode === "helper" ? "jobs" : "requests"));
     setView("request-detail");
   };
-  function activateCustomerAccount(profile: { name: string; email: string; phone: string; area: string; address: string; accountType?: "customer" | "helper" }) {
+  async function activateCustomerAccount(profile: { id: string; name: string; email: string; phone: string; area: string; address: string; accountType?: "customer" | "helper" }) {
     // A real account must never inherit the sample jobs shown in Explore preview.
-    // Preserve the account type selected at signup; server-side approval still gates live helper access.
-    const initialMode = profile.accountType === "helper" ? "helper" : "customer";
-    setCurrentAuthUserId(null);
+    // Helper access is determined by the latest server-side application decision, not signup metadata.
+    setCurrentAuthUserId(profile.id);
     setState((previous) => ({
-      ...previous, entryCompleted: true, hasLocalCustomerProfile: true, mode: initialMode,
+      ...previous, entryCompleted: true, hasLocalCustomerProfile: true, mode: "customer",
       customerName: profile.name || "Neighbour",
       email: profile.email || "",
       phone: profile.phone || "",
@@ -1027,12 +1044,26 @@ function NativeApp() {
     }));
     setReturnTab("home");
     setView("home");
+
+    let remoteApplication: Awaited<ReturnType<typeof getMyHelperApplication>> = null;
+    try {
+      remoteApplication = await getMyHelperApplication();
+      if (remoteApplication) {
+        const evidence = await getMyHelperEvidence().catch(() => []);
+        const approved = remoteApplication.status === "approved";
+        const helperApplication = mapRemoteHelperApplication(remoteApplication, profile.email, evidence);
+        setState((previous) => ({
+          ...previous,
+          helperApplication,
+          mode: approved ? "helper" : "customer",
+        }));
+      }
+    } catch (error) {
+      console.warn("Helper application could not be refreshed after sign-in", error);
+    }
+
     void (async () => {
-      let signedInUserId: string | null = null;
       try {
-        const authProfile = await getCurrentAuthProfile();
-        signedInUserId = authProfile?.id ?? null;
-        if (signedInUserId) setCurrentAuthUserId(signedInUserId);
         const remoteRequests = await getCustomerRequests();
         setState((previous) => ({ ...previous, requests: remoteRequests.map(mapRemoteCustomerRequest) }));
       } catch (error) {
@@ -1059,7 +1090,7 @@ function NativeApp() {
         }));
         const supportCases: SupportCase[] = workflows.support_cases.map((item) => ({
           id: item.id, requestId: item.request_id ?? "", category: item.category,
-          description: workflows.support_messages.filter((message) => message.case_id === item.id && message.author_id === signedInUserId).map((message) => message.body).join("\n"),
+          description: workflows.support_messages.filter((message) => message.case_id === item.id && message.author_id === profile.id).map((message) => message.body).join("\n"),
           status: item.status, createdAt: item.created_at,
         }));
         setState((previous) => ({ ...previous, routines, reviews, supportCases,
@@ -1076,32 +1107,36 @@ function NativeApp() {
         console.warn("Customer preferences could not be refreshed after sign-in", error);
       }
     })();
+    return remoteApplication;
   }
+  const completeSignedInAccount = async (authenticated: Awaited<ReturnType<typeof signInCustomer>>) => {
+    const application = await activateCustomerAccount(authenticated);
+    if (application?.status === "approved") {
+      setState((previous) => ({ ...previous, mode: "helper" }));
+      setReturnTab("home");
+      setView("home");
+      Alert.alert("Helper approval successful", "Your helper application has been approved successfully. Welcome to your helper dashboard.");
+      return;
+    }
+    if (authenticated.accountType === "helper") {
+      setReturnTab("you");
+      setView(application ? "application-status" : "helper-application-edit");
+    }
+  };
   const completeCustomerAccess = async (profile: CustomerEntryProfile, password: string, intent: "login" | "signup") => {
-    const enterAccount = (authenticated: Awaited<ReturnType<typeof signInCustomer>>) => {
-      activateCustomerAccount(authenticated);
-      if (authenticated.accountType === "helper") {
-        setReturnTab("you");
-        setView("helper-application-edit");
-      }
-    };
     if (intent === "signup") {
       const result = await signUpCustomer(profile, password);
       if (result.verificationRequired || !result.profile) return { verificationRequired: true };
-      enterAccount(result.profile);
+      await completeSignedInAccount(result.profile);
       return { verificationRequired: false };
     }
     const authenticated = await signInCustomer(profile.email, password);
-    enterAccount(authenticated);
+    await completeSignedInAccount(authenticated);
     return { verificationRequired: false };
   };
   const completeGoogleAccess = async () => {
     const authenticated = await signInWithGoogle();
-    activateCustomerAccount(authenticated);
-    if (authenticated.accountType === "helper") {
-      setReturnTab("you");
-      setView("helper-application-edit");
-    }
+    await completeSignedInAccount(authenticated);
   };
   const exploreCustomerDemo = () => {
     setState((previous) => ({
@@ -1237,12 +1272,19 @@ function NativeApp() {
       const [profile, remote] = await Promise.all([getCurrentAuthProfile(), getMyHelperApplication()]);
       if (!profile || !remote) throw new Error("Your saved helper application could not be found.");
       const next = mapRemoteHelperApplication(remote, profile.email, []);
-      setState((previous) => ({ ...previous, helperApplication: next }));
-      if (showAlert) Alert.alert("Application status refreshed", next.remoteStatus === "approved"
-        ? "Your helper application has been approved."
-        : next.remoteStatus === "rejected"
+      const approved = next.remoteStatus === "approved";
+      setState((previous) => ({ ...previous, helperApplication: next, ...(approved ? { mode: "helper" as const } : {}) }));
+      if (approved) {
+        setReturnTab("home");
+        setView("home");
+        if (showAlert) Alert.alert("Helper approval successful", "Your helper application has been approved successfully. Welcome to your helper dashboard.");
+      } else {
+        setReturnTab("you");
+        setView("application-status");
+        if (showAlert) Alert.alert("Application status refreshed", next.remoteStatus === "rejected"
           ? "Your application was rejected. Read the review team’s note and apply again."
           : "Your application is still in manual review. You will receive an update when the review status changes.");
+      }
     } catch (error) {
       Alert.alert("Status not refreshed", error instanceof Error ? error.message : "Please try again.");
     }
@@ -1433,8 +1475,6 @@ function NativeApp() {
         } else Alert.alert("Request update", "This request is no longer available in your account.");
       } catch (error) { Alert.alert("Request unavailable", error instanceof Error ? error.message : "Refresh your requests and try again."); }
     } else if (reference.aggregateType === "helper_application") {
-      setReturnTab("you");
-      setView("application-status");
       void refreshHelperApplicationStatus(false);
     }
   };
