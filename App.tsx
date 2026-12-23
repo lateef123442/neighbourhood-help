@@ -246,8 +246,8 @@ function LiveHelperWorkspaceScreen(props: {
     </View>
     <View style={styles.helperStatusCard}>
       <View style={styles.helperStatusTop}>
-        <View style={{ flex: 1 }}><Text style={styles.helperStatusTitle}>{work.availability_state === "online" ? "You're online" : work.availability_state === "busy" ? "You're at capacity" : "You're offline"}</Text><Text style={styles.helperStatusSub}>{work.availability_state === "online" ? "You can receive requests that match your approved services and area." : work.availability_state === "busy" ? "You have reached your active job limit." : "Turn on availability when you're ready to receive work."}</Text></View>
-        <Switch accessibilityLabel="Live helper availability" value={work.availability_state === "online"} disabled={work.availability_state === "busy" || pendingAction !== null} onValueChange={(value) => { void runAction("availability", () => props.onAvailability(value)); }} trackColor={{ false: C.line, true: C.primarySoft }} thumbColor={work.availability_state === "online" ? C.primary : "#FFFFFF"} />
+        <View style={{ flex: 1 }}><Text style={styles.helperStatusTitle}>{work.availability_state === "online" ? "You're online" : work.availability_state === "busy" ? "You're at capacity" : "Getting you online"}</Text><Text style={styles.helperStatusSub}>{work.availability_state === "online" ? "You're automatically available for requests that match your approved services and area." : work.availability_state === "busy" ? "You have reached your active job limit. New offers resume when you have capacity." : "Your location is being checked so nearby jobs can be matched to you."}</Text></View>
+        <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: work.availability_state === "online" ? C.primary : work.availability_state === "busy" ? C.amber : C.muted }} />
       </View>
       <View style={styles.helperStats}>
         <View><Text style={styles.helperStatValue}>{work.offers.length}</Text><Text style={styles.helperStatLabel}>Open offers</Text></View><View style={styles.statDivider} />
@@ -455,6 +455,7 @@ function NativeApp() {
   const [customerServiceAreas, setCustomerServiceAreas] = useState<RemoteServiceArea[]>([]);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const expoPushTokenRef = useRef<string | null>(null);
+  const autoOnlineAttemptRef = useRef<string | null>(null);
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -733,6 +734,36 @@ function NativeApp() {
     if (!loaded || state.mode !== "helper" || !currentAuthUserId) return;
     void refreshLiveHelperWork();
   }, [loaded, state.mode, currentAuthUserId]);
+  useEffect(() => {
+    if (!loaded || state.mode !== "helper" || helperSessionStatus !== "ready"
+      || !remoteHelperWork || remoteHelperWork.availability_state !== "offline" || !currentAuthUserId) return;
+    if (autoOnlineAttemptRef.current === currentAuthUserId) return;
+    autoOnlineAttemptRef.current = currentAuthUserId;
+    let cancelled = false;
+    const enableOnlineAutomatically = async () => {
+      try {
+        let permission = await Location.getForegroundPermissionsAsync();
+        if (permission.status !== "granted") permission = await Location.requestForegroundPermissionsAsync();
+        if (cancelled) return;
+        if (permission.status !== "granted") {
+          Alert.alert("Location access needed", "Neighbourhood Help needs your location to put you online and match you with nearby jobs.", [
+            { text: "Not now", style: "cancel" },
+            { text: "Open settings", onPress: () => { void Linking.openSettings().catch(() => undefined); } },
+          ]);
+          return;
+        }
+        const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        if (cancelled) return;
+        await setHelperAvailability(true, { latitude: position.coords.latitude, longitude: position.coords.longitude });
+        if (!cancelled) await refreshLiveHelperWork();
+      } catch (error) {
+        if (!cancelled) Alert.alert("Could not turn on availability", error instanceof Error ? error.message : "Please check your location settings and try again.");
+      }
+    };
+    void enableOnlineAutomatically();
+    return () => { cancelled = true; };
+  }, [loaded, state.mode, helperSessionStatus, remoteHelperWork?.availability_state, currentAuthUserId]);
+
   useEffect(() => {
     if (state.mode !== "helper" || helperSessionStatus !== "ready"
       || remoteHelperWork?.availability_state !== "online" || !currentAuthUserId) return;
