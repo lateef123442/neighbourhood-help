@@ -53,3 +53,17 @@ test("Android identity image reads use Expo File bytes instead of fragile Blob s
   assert.match(mobileApi, /await file\.bytes\(\)/);
   assert.doesNotMatch(mobileApi, /file\.slice\(0, 12\)\.arrayBuffer\(\)/);
 });
+
+
+test("approval uses the uploaded NIN image and no longer requires retired typed-NIN ciphertext", () => {
+  const approvalFix = read("../supabase/migrations/20261223140000_restore_image_based_helper_approval.sql");
+  assert.match(approvalFix, /verification_evidence ve[\s\S]*kind='identity_front'[\s\S]*review_state <> 'rejected'/);
+  assert.match(approvalFix, /set review_state='accepted'/);
+  assert.match(approvalFix, /'reviewerNote',v_reviewer_note/);
+  assert.doesNotMatch(approvalFix, /MANUAL_NIN_REVIEW_REQUIRED/);
+});
+
+test("approval endpoint explains missing NIN image instead of returning an opaque server error", () => {
+  assert.match(reviewApi, /NIN_DOCUMENT_REQUIRED/);
+  assert.match(reviewApi, /security check before approval/);
+});

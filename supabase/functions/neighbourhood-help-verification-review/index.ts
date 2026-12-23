@@ -97,6 +97,9 @@ Deno.serve(async (request: Request) => {
   if (error) {
     const message = error.message ?? "";
     if (message.includes("REVIEWER_ACCESS_REQUIRED")) return json({ error: { code: "REVIEWER_ACCESS_REQUIRED", message: "This account does not have verification reviewer permission." } }, 403);
+    if (message.includes("NIN_DOCUMENT_REQUIRED")) return json({ error: { code: "NIN_DOCUMENT_REQUIRED", message: "A clear front image of the applicant’s NIN card or slip is required and must finish its security check before approval." } }, 409);
+    if (message.includes("MANUAL_NIN_REVIEW_REQUIRED")) return json({ error: { code: "NIN_REVIEW_NOT_READY", message: "The application is using an outdated identity-review check. Refresh the review queue after the approval fix is deployed." } }, 409);
+    if (message.includes("MANUAL_CONTACT_REVIEW_REQUIRED")) return json({ error: { code: "CONTACT_REVIEW_REQUIRED", message: "The applicant’s contact details must be reviewed before approval." } }, 409);
     if (message.includes("NIN_DOCUMENT_REQUIRED")) return json({ error: { code: "NIN_DOCUMENT_REQUIRED", message: "Upload the front image of the NIN card or slip before approval." } }, 409);
     if (message.includes("APPLICATION_NOT_FOUND")) return json({ error: { code: "APPLICATION_NOT_FOUND", message: "The application could not be found." } }, 404);
     if (message.includes("APPLICATION_NOT_REVIEWABLE")) return json({ error: { code: "APPLICATION_NOT_REVIEWABLE", message: "This application is no longer awaiting a review decision." } }, 409);
