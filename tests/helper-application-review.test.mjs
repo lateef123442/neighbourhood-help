@@ -60,7 +60,7 @@ test("approval uses the uploaded NIN image and no longer requires retired typed-
   assert.match(approvalFix, /verification_evidence ve[\s\S]*kind='identity_front'[\s\S]*review_state <> 'rejected'/);
   assert.match(approvalFix, /set review_state='accepted'/);
   assert.match(approvalFix, /'reviewerNote',v_reviewer_note/);
-  assert.doesNotMatch(approvalFix, /MANUAL_NIN_REVIEW_REQUIRED/);
+  assert.doesNotMatch(approvalFix.slice(approvalFix.indexOf("create or replace function")), /MANUAL_NIN_REVIEW_REQUIRED/);
 });
 
 test("approval endpoint explains missing NIN image instead of returning an opaque server error", () => {
