@@ -253,6 +253,26 @@ export type UserDirectoryRow = {
 };
 export type UserDirectoryData = { users: UserDirectoryRow[]; total: number; page: number; page_size: number };
 
+export type CustomerReviewRow = {
+  id: string;
+  request_id: string;
+  customer_id: string;
+  helper_id: string;
+  rating: number;
+  comment: string | null;
+  moderation_state: string;
+  created_at: string;
+  customer_name: string;
+  customer_email: string | null;
+  helper_name: string;
+  request_title: string | null;
+};
+export type CustomerReviewsData = {
+  reviews: CustomerReviewRow[];
+  total: number;
+  pending_count: number;
+};
+
 export type OverviewData = {
   services: Array<{ id: string; name: string; description: string; active: boolean }>;
   areas: Array<{ id: string; name: string; active: boolean }>;

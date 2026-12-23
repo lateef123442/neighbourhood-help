@@ -77,6 +77,43 @@ Deno.serve(async (request: Request) => {
     }
 
 
+    if (action === "reviews") {
+      if (!requireRole(actor.roles, ["operations_admin"])) return fail("ADMIN_ACCESS_REQUIRED", "An operations administrator account is required.", 403);
+      const { data: reviewRows, error: reviewsError, count } = await db.from("reviews")
+        .select("id,request_id,customer_id,helper_id,rating,comment,moderation_state,created_at", { count: "exact" })
+        .order("created_at", { ascending: false }).limit(200);
+      if (reviewsError) return fail("ADMIN_REVIEWS_UNAVAILABLE", "Customer reviews could not be loaded.", 503);
+      const rows = (reviewRows ?? []) as Array<Record<string, any>>;
+      const customerIds = Array.from(new Set(rows.map((row) => row.customer_id).filter(Boolean)));
+      const helperIds = Array.from(new Set(rows.map((row) => row.helper_id).filter(Boolean)));
+      const requestIds = Array.from(new Set(rows.map((row) => row.request_id).filter(Boolean)));
+      const [customerProfiles, customerUsers, helperProfiles, requests, pendingReviews] = await Promise.all([
+        customerIds.length ? db.from("customer_profiles").select("user_id,display_name").in("user_id", customerIds) : Promise.resolve({ data: [], error: null }),
+        customerIds.length ? db.from("users").select("id,email").in("id", customerIds) : Promise.resolve({ data: [], error: null }),
+        helperIds.length ? db.from("helper_profiles").select("user_id,public_name").in("user_id", helperIds) : Promise.resolve({ data: [], error: null }),
+        requestIds.length ? db.from("service_requests").select("id,task_title").in("id", requestIds) : Promise.resolve({ data: [], error: null }),
+        db.from("reviews").select("id", { count: "exact", head: true }).eq("moderation_state", "pending"),
+      ]);
+      if (customerProfiles.error || customerUsers.error || helperProfiles.error || requests.error || pendingReviews.error) {
+        return fail("ADMIN_REVIEWS_UNAVAILABLE", "Customer review details could not be loaded.", 503);
+      }
+      const customerNames = new Map((customerProfiles.data ?? []).map((row: Record<string, any>) => [row.user_id, row.display_name]));
+      const customerEmails = new Map((customerUsers.data ?? []).map((row: Record<string, any>) => [row.id, row.email]));
+      const helperNames = new Map((helperProfiles.data ?? []).map((row: Record<string, any>) => [row.user_id, row.public_name]));
+      const requestTitles = new Map((requests.data ?? []).map((row: Record<string, any>) => [row.id, row.task_title]));
+      return json({ data: {
+        reviews: rows.map((row) => ({
+          ...row,
+          customer_name: customerNames.get(row.customer_id) ?? "Customer",
+          customer_email: customerEmails.get(row.customer_id) ?? null,
+          helper_name: helperNames.get(row.helper_id) ?? "Helper",
+          request_title: requestTitles.get(row.request_id) ?? null,
+        })),
+        total: count ?? 0,
+        pending_count: pendingReviews.count ?? 0,
+      } });
+    }
+
     if (action === "users") {
       if (!requireRole(actor.roles, ["operations_admin"])) return fail("ADMIN_ACCESS_REQUIRED", "An operations administrator account is required.", 403);
       const requestedPage = Number(urlObj.searchParams.get("page") ?? "1");

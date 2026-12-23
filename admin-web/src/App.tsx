@@ -4,18 +4,18 @@ import {
   adminGet, adminPost, cleanPhone, configurationReady, formatDate, money,
   probeCapabilities, reviewerGet, reviewerPost, shortId, supabase,
   type HelperApplication, type JobRow, type OverviewData, type PaymentData,
-  type ReviewQueue, type SupportCase, type SupportMessage, type SupportQueue,
+  type ReviewQueue, type CustomerReviewsData, type SupportCase, type SupportMessage, type SupportQueue,
   type TrackingData, type UserDirectoryData,
 } from "./api";
 import type { Session } from "@supabase/supabase-js";
 
-type Tab = "overview" | "jobs" | "helpers" | "complaints" | "payments" | "services" | "users";
+type Tab = "overview" | "jobs" | "helpers" | "reviews" | "complaints" | "payments" | "services" | "users";
 type Capabilities = { operations: boolean; support: boolean; reviewer: boolean };
 const EMPTY_CAPS: Capabilities = { operations: false, support: false, reviewer: false };
 const TILE_URL = import.meta.env.VITE_MAP_TILE_URL || "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
 
 function initials(value?: string) {
-  return (value ?? "NH").trim().split(/s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "NH";
+  return (value ?? "NH").trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("") || "NH";
 }
 
 function applicantWhatsAppUrl(application: HelperApplication) {
@@ -147,6 +147,7 @@ export default function App() {
   const [tracking, setTracking] = useState<TrackingData | null>(null);
   const [trackingLoading, setTrackingLoading] = useState(false);
   const [reviewQueue, setReviewQueue] = useState<ReviewQueue | null>(null);
+  const [customerReviews, setCustomerReviews] = useState<CustomerReviewsData | null>(null);
   const [selectedApplicationId, setSelectedApplicationId] = useState("");
   const [evidenceBusyId, setEvidenceBusyId] = useState<string | null>(null);
   const [evidencePreview, setEvidencePreview] = useState<{ id: string; url: string } | null>(null);
@@ -168,6 +169,7 @@ export default function App() {
       { id: "payments", label: "Payments", icon: "₦" },
       { id: "services", label: "Services", icon: "▦" },
       { id: "users", label: "Users", icon: "♙" },
+      { id: "reviews", label: "Customer reviews", icon: "★" },
     );
     if (capabilities.reviewer) result.push({ id: "helpers", label: "Helper reviews", icon: "✓" });
     if (capabilities.support) result.push({ id: "complaints", label: "Complaints", icon: "✉" });
@@ -276,6 +278,17 @@ export default function App() {
     }
   }, [session]);
 
+  const loadCustomerReviews = useCallback(async (showSpinner = true) => {
+    if (!session) return;
+    if (showSpinner) setLoading(true);
+    try {
+      const result = await adminGet<CustomerReviewsData>(session, "action=reviews");
+      setCustomerReviews(result);
+    } finally {
+      if (showSpinner) setLoading(false);
+    }
+  }, [session]);
+
   const loadSupport = useCallback(async (showSpinner = true) => {
     if (!session) return;
     if (showSpinner) setLoading(true);
@@ -310,6 +323,7 @@ export default function App() {
         if (tab === "overview" && capabilities.operations) await loadOverview();
         else if (tab === "jobs" && capabilities.operations) await loadJobs(false);
         else if (tab === "helpers" && capabilities.reviewer) await loadReviews(false);
+        else if (tab === "reviews" && capabilities.operations) await loadCustomerReviews(false);
         else if (tab === "complaints" && capabilities.support) await loadSupport(false);
         else if (tab === "payments" && capabilities.operations) await loadPayments();
         else if (tab === "services" && capabilities.operations) await loadOverview();
@@ -322,7 +336,7 @@ export default function App() {
     };
     void run();
     return () => { active = false; };
-  }, [session, capabilityChecking, tab, reloadKey, capabilities, loadOverview, loadJobs, loadReviews, loadSupport, loadPayments, loadUsers]);
+  }, [session, capabilityChecking, tab, reloadKey, capabilities, loadOverview, loadJobs, loadReviews, loadCustomerReviews, loadSupport, loadPayments, loadUsers]);
 
   useEffect(() => {
     if (!session || tab !== "jobs" || !selectedJobId) { setTracking(null); return; }
@@ -456,7 +470,7 @@ export default function App() {
 
   const tabTitle: Record<Tab, string> = {
     overview: "Overview", jobs: "Live jobs", helpers: "Helper reviews",
-    complaints: "Complaints", payments: "Payments", services: "Services", users: "Users",
+    complaints: "Complaints", reviews: "Customer reviews", payments: "Payments", services: "Services", users: "Users",
   };
   const appError = error;
   const appNotice = notice;
@@ -474,6 +488,7 @@ export default function App() {
         {allowedTabs.map((item) => <button key={item.id} className={"nav-item " + (tab === item.id ? "active" : "")} onClick={() => { setTab(item.id); setError(""); }}>
           <span className="nav-icon">{item.icon}</span><span>{item.label}</span>
           {item.id === "helpers" && applications.length > 0 ? <small>{applications.length}</small> : null}
+          {item.id === "reviews" && (customerReviews?.pending_count ?? 0) > 0 ? <small>{customerReviews?.pending_count}</small> : null}
           {item.id === "complaints" && cases.filter((item) => !["resolved", "closed"].includes(item.status)).length > 0 ? <small>{cases.filter((item) => !["resolved", "closed"].includes(item.status)).length}</small> : null}
         </button>)}
       </nav>
@@ -628,6 +643,34 @@ export default function App() {
               </> : <Empty title="Choose an application" detail="Select a helper from the queue to start a manual review." />}
             </div>
           </div>
+        </section> : null}
+
+        {tab === "reviews" && capabilities.operations ? <section className="page-stack">
+          <div className="section-intro">
+            <div><span className="eyebrow">CUSTOMER FEEDBACK</span><h2>Customer reviews</h2><p className="muted">Reviews submitted for completed services in the mobile app. These records are read directly from Supabase.</p></div>
+            <Button variant="secondary" onClick={() => void loadCustomerReviews()}>Refresh reviews ↻</Button>
+          </div>
+          <div className="metric-grid three">
+            <Metric icon="★" label="Total reviews" value={customerReviews?.total ?? 0} detail="Saved in the live database" tone="green" />
+            <Metric icon="◷" label="Awaiting moderation" value={customerReviews?.pending_count ?? 0} detail="Pending admin review" tone="amber" />
+            <Metric icon="☆" label="Average rating" value={customerReviews?.reviews.length ? (customerReviews.reviews.reduce((sum, item) => sum + item.rating, 0) / customerReviews.reviews.length).toFixed(1) + "/5" : "—"} detail="Across the latest 200 reviews" tone="blue" />
+          </div>
+          <div className="panel table-panel">
+            <div className="panel-heading"><div><h3>Latest customer feedback</h3><p>{customerReviews?.reviews.length ?? 0} records loaded · newest first</p></div><Pill value="Live Supabase data" /></div>
+            <div className="table-scroll"><table><thead><tr><th>Customer</th><th>Helper</th><th>Service request</th><th>Rating</th><th>Feedback</th><th>Moderation</th><th>Submitted</th></tr></thead><tbody>
+              {(customerReviews?.reviews ?? []).map((item) => <tr key={item.id}>
+                <td><strong>{item.customer_name}</strong><small>{item.customer_email || shortId(item.customer_id)}</small></td>
+                <td>{item.helper_name}</td>
+                <td><strong>{item.request_title || "Completed service"}</strong><small>#{shortId(item.request_id)}</small></td>
+                <td><strong className="review-rating">{item.rating}/5 ★</strong></td>
+                <td className="review-comment">{item.comment?.trim() || "No written comment"}</td>
+                <td><Pill value={item.moderation_state} /></td>
+                <td>{formatDate(item.created_at)}</td>
+              </tr>)}
+            </tbody></table></div>
+            {!customerReviews?.reviews.length ? <Empty title="No customer reviews saved yet" detail="Only reviews submitted from a signed-in customer account against a completed live service request appear here. Demo feedback saved on a phone is not sent to the database." /> : null}
+          </div>
+          <div className="notice-strip"><span>i</span><div><strong>Review moderation</strong><p>This screen currently displays live review records and their moderation state. Publishing or hiding reviews is intentionally not enabled until an audited moderation action is implemented in the backend.</p></div></div>
         </section> : null}
 
         {tab === "complaints" && capabilities.support ? <section className="page-stack">
