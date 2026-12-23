@@ -247,7 +247,7 @@ function LiveHelperWorkspaceScreen(props: {
     <View style={styles.helperStatusCard}>
       <View style={styles.helperStatusTop}>
         <View style={{ flex: 1 }}><Text style={styles.helperStatusTitle}>{work.availability_state === "online" ? "You're online" : work.availability_state === "busy" ? "You're at capacity" : "Getting you online"}</Text><Text style={styles.helperStatusSub}>{work.availability_state === "online" ? "You're automatically available for requests that match your approved services and area." : work.availability_state === "busy" ? "You have reached your active job limit. New offers resume when you have capacity." : "Your location is being checked so nearby jobs can be matched to you."}</Text></View>
-        <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: work.availability_state === "online" ? C.primary : work.availability_state === "busy" ? C.amber : C.muted }} />
+        <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: work.availability_state === "online" ? C.primary : work.availability_state === "busy" ? C.amber : C.subtle }} />
       </View>
       <View style={styles.helperStats}>
         <View><Text style={styles.helperStatValue}>{work.offers.length}</Text><Text style={styles.helperStatLabel}>Open offers</Text></View><View style={styles.statDivider} />
