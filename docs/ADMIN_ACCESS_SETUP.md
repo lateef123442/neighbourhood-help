@@ -1,10 +1,10 @@
 # Neighbourhood Help — staff access setup
 
-**Audit date:** 18 December 2026. The operations portal does not have public staff registration. Role assignment must be performed by a trusted Supabase project owner, not from the portal or mobile app.
+**Last reviewed:** 23 December 2026. The operations portal does not have public staff registration. Role assignment must be performed by a trusted Supabase project owner, not from the portal or mobile app.
 
-## Current live status
+## Understanding the role table
 
-The connected Supabase project currently has two customer-role assignments and no `helper`, `verification_reviewer`, `operations_admin` or `support_agent` role assignments. No staff reviewer is currently authorised to process helper applications. The portal source exists but is not yet deployed to a verified staff URL.
+`public.user_roles` is a mapping table. Each row represents one role assigned to one user; a person can have more than one role, such as `customer` and `helper`, without having multiple accounts. The `(user_id, role)` pair is unique, so granting the same role twice does not create a duplicate assignment. Check the live table before changing access because assignments can differ between environments.
 
 ## Available least-privilege roles
 
