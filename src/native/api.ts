@@ -1,6 +1,7 @@
 import type { PaymentState } from "./model";
 import "react-native-url-polyfill/auto";
 import { AppState, Platform } from "react-native";
+import { File as ExpoFile } from "expo-file-system";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient, type User } from "@supabase/supabase-js";
 import * as Crypto from "expo-crypto";
@@ -260,7 +261,7 @@ export interface RemoteHelperApplication {
   whatsapp_e164?: string | null; manual_nin_status?: string | null;
   review_due_at?: string | null;
   availability_preference: boolean; consent_version?: string; submitted_at?: string | null;
-  reviewed_at?: string | null; decision_reason_code?: string | null;
+  reviewed_at?: string | null; decision_reason_code?: string | null; reviewer_note?: string | null;
   services: string[]; areas: string[]; evidence_count?: number; evidence_upload_enabled?: boolean;
 }
 
@@ -340,32 +341,34 @@ export async function uploadHelperEvidence(
   kind: HelperEvidenceKind,
   localUri: string,
 ): Promise<RemoteHelperEvidence> {
-  const fileResponse = await fetch(localUri);
-  if (!fileResponse.ok) throw new Error("Could not open the selected image on this device.");
-  const file = await fileResponse.blob();
+  // Use Expo's native File reader for file:// and Android content:// URIs.
+  // Response.blob().slice().arrayBuffer() is not reliable across all RN runtimes.
+  const file = new ExpoFile(localUri);
+  if (!file.exists) throw new Error("The selected document could not be opened on this phone. Please choose it again.");
   if (!file.size || file.size > 8 * 1024 * 1024) throw new Error("Each verification image must be smaller than 8 MB.");
-  const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  if (typeof file.bytes !== "function") throw new Error("This app version cannot read the selected image. Update Neighbourhood Help and try again.");
+  const bytes = await file.bytes();
+  const header = bytes.subarray(0, 12);
   const isJpeg = header.length >= 3 && header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
   const isPng = header.length >= 8 && header[0] === 0x89 && header[1] === 0x50 && header[2] === 0x4e && header[3] === 0x47 && header[4] === 0x0d && header[5] === 0x0a && header[6] === 0x1a && header[7] === 0x0a;
-  const isWebp = header.length >= 12 && String.fromCharCode(...header.slice(0, 4)) === "RIFF" && String.fromCharCode(...header.slice(8, 12)) === "WEBP";
-  // Android can expose a real image as a text/plain Blob. Detect the format from
-  // its file signature, then rebuild the Blob with the verified image MIME.
-  // This also works with content:// URIs that have no filename extension.
+  const isWebp = header.length >= 12 && String.fromCharCode(...header.subarray(0, 4)) === "RIFF" && String.fromCharCode(...header.subarray(8, 12)) === "WEBP";
   const mimeType = isJpeg ? "image/jpeg" : isPng ? "image/png" : isWebp ? "image/webp" : null;
   if (!mimeType) throw new Error("We could not identify this as a JPG, PNG or WebP image. Please choose the image again.");
-  const uploadFile = new Blob([file], { type: mimeType });
-  if (uploadFile.type !== mimeType) throw new Error("This device could not prepare the image with a supported file type. Please choose the image again.");
 
   const prepared = await authenticatedHelperEvidenceFetch("POST", { action: "prepare", applicationId, kind, mimeType });
-  if (!prepared || typeof prepared !== "object" || !("path" in prepared) || !("token" in prepared)) {
+  if (!prepared || typeof prepared !== "object" || !("path" in prepared) || !("token" in prepared) || !("bucket" in prepared)) {
     throw new Error("The server did not prepare a private upload.");
   }
   const upload = prepared as { bucket: string; path: string; token: string };
-  const { error: uploadError } = await supabase.storage.from(upload.bucket).uploadToSignedUrl(
+  const storageBucket = supabase.storage.from(upload.bucket);
+  if (typeof storageBucket.uploadToSignedUrl !== "function") {
+    throw new Error("The secure document uploader is unavailable in this app version. Update Neighbourhood Help and try again.");
+  }
+  const { error: uploadError } = await storageBucket.uploadToSignedUrl(
     upload.path,
     upload.token,
-    uploadFile,
-    { contentType: mimeType, upsert: false },
+    file,
+    { contentType: mimeType },
   );
   if (uploadError) throw new Error("The private document upload failed. Please retry on a stable connection.");
 
@@ -592,15 +595,15 @@ export async function getReviewerEvidenceLink(evidenceId: string): Promise<{ evi
 }
 
 
-export async function decideHelperApplication(applicationId: string, decision: "approved" | "rejected" | "more_information_required", reasonCode: string, notesReference?: string): Promise<{ id: string; status: string; reviewed_at: string }> {
-  return authenticatedFunctionFetch("neighbourhood-help-verification-review", "POST", { applicationId, decision, reasonCode, notesReference });
+export async function decideHelperApplication(applicationId: string, decision: "approved" | "rejected" | "more_information_required", reasonCode: string, notesReference?: string, reviewerNote?: string): Promise<{ id: string; status: string; reviewed_at: string; reviewer_note?: string | null }> {
+  return authenticatedFunctionFetch("neighbourhood-help-verification-review", "POST", { applicationId, decision, reasonCode, notesReference, reviewerNote });
 }
 
 
 export interface RemoteNotification {
   id: string;
   kind: string;
-  payload_reference: { eventId?: string; eventType?: string; aggregateType?: string; aggregateId?: string; createdAt?: string };
+  payload_reference: { eventId?: string; eventType?: string; aggregateType?: string; aggregateId?: string; createdAt?: string; decision?: string; reviewerNote?: string | null };
   read_at: string | null;
   created_at: string;
 }

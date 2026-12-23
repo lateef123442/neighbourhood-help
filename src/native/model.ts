@@ -46,6 +46,7 @@ export interface HelperApplicationDraft {
   status: "pending";
   submittedAt: string;
   remoteStatus?: string;
+  reviewerNote?: string | null;
   evidenceStatus?: HelperEvidenceStatus[];
 }
 export interface AppState {

@@ -154,6 +154,7 @@ export default function App() {
   const [evidenceBusyId, setEvidenceBusyId] = useState<string | null>(null);
   const [evidencePreview, setEvidencePreview] = useState<{ id: string; url: string } | null>(null);
   const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewNote, setReviewNote] = useState("");
   const [supportQueue, setSupportQueue] = useState<SupportQueue | null>(null);
   const [selectedCaseId, setSelectedCaseId] = useState("");
   const [reply, setReply] = useState("");
@@ -455,6 +456,12 @@ export default function App() {
 
   const decideApplication = async (application: HelperApplication, decision: "approved" | "rejected" | "more_information_required") => {
     if (!session) return;
+    const applicantNote = reviewNote.trim();
+    if (decision !== "approved" && applicantNote.length < 5) {
+      setError("Add a short message explaining what the applicant must correct before sending this decision.");
+      return;
+    }
+    if (applicantNote.length > 500) { setError("Keep the applicant message within 500 characters."); return; }
     if (decision === "approved" && !(application.evidence ?? []).some((item) => item.kind === "identity_front" && item.review_state !== "rejected")) {
       setError("The applicant must upload the front image of their NIN card or slip before approval.");
       return;
@@ -462,9 +469,10 @@ export default function App() {
     const reasonCode = decision === "approved" ? "verification_completed" : decision === "rejected" ? "verification_failed" : "additional_information_required";
     setReviewBusy(true);
     try {
-      await reviewerPost(session, { applicationId: application.id, decision, reasonCode });
+      await reviewerPost(session, { applicationId: application.id, decision, reasonCode, reviewerNote: applicantNote });
+      setReviewNote("");
       await loadReviews(false);
-      flash(decision === "approved" ? "Helper approved. They can now be activated by the matching system." : "Application decision recorded.");
+      flash(decision === "approved" ? "Helper approved. They can now be activated by the matching system." : "Decision and applicant feedback sent.");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "The decision could not be saved.");
     } finally {
@@ -632,7 +640,7 @@ export default function App() {
           <div className="review-layout">
             <div className="panel review-list">
               <div className="panel-heading"><div><h3>Review queue</h3><p>Pending manual identity checks</p></div><button className="icon-button" onClick={() => void loadReviews()} title="Refresh queue">↻</button></div>
-              {applications.map((application) => <button className={"review-list-item " + (selectedApplicationId === application.id ? "selected" : "")} key={application.id} onClick={() => { setSelectedApplicationId(application.id); }}>
+              {applications.map((application) => <button className={"review-list-item " + (selectedApplicationId === application.id ? "selected" : "")} key={application.id} onClick={() => { setSelectedApplicationId(application.id); setReviewNote(""); }}>
                 <span className="avatar">{initials(application.full_name)}</span><span className="review-person"><strong>{application.full_name}</strong><small>{application.email}</small><small>{application.services.length} services · {application.areas.length} working areas</small><small>Submitted {formatDate(application.submitted_at)}</small></span><span className="review-arrow">›</span>
               </button>)}
               {!applications.length ? <Empty title="Review queue is clear" detail="New helper applications will appear here." /> : null}
@@ -693,8 +701,14 @@ export default function App() {
                 <div className="review-section-title">Working neighbourhoods · {selectedApplication.areas.length}</div>
                 <p className="muted" style={{ padding: "0 20px", margin: "0 0 10px" }}>These are the places the applicant says they are willing to work. They are not the helper’s live/current GPS location.</p>
                 <div className="tag-list">{selectedApplication.areas.map((area) => <span className="service-tag neutral-tag" key={area}>⌖ {area}</span>)}{!selectedApplication.areas.length ? <span className="muted">No working neighbourhoods selected.</span> : null}</div>
+                <div className="review-section-title">Message to applicant</div>
+                {selectedApplication.reviewer_note ? <p className="review-previous-note"><strong>Previous feedback:</strong> {selectedApplication.reviewer_note}</p> : null}
+                <div className="review-note-field">
+                  <label htmlFor="helper-review-note">What should the applicant correct?</label>
+                  <textarea id="helper-review-note" rows={4} maxLength={500} value={reviewNote} onChange={(event) => setReviewNote(event.target.value)} placeholder="Example: Please upload a clearer image of the front of your NIN card. Make sure your full name and details are readable." />
+                  <small>{reviewNote.trim().length}/500 characters · Required when rejecting or requesting changes.</small>
+                </div>
                 <div className="review-section-title">Admin decision</div>
-                <p className="muted">Review the NIN-card image and the optional supporting document. Then approve or reject the complete helper application.</p>
                 <div className="decision-row">
                   <Button variant="danger" disabled={reviewBusy} onClick={() => void decideApplication(selectedApplication, "rejected")}>Reject</Button>
                   <Button variant="secondary" disabled={reviewBusy} onClick={() => void decideApplication(selectedApplication, "more_information_required")}>Request information</Button>

@@ -102,6 +102,7 @@ export type HelperApplication = {
   whatsapp_e164?: string | null;
   review_due_at?: string | null;
   submitted_at?: string | null;
+  reviewer_note?: string | null;
   availability_preference: boolean;
   services: Array<{ id: string; name: string }>;
   areas: string[];

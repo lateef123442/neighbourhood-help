@@ -1,0 +1,55 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const admin = read("../admin-web/src/App.tsx");
+const mobileApi = read("../src/native/api.ts");
+const mobileApp = read("../App.tsx");
+const statusScreen = read("../src/native/EntryFlow.tsx");
+const model = read("../src/native/model.ts");
+const helperApi = read("../supabase/functions/neighbourhood-help-helper-applications/index.ts");
+const reviewApi = read("../supabase/functions/neighbourhood-help-verification-review/index.ts");
+const migration = read("../supabase/migrations/20261223130000_helper_application_review_notes.sql");
+
+test("admin sends a correction note with the review decision", () => {
+  assert.match(admin, /applicantNote\.length < 5/);
+  assert.match(admin, /reviewerNote: applicantNote/);
+  assert.match(admin, /What should the applicant correct/);
+});
+
+test("the review note is stored and returned to both applicant and reviewer", () => {
+  assert.match(helperApi, /reviewer_note/);
+  assert.match(reviewApi, /p_reviewer_note/);
+  assert.match(migration, /verification_reviews[\s\S]*reviewer_note/);
+  assert.match(migration, /'reviewerNote',v_reviewer_note/);
+  assert.match(migration, /'reviewer_note',ha\.reviewer_note/);
+});
+
+test("rejected applicants see the feedback and an apply-again action", () => {
+  assert.match(statusScreen, /Application rejected/);
+  assert.match(statusScreen, /Apply again/);
+  assert.match(statusScreen, /application\.reviewerNote/);
+  assert.match(model, /reviewerNote\?: string \| null/);
+});
+
+test("the decision notification includes the admin note and refreshes the application screen", () => {
+  assert.match(migration, /insert into public\.notifications/);
+  assert.match(mobileApi, /reviewerNote\?: string \| null/);
+  assert.match(mobileApp, /refreshHelperApplicationStatus\(false\)/);
+  assert.match(mobileApp, /An admin sent feedback/);
+});
+
+test("rejected latest applications start a new application while latest information requests are resumed", () => {
+  const start = migration.indexOf("SELECT ha.*", migration.indexOf("Only the latest application controls"));
+  const decisionQuery = migration.slice(start, start + 900);
+  assert.match(decisionQuery, /ORDER BY ha.created_at DESC/);
+  assert.doesNotMatch(decisionQuery, /AND ha.status = .more_information_required./);
+  assert.match(decisionQuery, /v_application.id := NULL/);
+});
+
+test("Android identity image reads use Expo File bytes instead of fragile Blob slices", () => {
+  assert.match(mobileApi, /File as ExpoFile \} from "expo-file-system"/);
+  assert.match(mobileApi, /await file\.bytes\(\)/);
+  assert.doesNotMatch(mobileApi, /file\.slice\(0, 12\)\.arrayBuffer\(\)/);
+});

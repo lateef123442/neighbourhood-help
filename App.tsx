@@ -49,13 +49,14 @@ function mapRemoteHelperApplication(remote: {
   full_name: string; phone_e164: string; whatsapp_e164?: string | null;
   services: string[]; areas: string[]; availability_preference: boolean;
   submitted_at?: string | null; status: string;
-  manual_nin_status?: string | null; review_due_at?: string | null;
+  manual_nin_status?: string | null; review_due_at?: string | null; reviewer_note?: string | null;
 }, email: string, evidence: HelperEvidenceStatus[] = []): HelperApplicationDraft {
   return {
     fullName: remote.full_name, email, phone: remote.phone_e164,
     whatsappPhone: remote.whatsapp_e164 ?? remote.phone_e164,
     manualNinStatus: remote.manual_nin_status ?? "pending",
     reviewDueAt: remote.review_due_at ?? null,
+    reviewerNote: remote.reviewer_note ?? null,
     services: remote.services ?? [], areas: remote.areas ?? [],
     available: remote.availability_preference, verificationConsent: true,
     status: "pending", submittedAt: remote.submitted_at ?? new Date().toISOString(),
@@ -1231,15 +1232,17 @@ function NativeApp() {
     return saved.id;
   };
 
-  const refreshHelperApplicationStatus = async () => {
+  const refreshHelperApplicationStatus = async (showAlert = true) => {
     try {
       const [profile, remote] = await Promise.all([getCurrentAuthProfile(), getMyHelperApplication()]);
       if (!profile || !remote) throw new Error("Your saved helper application could not be found.");
       const next = mapRemoteHelperApplication(remote, profile.email, []);
       setState((previous) => ({ ...previous, helperApplication: next }));
-      Alert.alert("Application status refreshed", next.remoteStatus === "approved"
+      if (showAlert) Alert.alert("Application status refreshed", next.remoteStatus === "approved"
         ? "Your helper application has been approved."
-        : "Your application is still in manual review. You will receive an update when the review status changes.");
+        : next.remoteStatus === "rejected"
+          ? "Your application was rejected. Read the review team’s note and apply again."
+          : "Your application is still in manual review. You will receive an update when the review status changes.");
     } catch (error) {
       Alert.alert("Status not refreshed", error instanceof Error ? error.message : "Please try again.");
     }
@@ -1432,6 +1435,7 @@ function NativeApp() {
     } else if (reference.aggregateType === "helper_application") {
       setReturnTab("you");
       setView("application-status");
+      void refreshHelperApplicationStatus(false);
     }
   };
 
@@ -4146,7 +4150,13 @@ function NotificationsScreen(props: {
     if (status === "in_progress") return "Your service is in progress";
     return "Your service is ready to confirm";
   };
-  const liveTitle = (kind: string) => {
+  const liveTitle = (notification: RemoteNotification) => {
+    const kind = notification.kind;
+    if (kind === "helper_application.decision_recorded") {
+      if (notification.payload_reference?.decision === "rejected") return "Helper application rejected";
+      if (notification.payload_reference?.decision === "more_information_required") return "Changes requested for your helper application";
+      if (notification.payload_reference?.decision === "approved") return "Helper application approved";
+    }
     const titles: Record<string, string> = {
       "request.created": "Your service request was received",
       "request.offers_created": "New service offers are available",
@@ -4165,8 +4175,10 @@ function NotificationsScreen(props: {
   };
   const liveDetail = (notification: RemoteNotification) => {
     const aggregateType = notification.payload_reference?.aggregateType;
+    const reviewerNote = notification.payload_reference?.reviewerNote;
+    if (aggregateType === "helper_application" && typeof reviewerNote === "string" && reviewerNote.trim()) return reviewerNote;
     return aggregateType === "service_request" ? "Service request update"
-      : aggregateType === "helper_application" ? "Helper application update"
+      : aggregateType === "helper_application" ? "An admin sent feedback. Tap to read the note and update your application."
       : aggregateType === "helper_evidence" ? "Verification update" : "Account activity";
   };
   const startOfToday = new Date(); startOfToday.setHours(0, 0, 0, 0);
@@ -4183,7 +4195,7 @@ function NotificationsScreen(props: {
       {todayNotifications.length ? <><Text style={styles.notificationGroupHeading}>Today</Text>{todayNotifications.map((notification) => (
         <Pressable accessibilityRole="button" key={notification.id} onPress={() => props.onOpenRemote(notification)} style={({ pressed }) => [styles.notificationRow, pressed && styles.pressed, !notification.read_at && styles.notificationUnread]}>
           <View style={styles.notificationIcon}><Ionicons name={notification.kind.includes("offer") ? "briefcase-outline" : notification.kind.includes("application") || notification.kind.includes("evidence") ? "shield-checkmark-outline" : notification.kind.includes("completed") ? "checkmark-circle-outline" : "notifications-outline"} size={21} color={C.primary} /></View>
-          <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{liveTitle(notification.kind)}</Text><Text style={styles.rowSub}>{liveDetail(notification)}</Text><Text style={styles.smallMuted}>{new Date(notification.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</Text></View>
+          <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{liveTitle(notification)}</Text><Text style={styles.rowSub}>{liveDetail(notification)}</Text><Text style={styles.smallMuted}>{new Date(notification.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</Text></View>
           {!notification.read_at ? <View style={styles.notificationUnreadDot} /> : null}
           <Ionicons name="chevron-forward" size={16} color={C.subtle} />
         </Pressable>
@@ -4191,7 +4203,7 @@ function NotificationsScreen(props: {
       {earlierNotifications.length ? <><Text style={styles.notificationGroupHeading}>Earlier</Text>{earlierNotifications.map((notification) => (
         <Pressable accessibilityRole="button" key={notification.id} onPress={() => props.onOpenRemote(notification)} style={({ pressed }) => [styles.notificationRow, pressed && styles.pressed, !notification.read_at && styles.notificationUnread]}>
           <View style={styles.notificationIcon}><Ionicons name={notification.kind.includes("offer") ? "briefcase-outline" : notification.kind.includes("application") || notification.kind.includes("evidence") ? "shield-checkmark-outline" : notification.kind.includes("completed") ? "checkmark-circle-outline" : "notifications-outline"} size={21} color={C.primary} /></View>
-          <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{liveTitle(notification.kind)}</Text><Text style={styles.rowSub}>{liveDetail(notification)}</Text><Text style={styles.smallMuted}>{new Date(notification.created_at).toLocaleDateString([], { day: "numeric", month: "short" })} · {new Date(notification.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</Text></View>
+          <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{liveTitle(notification)}</Text><Text style={styles.rowSub}>{liveDetail(notification)}</Text><Text style={styles.smallMuted}>{new Date(notification.created_at).toLocaleDateString([], { day: "numeric", month: "short" })} · {new Date(notification.created_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</Text></View>
           {!notification.read_at ? <View style={styles.notificationUnreadDot} /> : null}
           <Ionicons name="chevron-forward" size={16} color={C.subtle} />
         </Pressable>

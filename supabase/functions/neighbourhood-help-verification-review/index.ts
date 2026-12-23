@@ -80,7 +80,9 @@ Deno.serve(async (request: Request) => {
       !["approved", "rejected", "more_information_required"].includes(String(input.decision)) ||
       !validReasonCode(input.reasonCode) ||
       (input.notesReference !== undefined && input.notesReference !== null &&
-        (typeof input.notesReference !== "string" || input.notesReference.length > 200))) {
+        (typeof input.notesReference !== "string" || input.notesReference.length > 200)) ||
+      (input.reviewerNote !== undefined && input.reviewerNote !== null &&
+        (typeof input.reviewerNote !== "string" || input.reviewerNote.trim().length > 500))) {
     return json({ error: { code: "INVALID_REVIEW_DECISION", message: "Provide an application ID, valid decision and reason code." } }, 400);
   }
 
@@ -90,6 +92,7 @@ Deno.serve(async (request: Request) => {
     p_decision: input.decision,
     p_reason_code: input.reasonCode,
     p_notes_reference: input.notesReference ?? null,
+    p_reviewer_note: typeof input.reviewerNote === "string" ? input.reviewerNote.trim() : null,
   });
   if (error) {
     const message = error.message ?? "";

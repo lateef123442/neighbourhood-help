@@ -512,7 +512,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
   const statusDescription = statusIsApproved
     ? "Your helper application has been approved. You can now continue with helper setup."
     : statusIsRejected
-      ? "Your application was not approved. Contact support if you need clarification."
+      ? "The review team could not approve this application yet. Read the note below, correct the listed items and apply again."
       : needsInfo
         ? "Our review team needs an additional detail. Check your account or contact support."
         : "Your application is received. Your NIN image will be checked after its security scan. An authorised reviewer may call or message you on WhatsApp to confirm your details.";
@@ -555,15 +555,15 @@ export function HelperApplicationStatusScreen({ application, onBack, onEdit, onO
 }) {
   const remoteStatus = application.remoteStatus;
   const statusTitle = remoteStatus === "approved" ? "Application approved"
-    : remoteStatus === "rejected" ? "Application not approved"
+    : remoteStatus === "rejected" ? "Application rejected"
     : remoteStatus === "more_information_required" ? "More information needed"
     : "Manual review pending";
   const statusDescription = remoteStatus === "approved"
     ? "Your helper application has been approved."
     : remoteStatus === "rejected"
-      ? "Your application was not approved. Contact support if you need clarification."
+      ? "The review team could not approve this application yet. Read the note below, correct the listed items and apply again."
       : remoteStatus === "more_information_required"
-        ? "Our review team needs an additional detail. Please check your account."
+        ? "The review team needs you to make a few changes. Read the note below, update your application and send it again."
         : "Your NIN-card image is waiting for its security scan. After the scan, an authorised reviewer will check it and may contact you by phone or WhatsApp.";
   return <ScrollView style={s.screen} contentContainerStyle={s.statusScroll} showsVerticalScrollIndicator={false}>
     <View style={{ paddingTop: 4, alignSelf: "stretch" }}><BackBar onBack={onBack} /></View>
@@ -572,6 +572,10 @@ export function HelperApplicationStatusScreen({ application, onBack, onEdit, onO
       <Text style={s.reviewEyebrow}>HELPER APPLICATION</Text>
       <Text style={[s.formTitle, { textAlign: "center", marginTop: 8 }]}>{statusTitle}</Text>
       <Text style={[s.formDescription, { textAlign: "center" }]}>{statusDescription}</Text>
+      {application.reviewerNote ? <View style={[s.summaryCard, { backgroundColor: "#FFF8EC", borderColor: "#F1DDBB" }]}>
+        <Text style={[s.summaryLabel, { color: "#976A2F" }]}>NOTE FROM THE REVIEW TEAM</Text>
+        <Text style={[s.summaryDetail, { color: "#6F542F", fontSize: 14, lineHeight: 21 }]}>{application.reviewerNote}</Text>
+      </View> : null}
       <View style={s.summaryCard}>
         <Text style={s.summaryLabel}>APPLICATION DETAILS</Text>
         <Text style={s.summaryValue}>{application.fullName}</Text>
@@ -596,7 +600,7 @@ export function HelperApplicationStatusScreen({ application, onBack, onEdit, onO
       <View style={s.reviewStatus}><View style={s.pendingDot} /><View style={{ flex: 1 }}><Text style={s.valueTitle}>{remoteStatus === "approved" ? "Approved by review" : remoteStatus === "rejected" ? "Review decision recorded" : "Manual review pending"}</Text><Text style={s.valueDetail}>You can still use your customer account while we review. Your helper profile and job access remain hidden until an authorised reviewer approves the application.</Text></View></View>
       {onRefresh ? <PrimaryButton label="Refresh application status" secondary icon="refresh-outline" onPress={onRefresh} /> : null}
       <PrimaryButton label="Open customer app" secondary icon="home-outline" onPress={onOpenCustomer} />
-      <PrimaryButton label="Edit application details" secondary icon="create-outline" onPress={onEdit} />
+      <PrimaryButton label={remoteStatus === "rejected" ? "Apply again" : remoteStatus === "more_information_required" ? "Update and resubmit application" : "Edit application details"} secondary icon="create-outline" onPress={onEdit} />
       {remoteStatus === "approved" ? <PrimaryButton label="Open helper workspace" icon="briefcase-outline" onPress={onOpenHelperWorkspace} /> : null}
     </View>
   </ScrollView>;

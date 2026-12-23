@@ -41,7 +41,7 @@ Deno.serve(async (request: Request) => {
 
   if (request.method === "GET") {
     const { data: application, error } = await admin.from("helper_applications")
-      .select("id,status,full_name,phone_e164,availability_preference,consent_version,submitted_at,reviewed_at,decision_reason_code,created_at")
+      .select("id,status,full_name,phone_e164,availability_preference,consent_version,submitted_at,reviewed_at,decision_reason_code,reviewer_note,created_at")
       .eq("user_id", userId).order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (error) {
       console.error("Helper application lookup failed", { code: error.code, message: error.message });
