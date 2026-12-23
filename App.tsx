@@ -451,6 +451,7 @@ function NativeApp() {
   const [messageFilter, setMessageFilter] = useState<"all" | "chats" | "support">("all");
   const [supportTopicDraft, setSupportTopicDraft] = useState("");
   const [currentAuthUserId, setCurrentAuthUserId] = useState<string | null>(null);
+  const [helperAccountLocked, setHelperAccountLocked] = useState(false);
   const [customerAddressRecords, setCustomerAddressRecords] = useState<RemoteCustomerAddress[]>([]);
   const [customerServiceAreas, setCustomerServiceAreas] = useState<RemoteServiceArea[]>([]);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
@@ -524,7 +525,14 @@ function NativeApp() {
   };
 
   const currentHelper = state.helperProfile ?? HELPERS.find((item) => item.id === CURRENT_HELPER_ID) ?? HELPERS[0];
+  const helperOnlyAccount = helperAccountLocked || state.helperApplication?.remoteStatus === "approved";
+  const helperOnlyViews: ViewId[] = ["home", "jobs", "earnings", "you", "notifications", "request-chat", "request-detail", "helper-profile-edit", "application-status", "helper-application-edit", "helper-schedule", "helper-support", "trust-safety", "privacy-data", "help-centre", "password-reset"];
   const selectedRequest = state.requests.find((item) => item.id === selectedRequestId) ?? null;
+  useEffect(() => {
+    if (!helperOnlyAccount) return;
+    if (state.mode !== "helper") setState((previous) => ({ ...previous, mode: "helper" }));
+    if (!helperOnlyViews.includes(view)) setView("home");
+  }, [helperOnlyAccount, state.mode, view]);
   const currentHelperJobs = state.requests.filter((item) => item.helperId === currentHelper.id && !["completed", "cancelled"].includes(item.status)).length;
   const eligibleRequests = useMemo(() => state.requests.filter((request) =>
     request.status === "matching" && !state.declinedRequestIds.includes(request.id)
@@ -537,6 +545,7 @@ function NativeApp() {
     const hydrate = async () => {
       let restoredState = INITIAL_STATE;
       let approvedHelperOnRestore = false;
+      let helperOnlyOnRestore = false;
       try {
         const saved = await AsyncStorage.getItem(STORAGE_KEY);
         if (saved) {
@@ -547,22 +556,19 @@ function NativeApp() {
         }
         const authProfile = await getCurrentAuthProfile();
         if (authProfile) {
+          helperOnlyOnRestore = authProfile.accountType === "helper";
           restoredState = {
-            ...restoredState, entryCompleted: true, hasLocalCustomerProfile: true, mode: "customer",
+            ...restoredState, entryCompleted: true, hasLocalCustomerProfile: true, mode: helperOnlyOnRestore ? "helper" : "customer",
+            helperApplication: null,
+            ...(helperOnlyOnRestore ? { savedAddresses: [], requests: [], routines: [], reviews: [], supportCases: [], messages: [] } : {}),
             customerName: authProfile.name || restoredState.customerName,
             email: authProfile.email || restoredState.email,
             phone: authProfile.phone || restoredState.phone,
             area: authProfile.area || restoredState.area,
-            savedAddresses: authProfile.address && !restoredState.savedAddresses.includes(authProfile.address)
+            savedAddresses: helperOnlyOnRestore ? [] : authProfile.address && !restoredState.savedAddresses.includes(authProfile.address)
               ? [authProfile.address, ...restoredState.savedAddresses] : restoredState.savedAddresses,
           };
           setCurrentAuthUserId(authProfile.id);
-          try {
-            const remoteRequests = await getCustomerRequests();
-            restoredState = { ...restoredState, requests: remoteRequests.map(mapRemoteCustomerRequest) };
-          } catch (error) {
-            console.warn("Could not refresh saved customer requests", error);
-          }
           try {
             const remoteApplication = await getMyHelperApplication();
             if (remoteApplication) {
@@ -574,11 +580,21 @@ function NativeApp() {
                 ...(approved ? { mode: "helper" as const } : {}),
               };
               approvedHelperOnRestore = approved;
+              helperOnlyOnRestore = helperOnlyOnRestore || approved;
+              if (helperOnlyOnRestore) restoredState = { ...restoredState, mode: "helper", savedAddresses: [], requests: [], routines: [], reviews: [], supportCases: [], messages: [] };
             }
           } catch (error) {
             console.warn("Could not refresh helper application", error);
           }
-          try {
+          if (!helperOnlyOnRestore) {
+            try {
+              const remoteRequests = await getCustomerRequests();
+              restoredState = { ...restoredState, requests: remoteRequests.map(mapRemoteCustomerRequest) };
+            } catch (error) {
+              console.warn("Could not refresh saved customer requests", error);
+            }
+          }
+          if (!helperOnlyOnRestore) try {
             const workflows = await getMyCustomerWorkflows();
             setCustomerAddressRecords(workflows.saved_addresses ?? []);
             setCustomerServiceAreas(workflows.service_areas ?? []);
@@ -619,6 +635,9 @@ function NativeApp() {
             setReturnTab("home");
             setView("home");
             Alert.alert("Helper approval successful", "Your helper application has been approved successfully. Welcome to your helper dashboard.");
+          } else if (helperOnlyOnRestore) {
+            setReturnTab("you");
+            setView(restoredState.helperApplication ? "application-status" : "helper-application-edit");
           }
         }
       }
@@ -1026,6 +1045,7 @@ function NativeApp() {
     setView(state.mode === "helper" ? "helper-support" : "inbox");
   };
   const openAdminWorkspace = () => {
+    if (helperOnlyAccount && currentAuthUserId) { Alert.alert("Helper account only", "This account can access the helper workspace only."); setView("home"); return; }
     setView("admin-services");
   };
   const callOfficialSupport = async () => {
@@ -1064,13 +1084,16 @@ function NativeApp() {
     // A real account must never inherit the sample jobs shown in Explore preview.
     // Helper access is determined by the latest server-side application decision, not signup metadata.
     setCurrentAuthUserId(profile.id);
+    const helperSignup = profile.accountType === "helper";
+    setHelperAccountLocked(helperSignup);
     setState((previous) => ({
-      ...previous, entryCompleted: true, hasLocalCustomerProfile: true, mode: "customer",
+      ...previous, entryCompleted: true, hasLocalCustomerProfile: true, mode: helperSignup ? "helper" : "customer",
       customerName: profile.name || "Neighbour",
       email: profile.email || "",
       phone: profile.phone || "",
       area: profile.area || "",
-      savedAddresses: profile.address ? [profile.address] : [],
+      savedAddresses: helperSignup || profile.accountType === "helper" ? [] : profile.address ? [profile.address] : [],
+      helperApplication: null,
       requests: [], routines: [], reviews: [], supportCases: [], messages: [],
     }));
     setReturnTab("home");
@@ -1086,14 +1109,22 @@ function NativeApp() {
         setState((previous) => ({
           ...previous,
           helperApplication,
-          mode: approved ? "helper" : "customer",
+          mode: approved || helperSignup ? "helper" : "customer",
+          ...(approved || helperSignup ? { savedAddresses: [], requests: [], routines: [], reviews: [], supportCases: [], messages: [] } : {}),
         }));
       }
     } catch (error) {
       console.warn("Helper application could not be refreshed after sign-in", error);
     }
 
-    void (async () => {
+    const helperOnly = helperSignup || remoteApplication?.status === "approved";
+    if (helperOnly) {
+      setHelperAccountLocked(true);
+      setCustomerAddressRecords([]);
+      setCustomerServiceAreas([]);
+      setRemoteSupportMessages([]);
+    }
+    if (!helperOnly) void (async () => {
       try {
         const remoteRequests = await getCustomerRequests();
         setState((previous) => ({ ...previous, requests: remoteRequests.map(mapRemoteCustomerRequest) }));
@@ -1143,6 +1174,7 @@ function NativeApp() {
   const completeSignedInAccount = async (authenticated: Awaited<ReturnType<typeof signInCustomer>>) => {
     const application = await activateCustomerAccount(authenticated);
     if (application?.status === "approved") {
+      setHelperAccountLocked(true);
       setState((previous) => ({ ...previous, mode: "helper" }));
       setReturnTab("home");
       setView("home");
@@ -1150,6 +1182,8 @@ function NativeApp() {
       return;
     }
     if (authenticated.accountType === "helper") {
+      setHelperAccountLocked(true);
+      setState((previous) => ({ ...previous, mode: "helper" }));
       setReturnTab("you");
       setView(application ? "application-status" : "helper-application-edit");
     }
@@ -1191,6 +1225,7 @@ function NativeApp() {
   // Keep the separately labelled EntryFlow sample entry point available.
   const previewApprovedHelperDemo = openApprovedHelperWorkspace;
   const openOperationsPreview = () => {
+    if (helperOnlyAccount && currentAuthUserId) { Alert.alert("Helper account only", "This account can access the helper workspace only."); setView("home"); return; }
     setState((previous) => ({ ...previous, entryCompleted: true, mode: "customer" }));
     setOperationsSection("overview");
     setView("operations-preview");
@@ -1238,12 +1273,14 @@ function NativeApp() {
   };
 
   const loadReviewQueue = async () => {
+    if (helperOnlyAccount && currentAuthUserId) { setReviewQueue(null); setReviewQueueError("This account is limited to the helper workspace."); return; }
     setReviewQueueLoading(true); setReviewQueueError("");
     try { setReviewQueue(await getVerificationReviewQueue()); }
     catch (error) { setReviewQueue(null); setReviewQueueError(error instanceof Error ? error.message : "This account does not have reviewer access."); }
     finally { setReviewQueueLoading(false); }
   };
   const openOperationsDashboard = async () => {
+    if (helperOnlyAccount && currentAuthUserId) { Alert.alert("Helper account only", "This account cannot open customer or admin areas."); setView("home"); return; }
     const profile = await getCurrentAuthProfile();
     if (!profile) { Alert.alert("Reviewer sign-in required", "Sign in with an authorised verification reviewer or operations administrator account to open the live dashboard."); return; }
     setState((previous) => ({ ...previous, entryCompleted: true, mode: "customer" }));
@@ -1379,9 +1416,10 @@ function NativeApp() {
       }
       void signOutCustomer().catch((error) => console.warn("Supabase sign-out failed", error));
       setCurrentAuthUserId(null);
+      setHelperAccountLocked(false);
       setCustomerAddressRecords([]);
       setCustomerServiceAreas([]);
-      setState((previous) => ({ ...previous, entryCompleted: false, mode: "customer", savedAddresses: [] }));
+      setState((previous) => ({ ...previous, entryCompleted: false, mode: "customer", helperApplication: null, savedAddresses: [] }));
       setView("home");
       setTrackingEnabled(false);
       setTrackingRequestId(null);
@@ -1784,6 +1822,7 @@ function NativeApp() {
     Linking.openURL("https://www.google.com/maps/dir/?api=1&destination=" + target).catch(() => Alert.alert("Maps unavailable", "Open your maps app and search for the saved address."));
   };
   const switchMode = (mode: "customer" | "helper") => {
+    if (mode === "customer" && helperOnlyAccount) { Alert.alert("Helper account only", "This account is limited to the helper workspace."); return; }
     setState((previous) => ({ ...previous, mode }));
     setView("home");
     setTrackingEnabled(false);
@@ -2277,7 +2316,7 @@ function NativeApp() {
         <MenuRow icon="help-circle-outline" title="Help Centre" detail="Helper guidance and common questions" onPress={() => { setReturnTab("you"); setView("help-centre"); }} />
         <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Location, customer privacy and job completion" onPress={() => { setReturnTab("you"); setView("trust-safety"); }} />
         <MenuRow icon="lock-closed-outline" title="Data & privacy" detail="What stays on this device and how to clear it" onPress={() => { setReturnTab("you"); setView("privacy-data"); }} />
-        <View style={styles.modeCard}><View style={styles.modeIcon}><Ionicons name="person-outline" size={21} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.cardTitle}>Customer view</Text><Text style={styles.rowSub}>Return to the customer app.</Text></View><AppButton label="Switch" onPress={() => switchMode("customer")} compact variant="secondary" /></View>
+        {!helperOnlyAccount ? <View style={styles.modeCard}><View style={styles.modeIcon}><Ionicons name="person-outline" size={21} color={C.primary} /></View><View style={{ flex: 1 }}><Text style={styles.cardTitle}>Customer view</Text><Text style={styles.rowSub}>Return to the customer app.</Text></View><AppButton label="Switch" onPress={() => switchMode("customer")} compact variant="secondary" /></View> : null}
         <MenuRow icon="log-out-outline" title="Sign out" detail="Return to the welcome screen" onPress={signOut} />
         <Text style={styles.versionText}>Neighbourhood Help · Mobile preview 1.0</Text>
       </ScrollView>
@@ -2307,7 +2346,7 @@ function NativeApp() {
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
     ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={() => { void refreshCustomerRequestStatus(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} negotiation={priceNegotiations[selectedRequest.id] ?? null} negotiationLoading={priceNegotiationLoading} onRefreshNegotiation={() => { void refreshPriceNegotiation(selectedRequest.id); }} onOpenChat={(offerId) => { void openRequestChat(offerId); }} chatOfferId={requestChats.find((chat) => chat.request_id === selectedRequest.id)?.request_offer_id} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} onPay={() => { setReturnTab("requests"); setView("payments"); }} onCallHelper={() => { const phone = selectedRequest.helperPhone; if (!phone) return; void Linking.openURL(`tel:${phone}`).catch(() => Alert.alert("Call unavailable", "Your device could not open the phone dialler.")); }} onSafety={() => { setReturnTab("request-detail"); setView("trust-safety"); }} onMakeRoutine={() => { const title = "Weekly " + serviceFor(selectedRequest.serviceId).shortName.toLowerCase(); startRoutineTemplate(selectedRequest.serviceId, title, "Weekly", selectedRequest.address); }} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onStopLocation={() => stopLocationSharing(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} onSupport={openSupport} />;
-  else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onPreferences={() => { setReturnTab("notifications"); setView("notification-settings"); }} onOpenRequest={(request) => openDetail(request, "notifications")} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} remoteNotifications={remoteNotifications} loadingRemote={notificationsLoading} onOpenRemote={(notification) => { void openRemoteNotification(notification); }} onMarkAllRead={() => { void markAllRemoteNotificationsRead(); }} />;
+  else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onPreferences={helperOnlyAccount ? undefined : () => { setReturnTab("notifications"); setView("notification-settings"); }} onOpenRequest={(request) => openDetail(request, "notifications")} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} remoteNotifications={remoteNotifications} loadingRemote={notificationsLoading} onOpenRemote={(notification) => { void openRemoteNotification(notification); }} onMarkAllRead={() => { void markAllRemoteNotificationsRead(); }} />;
   else if (view === "addresses") body = <AddressesScreen
     addresses={state.savedAddresses} records={customerAddressRecords} serviceAreas={customerServiceAreas}
     isLiveCustomer={Boolean(currentAuthUserId && state.mode === "customer")}
@@ -2360,6 +2399,13 @@ function NativeApp() {
   else if (view === "helper-support") body = <HelperSupportScreen onBack={goBack} currentUserId={currentAuthUserId} />;
   else if (view === "password-reset") body = <PasswordResetScreen onSubmit={finishPasswordReset} onCancel={() => setView("home")} />;
   else if (view === "help-centre") body = <HelpCentreScreen mode={state.mode} cases={state.supportCases} onBack={goBack} onContact={openSupport} onOpenCase={(caseId) => { setActiveSupportCaseId(caseId); setReturnTab("help-centre"); setView(state.mode === "helper" ? "helper-support" : "inbox"); }} onCall={() => { void callOfficialSupport(); }} />;
+
+  if (helperOnlyAccount && currentAuthUserId && state.mode !== "helper") {
+    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" /><View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.loadingTitle}>Opening helper workspace…</Text></View></View>;
+  }
+  if (helperOnlyAccount && currentAuthUserId && !helperOnlyViews.includes(view)) {
+    return <View style={[styles.app, { paddingTop: insets.top, paddingBottom: insets.bottom }]}><StatusBar barStyle="dark-content" /><Animated.View style={[styles.screenTransition, { opacity: screenOpacity, transform: [{ translateY: screenTranslate }] }]}>{helperHome()}</Animated.View></View>;
+  }
 
   const isTabView = ["home", "requests", "routines", "jobs", "earnings", "you"].includes(view) || (state.mode === "customer" && view === "inbox");
   const tabs: { id: TabId; label: string; icon: keyof typeof Ionicons.glyphMap; activeIcon: keyof typeof Ionicons.glyphMap }[] = state.mode === "customer"
@@ -4197,7 +4243,7 @@ function CustomerReviewScreen({ request, helper, existingReview, onBack, onSave,
 
 function NotificationsScreen(props: {
   onBack: () => void;
-  onPreferences: () => void;
+  onPreferences?: () => void;
   onOpenRequest: (request: ServiceRequest) => void;
   requests: ServiceRequest[];
   routines: Routine[];
@@ -4298,7 +4344,7 @@ function NotificationsScreen(props: {
       ))}
       {!requestItems.length && !routineItems.length && !props.remoteNotifications.length ? <EmptyState icon="notifications-off-outline" title="You're all caught up" detail="There are no in-app updates to show with your current notification preferences." /> : null}
       <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>Live in-app notifications are now stored and delivered through Realtime. Push, SMS and email delivery still require external providers.</Text></View>
-      <AppButton label="Manage preferences" icon="options-outline" variant="secondary" onPress={props.onPreferences} />
+      {props.onPreferences ? <AppButton label="Manage preferences" icon="options-outline" variant="secondary" onPress={props.onPreferences} /> : null}
     </ScrollView>
   </View>;
 }

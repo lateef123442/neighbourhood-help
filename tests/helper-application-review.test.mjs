@@ -72,7 +72,7 @@ test("approval endpoint explains missing NIN image instead of returning an opaqu
 test("approved helper applications route password and Google sign-ins straight to the helper dashboard", () => {
   assert.match(mobileApp, /async function activateCustomerAccount[\s\S]*getMyHelperApplication\(\)/);
   assert.match(mobileApp, /remoteApplication\.status === "approved"/);
-  assert.match(mobileApp, /mode: approved \? "helper" : "customer"/);
+  assert.match(mobileApp, /mode: approved \|\| helperSignup \? "helper" : "customer"/);
   assert.match(mobileApp, /const completeSignedInAccount = async/);
   assert.match(mobileApp, /await completeSignedInAccount\(authenticated\)/);
   assert.match(mobileApp, /Your helper application has been approved successfully/);
@@ -96,4 +96,34 @@ test("approved helpers are automatically put online after location permission is
   assert.match(mobileApp, /setHelperAvailability\(true, \{ latitude: position\.coords\.latitude, longitude: position\.coords\.longitude \}\)/);
   assert.doesNotMatch(mobileApp, /accessibilityLabel="Live helper availability"/);
   assert.match(mobileApp, /You're automatically available for requests/);
+});
+
+
+test("helper signup accounts remain in helper mode before and after application approval", () => {
+  assert.match(mobileApp, /const helperSignup = profile\.accountType === "helper"/);
+  assert.match(mobileApp, /mode: helperSignup \? "helper" : "customer"/);
+  assert.match(mobileApp, /mode: approved \|\| helperSignup \? "helper" : "customer"/);
+  assert.match(mobileApp, /if \(authenticated\.accountType === "helper"\)[\s\S]*setHelperAccountLocked\(true\)[\s\S]*mode: "helper"/);
+});
+
+test("helper-only accounts do not load customer requests or customer workflows", () => {
+  assert.match(mobileApp, /if \(!helperOnly\) void \(async \(\) => \{[\s\S]*getCustomerRequests\(\)[\s\S]*getMyCustomerWorkflows\(\)/);
+  assert.match(mobileApp, /if \(!helperOnlyOnRestore\) \{[\s\S]*getCustomerRequests\(\)/);
+  assert.match(mobileApp, /if \(!helperOnlyOnRestore\) try \{[\s\S]*getMyCustomerWorkflows\(\)/);
+});
+
+test("helper-only routing blocks customer mode, customer screens, and admin screens", () => {
+  assert.match(mobileApp, /if \(mode === "customer" && helperOnlyAccount\)/);
+  assert.match(mobileApp, /helperOnlyViews: ViewId\[\]/);
+  assert.doesNotMatch(mobileApp.slice(mobileApp.indexOf("const helperOnlyViews"), mobileApp.indexOf("const selectedRequest")), /"addresses"|"compose"|"operations-dashboard"|"admin-services"/);
+  assert.match(mobileApp, /if \(helperOnlyAccount && currentAuthUserId && !helperOnlyViews\.includes\(view\)\)/);
+  assert.match(mobileApp, /if \(helperOnlyAccount && currentAuthUserId\) \{ Alert\.alert\("Helper account only"/);
+  assert.match(mobileApp, /!helperOnlyAccount \? <View style=\{styles\.modeCard\}>/);
+});
+
+
+test("helper notifications do not expose customer notification-preference controls", () => {
+  assert.match(mobileApp, /onPreferences=\{helperOnlyAccount \? undefined :/);
+  assert.match(mobileApp, /onPreferences\?: \(\) => void/);
+  assert.match(mobileApp, /props\.onPreferences \? <AppButton label="Manage preferences"/);
 });
