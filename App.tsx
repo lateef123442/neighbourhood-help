@@ -1199,7 +1199,10 @@ function NativeApp() {
     if (profile.email.trim().toLowerCase() !== application.email.trim().toLowerCase()) {
       throw new Error("The application email must match the signed-in account email.");
     }
-    const saved = await submitHelperApplication({
+    const existingApplication = await getMyHelperApplication();
+    const canResumeSubmittedApplication = existingApplication
+      && ["submitted", "under_review"].includes(existingApplication.status);
+    const saved = canResumeSubmittedApplication ? existingApplication : await submitHelperApplication({
       fullName: application.fullName,
       phone: application.phone,
       whatsapp: application.whatsappPhone || application.phone,
@@ -1209,8 +1212,9 @@ function NativeApp() {
       verificationConsent: true,
       consentVersion: "helper-manual-review-v1",
     });
-    // Save the application first, then attach identity images using the existing private,
-    // signed-upload evidence service. A retry skips evidence already on file.
+    // Reuse an already-submitted application when the applicant is only retrying
+    // missing documents. The server intentionally blocks duplicate submissions
+    // while an application is awaiting review; evidence uploads remain allowed.
     let evidence = await getMyHelperEvidence();
     const canReuse = (kind: "identity_front" | "identity_back") => evidence.some((item) => item.kind === kind && item.review_state !== "rejected");
     if (!canReuse("identity_front")) {

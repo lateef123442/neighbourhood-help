@@ -476,6 +476,7 @@ export default function App() {
   const appNotice = notice;
   const applications = reviewQueue?.applications ?? [];
   const cases = supportQueue?.support_cases ?? [];
+  const selectedApplicationEvidence = selectedApplication?.evidence ?? [];
   const activeCount = jobs.filter((job) => ["assigned", "on_the_way", "in_progress"].includes(job.status)).length;
   const onlineCount = jobs.filter((job) => job.location_is_live).length;
   const paymentTotal = (payments?.payments ?? []).filter((item) => item.status === "captured").reduce((total, item) => total + item.amount_minor, 0);
@@ -626,7 +627,12 @@ export default function App() {
                       {evidencePreview?.id === item.id ? <div className="evidence-preview"><div className="evidence-preview-heading"><strong>Temporary private preview</strong><button type="button" className="hide-link" onClick={() => setEvidencePreview(null)}>Close</button></div><img src={evidencePreview.url} alt={isNin ? "Applicant's NIN card image" : "Applicant's supporting identity document"} /><small>Private viewing link expires after two minutes. Refresh to open it again.</small></div> : null}
                     </div>;
                   })}
-                  {!(selectedApplication.evidence ?? []).some((item) => item.kind === "identity_front" || item.kind === "identity_back") ? <p className="muted">No NIN card image or supporting document has been uploaded.</p> : null}
+                  {!selectedApplicationEvidence.some((item) => item.kind === "identity_front") ? <div className="evidence-empty-card required">
+                    <span className="evidence-icon">▣</span><div><strong>NIN card / slip image</strong><small>Required · no completed upload found</small><p>The applicant must finish uploading a clear front image before approval can be considered.</p></div><Pill value="missing" />
+                  </div> : null}
+                  {!selectedApplicationEvidence.some((item) => item.kind === "identity_back") ? <div className="evidence-empty-card optional">
+                    <span className="evidence-icon">▤</span><div><strong>Additional supporting image</strong><small>Optional · no file provided</small><p>This may be left empty. It is not a requirement for approval.</p></div><Pill value="optional" />
+                  </div> : null}
                 </div>
                 <div className="review-section-title">Services offered · {selectedApplication.services.length}</div>
                 <div className="tag-list">{selectedApplication.services.map((service) => <span className="service-tag" key={service.id}>{service.name}</span>)}{!selectedApplication.services.length ? <span className="muted">No services selected.</span> : null}</div>

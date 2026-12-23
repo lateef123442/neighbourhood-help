@@ -344,9 +344,17 @@ export async function uploadHelperEvidence(
   if (!fileResponse.ok) throw new Error("Could not open the selected image on this device.");
   const file = await fileResponse.blob();
   if (!file.size || file.size > 8 * 1024 * 1024) throw new Error("Each verification image must be smaller than 8 MB.");
-  const uriWithoutQuery = localUri.split("?")[0].toLowerCase();
-  const mimeType = file.type || (uriWithoutQuery.endsWith(".png") ? "image/png" : uriWithoutQuery.endsWith(".webp") ? "image/webp" : "image/jpeg");
-  if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) throw new Error("Choose a JPG, PNG or WebP image for verification.");
+  const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const isJpeg = header.length >= 3 && header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
+  const isPng = header.length >= 8 && header[0] === 0x89 && header[1] === 0x50 && header[2] === 0x4e && header[3] === 0x47 && header[4] === 0x0d && header[5] === 0x0a && header[6] === 0x1a && header[7] === 0x0a;
+  const isWebp = header.length >= 12 && String.fromCharCode(...header.slice(0, 4)) === "RIFF" && String.fromCharCode(...header.slice(8, 12)) === "WEBP";
+  // Android can expose a real image as a text/plain Blob. Detect the format from
+  // its file signature, then rebuild the Blob with the verified image MIME.
+  // This also works with content:// URIs that have no filename extension.
+  const mimeType = isJpeg ? "image/jpeg" : isPng ? "image/png" : isWebp ? "image/webp" : null;
+  if (!mimeType) throw new Error("We could not identify this as a JPG, PNG or WebP image. Please choose the image again.");
+  const uploadFile = new Blob([file], { type: mimeType });
+  if (uploadFile.type !== mimeType) throw new Error("This device could not prepare the image with a supported file type. Please choose the image again.");
 
   const prepared = await authenticatedHelperEvidenceFetch("POST", { action: "prepare", applicationId, kind, mimeType });
   if (!prepared || typeof prepared !== "object" || !("path" in prepared) || !("token" in prepared)) {
@@ -356,7 +364,7 @@ export async function uploadHelperEvidence(
   const { error: uploadError } = await supabase.storage.from(upload.bucket).uploadToSignedUrl(
     upload.path,
     upload.token,
-    file,
+    uploadFile,
     { contentType: mimeType, upsert: false },
   );
   if (uploadError) throw new Error("The private document upload failed. Please retry on a stable connection.");
