@@ -11,6 +11,8 @@ import type { Session } from "@supabase/supabase-js";
 
 type Tab = "overview" | "jobs" | "helpers" | "reviews" | "complaints" | "payments" | "services" | "users";
 type Capabilities = { operations: boolean; support: boolean; reviewer: boolean };
+type ServiceDraft = { id: string; name: string; description: string; icon: string; active: boolean; priceNaira: string };
+type AreaDraft = { id: string | null; name: string; parentAreaId: string; active: boolean };
 const EMPTY_CAPS: Capabilities = { operations: false, support: false, reviewer: false };
 const TILE_URL = import.meta.env.VITE_MAP_TILE_URL || "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
 
@@ -160,6 +162,10 @@ export default function App() {
   const [userDirectory, setUserDirectory] = useState<UserDirectoryData | null>(null);
   const [userPage, setUserPage] = useState(1);
   const [userSearch, setUserSearch] = useState("");
+  const [serviceDraft, setServiceDraft] = useState<ServiceDraft | null>(null);
+  const [areaDraft, setAreaDraft] = useState<AreaDraft | null>(null);
+  const [catalogueBusy, setCatalogueBusy] = useState(false);
+  const [userActionBusyId, setUserActionBusyId] = useState<string | null>(null);
 
   const allowedTabs = useMemo(() => {
     const result: Array<{ id: Tab; label: string; icon: string }> = [];
@@ -375,6 +381,54 @@ export default function App() {
     setSupportQueue(null);
     setTracking(null);
     setPayments(null);
+  };
+
+  const saveService = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!session || !serviceDraft) return;
+    const id = serviceDraft.id || serviceDraft.name.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+    setCatalogueBusy(true);
+    try {
+      await adminPost(session, { action: "save_service", id, name: serviceDraft.name, description: serviceDraft.description, icon: serviceDraft.icon || "grid", active: serviceDraft.active });
+      if (serviceDraft.priceNaira.trim()) {
+        const amount = Number(serviceDraft.priceNaira);
+        if (!Number.isFinite(amount) || amount <= 0) throw new Error("Enter a valid price greater than zero.");
+        await adminPost(session, { action: "set_fixed_price", serviceId: id, amountMinor: Math.round(amount * 100), currency: "NGN" });
+      }
+      setServiceDraft(null);
+      await loadOverview();
+      flash("Service saved successfully.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The service could not be saved.");
+    } finally { setCatalogueBusy(false); }
+  };
+
+  const saveArea = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!session || !areaDraft) return;
+    setCatalogueBusy(true);
+    try {
+      await adminPost(session, { action: "save_area", id: areaDraft.id, name: areaDraft.name, parentAreaId: areaDraft.parentAreaId || null, active: areaDraft.active });
+      setAreaDraft(null);
+      await loadOverview();
+      flash("Neighbourhood saved successfully.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The neighbourhood could not be saved.");
+    } finally { setCatalogueBusy(false); }
+  };
+
+  const changeUserStatus = async (user: import("./api").UserDirectoryRow, nextStatus: "active" | "suspended" | "deleted") => {
+    if (!session || user.id === session.user.id) return;
+    const label = nextStatus === "deleted" ? "mark this account as deleted" : nextStatus === "suspended" ? "suspend this account" : "reactivate this account";
+    if (!window.confirm(`Are you sure you want to ${label}? The account's access will be updated immediately.`)) return;
+    setUserActionBusyId(user.id);
+    try {
+      await adminPost(session, { action: "set_user_status", userId: user.id, status: nextStatus });
+      await loadUsers();
+      flash(nextStatus === "deleted" ? "Account marked as deleted and access disabled." : nextStatus === "suspended" ? "Account suspended." : "Account reactivated.");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "The account status could not be changed.");
+    } finally { setUserActionBusyId(null); }
   };
 
   const openEvidence = async (_application: HelperApplication, evidence: import("./api").HelperEvidence) => {
@@ -733,12 +787,20 @@ export default function App() {
         </section> : null}
 
         {tab === "services" && capabilities.operations ? <section className="page-stack">
-          <div className="section-intro"><div><span className="eyebrow">MARKETPLACE SETUP</span><h2>Services and neighbourhoods</h2><p className="muted">Review the current service catalogue and supported operating areas.</p></div></div>
+          <div className="section-intro"><div><span className="eyebrow">MARKETPLACE SETUP</span><h2>Services and neighbourhoods</h2><p className="muted">Create and maintain the services and locations customers can select in the app.</p></div><div className="catalogue-actions"><Button onClick={() => setServiceDraft({ id: "", name: "", description: "", icon: "grid", active: true, priceNaira: "" })}>＋ Add service</Button><Button variant="secondary" onClick={() => setAreaDraft({ id: null, name: "", parentAreaId: "", active: true })}>＋ Add neighbourhood</Button></div></div>
           <div className="two-panels">
-            <div className="panel"><div className="panel-heading"><div><h3>Service catalogue</h3><p>{overview?.services?.length ?? 0} services configured</p></div></div>{(overview?.services ?? []).map((item) => <div className="catalogue-row" key={item.id}><span className="catalogue-icon">▦</span><div><strong>{item.name}</strong><small>{item.description}</small></div><Pill value={item.active ? "active" : "inactive"} /></div>)}</div>
-            <div className="panel"><div className="panel-heading"><div><h3>Neighbourhood coverage</h3><p>{overview?.areas?.length ?? 0} areas configured</p></div></div><div className="area-grid">{(overview?.areas ?? []).map((item) => <div className="area-chip" key={item.id}><span>⌖</span>{item.name}<i className={item.active ? "area-active" : ""} /></div>)}</div></div>
+            <div className="panel"><div className="panel-heading"><div><h3>Service catalogue</h3><p>{overview?.services?.length ?? 0} services configured</p></div></div>
+              {(overview?.services ?? []).map((item) => { const price = overview?.fixed_prices?.find((row) => row.service_id === item.id && row.active); return <div className="catalogue-row" key={item.id}><span className="catalogue-icon">▦</span><div><strong>{item.name}</strong><small>{item.description}</small><small>{price ? money(price.amount_minor, price.currency) : "Price quoted after matching"} · {item.id}</small></div><Pill value={item.active ? "active" : "inactive"} /><Button variant="secondary" onClick={() => setServiceDraft({ id: item.id, name: item.name, description: item.description, icon: item.icon || "grid", active: item.active, priceNaira: price ? String(price.amount_minor / 100) : "" })}>Edit</Button></div>; })}
+              {!overview?.services?.length ? <Empty title="No services yet" detail="Add the first service to make it available in the app." /> : null}
+            </div>
+            <div className="panel"><div className="panel-heading"><div><h3>Neighbourhood coverage</h3><p>{overview?.areas?.length ?? 0} areas configured</p></div></div>
+              <div className="area-management-list">{(overview?.areas ?? []).map((item) => <div className="area-management-row" key={item.id}><div><strong>{item.name}</strong><small>{item.active ? "Available to customers and helpers" : "Hidden from new selections"}</small></div><Pill value={item.active ? "active" : "inactive"} /><Button variant="secondary" onClick={() => setAreaDraft({ id: item.id, name: item.name, parentAreaId: item.parent_area_id ?? "", active: item.active })}>Edit</Button></div>)}</div>
+              {!overview?.areas?.length ? <Empty title="No neighbourhoods yet" detail="Add an operating area to begin defining coverage." /> : null}
+            </div>
           </div>
-          <div className="notice-strip"><span>i</span><div><strong>Catalogue editing</strong><p>The existing admin API supports service, area and fixed-price edits. This first portal view is read-only; editing controls can be added after the catalogue validation workflow is tested.</p></div></div>
+          <div className="notice-strip"><span>i</span><div><strong>Changes go live through Supabase</strong><p>Deactivating a service or neighbourhood hides it from new selections while preserving existing requests and records.</p></div></div>
+          {serviceDraft ? <div className="modal-backdrop" role="presentation"><form className="management-modal" onSubmit={saveService}><div className="modal-heading"><div><span className="eyebrow">SERVICE CATALOGUE</span><h3>{serviceDraft.id ? "Edit service" : "Add a service"}</h3></div><button type="button" className="icon-button" onClick={() => setServiceDraft(null)} aria-label="Close">×</button></div><label className="field"><span>Service name</span><input required minLength={2} maxLength={80} value={serviceDraft.name} onChange={(e) => setServiceDraft({ ...serviceDraft, name: e.target.value })} placeholder="e.g. Laundry" /></label><label className="field"><span>Description</span><textarea required minLength={1} maxLength={500} value={serviceDraft.description} onChange={(e) => setServiceDraft({ ...serviceDraft, description: e.target.value })} placeholder="Explain what this service covers" /></label><label className="field"><span>Icon key</span><input required maxLength={80} value={serviceDraft.icon} onChange={(e) => setServiceDraft({ ...serviceDraft, icon: e.target.value })} /></label><label className="field"><span>Fixed price in naira (optional)</span><input type="number" min="1" step="0.01" value={serviceDraft.priceNaira} onChange={(e) => setServiceDraft({ ...serviceDraft, priceNaira: e.target.value })} placeholder="Leave blank for provider quote" /></label><label className="toggle-field"><input type="checkbox" checked={serviceDraft.active} onChange={(e) => setServiceDraft({ ...serviceDraft, active: e.target.checked })} /> Available for new bookings</label><div className="modal-actions"><Button type="button" variant="secondary" onClick={() => setServiceDraft(null)}>Cancel</Button><Button type="submit" busy={catalogueBusy}>Save service</Button></div></form></div> : null}
+          {areaDraft ? <div className="modal-backdrop" role="presentation"><form className="management-modal" onSubmit={saveArea}><div className="modal-heading"><div><span className="eyebrow">SERVICE COVERAGE</span><h3>{areaDraft.id ? "Edit neighbourhood" : "Add a neighbourhood"}</h3></div><button type="button" className="icon-button" onClick={() => setAreaDraft(null)} aria-label="Close">×</button></div><label className="field"><span>Neighbourhood name</span><input required minLength={2} maxLength={80} value={areaDraft.name} onChange={(e) => setAreaDraft({ ...areaDraft, name: e.target.value })} placeholder="e.g. Ekosodin" /></label><label className="field"><span>Parent area (optional)</span><select value={areaDraft.parentAreaId} onChange={(e) => setAreaDraft({ ...areaDraft, parentAreaId: e.target.value })}><option value="">No parent area</option>{(overview?.areas ?? []).filter((item) => item.id !== areaDraft.id).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label><label className="toggle-field"><input type="checkbox" checked={areaDraft.active} onChange={(e) => setAreaDraft({ ...areaDraft, active: e.target.checked })} /> Available for new bookings</label><div className="modal-actions"><Button type="button" variant="secondary" onClick={() => setAreaDraft(null)}>Cancel</Button><Button type="submit" busy={catalogueBusy}>Save neighbourhood</Button></div></form></div> : null}
         </section> : null}
 
         {tab === "users" && capabilities.operations ? <section className="page-stack">
@@ -749,7 +811,7 @@ export default function App() {
           </div>
           <div className="panel table-panel">
             <div className="panel-heading"><div><h3>User directory</h3><p>Account and helper profile details. Identity numbers and live location are not shown here.</p></div><button className="icon-button" onClick={() => void loadUsers()} title="Refresh users">↻</button></div>
-            <div className="table-scroll"><table><thead><tr><th>Person</th><th>Phone</th><th>Roles</th><th>Account</th><th>Email</th><th>Helper status</th><th>Joined</th></tr></thead><tbody>
+            <div className="table-scroll"><table><thead><tr><th>Person</th><th>Phone</th><th>Roles</th><th>Account</th><th>Email</th><th>Helper status</th><th>Joined</th><th>Actions</th></tr></thead><tbody>
               {(userDirectory?.users ?? []).filter((user) => {
                 const value = [user.display_name, user.email, user.phone_e164, user.id, ...(user.roles ?? [])].filter(Boolean).join(" ").toLowerCase();
                 return value.includes(userSearch.trim().toLowerCase());
@@ -761,6 +823,7 @@ export default function App() {
                 <td><Pill value={user.email_verified_at ? "verified" : "unverified"} /></td>
                 <td>{user.helper_approval_state ? <><Pill value={user.helper_approval_state} /><small className="table-subline">{user.helper_availability_state ? user.helper_availability_state.replaceAll("_", " ") : "offline"}</small></> : "Not a helper"}</td>
                 <td>{formatDate(user.created_at)}</td>
+                <td><div className="user-actions"><Button variant="secondary" disabled={userActionBusyId === user.id || user.id === session.user.id || user.status === "deleted"} onClick={() => void changeUserStatus(user, user.status === "suspended" ? "active" : "suspended")}>{user.status === "suspended" ? "Reactivate" : "Suspend"}</Button><Button variant="danger" disabled={userActionBusyId === user.id || user.id === session.user.id || user.status === "deleted"} onClick={() => void changeUserStatus(user, "deleted")}>Delete</Button></div></td>
               </tr>)}
             </tbody></table></div>
             {!userDirectory?.users.length ? <Empty title="No accounts on this page" detail="User accounts will appear here when they register." /> : null}
@@ -773,7 +836,7 @@ export default function App() {
               <div><Button variant="secondary" disabled={userPage <= 1 || loading} onClick={() => setUserPage((page) => Math.max(1, page - 1))}>Previous</Button><strong>{userDirectory?.page ?? userPage}</strong><Button variant="secondary" disabled={Boolean(userDirectory && userDirectory.page * userDirectory.page_size >= userDirectory.total) || loading} onClick={() => setUserPage((page) => page + 1)}>Next</Button></div>
             </div>
           </div>
-          <div className="notice-strip"><span>i</span><div><strong>Account safety</strong><p>This directory is read-only. Staff roles, account suspension and permanent account deletion are not exposed as casual one-click actions; deletion requests must follow the privacy and audit workflow.</p></div></div>
+          <div className="notice-strip"><span>i</span><div><strong>Account safety</strong><p>Delete disables the account and marks it deleted while retaining transaction and audit records. Permanent personal-data erasure remains a separate privacy-request workflow. You cannot suspend or delete your own staff account here.</p></div></div>
         </section> : null}
 
       </div>

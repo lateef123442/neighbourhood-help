@@ -274,8 +274,8 @@ export type CustomerReviewsData = {
 };
 
 export type OverviewData = {
-  services: Array<{ id: string; name: string; description: string; active: boolean }>;
-  areas: Array<{ id: string; name: string; active: boolean }>;
+  services: Array<{ id: string; name: string; description: string; icon?: string; active: boolean }>;
+  areas: Array<{ id: string; name: string; parent_area_id?: string | null; active: boolean }>;
   fixed_prices: Array<{ id: string; service_id: string; amount_minor: number; currency: string; active: boolean }>;
   pending_quotes: Array<{ id: string; request_id: string; total_minor: number; currency: string; status: string }>;
   requests: Array<{ id: string; task_title: string; status: string; payment_state: string }>;

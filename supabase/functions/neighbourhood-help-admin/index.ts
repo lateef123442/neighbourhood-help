@@ -356,6 +356,36 @@ Deno.serve(async (request: Request) => {
     input = JSON.parse(raw);
   } catch { return fail("INVALID_JSON", "Send a valid JSON request.", 400); }
   const action = input.action;
+  if (action === "set_user_status") {
+    if (!requireRole(actor.roles, ["operations_admin"])) return fail("ADMIN_ACCESS_REQUIRED", "An operations administrator account is required.", 403);
+    if (!isUuid(input.userId) || !["active", "suspended", "deleted"].includes(String(input.status))) return fail("INVALID_USER_STATUS", "Choose a valid account and status.");
+    const userId = input.userId;
+    const nextStatus = String(input.status);
+    if (userId === actor.id) return fail("SELF_ACCOUNT_CHANGE_BLOCKED", "You cannot suspend or delete your own staff account.", 409);
+    const { data: target, error: targetError } = await db.from("users").select("id,status,deleted_at").eq("id", userId).maybeSingle();
+    if (targetError || !target) return fail("USER_NOT_FOUND", "The account could not be found.", 404);
+    const { data: targetRoles, error: targetRolesError } = await db.from("user_roles").select("role").eq("user_id", userId);
+    if (targetRolesError) return fail("USER_ROLE_CHECK_FAILED", "The account roles could not be checked.", 503);
+    if ((targetRoles ?? []).some((row: { role: string }) => row.role === "operations_admin") && nextStatus !== "active") {
+      const { data: adminRoleRows, error: adminRolesError } = await db.from("user_roles").select("user_id").eq("role", "operations_admin");
+      if (adminRolesError) return fail("ADMIN_SAFETY_CHECK_FAILED", "Administrator safety could not be checked.", 503);
+      const adminIds = (adminRoleRows ?? []).map((row: { user_id: string }) => row.user_id);
+      const { count, error: adminCountError } = await db.from("users").select("id", { count: "exact", head: true }).eq("status", "active").is("deleted_at", null).in("id", adminIds);
+      if (adminCountError) return fail("ADMIN_SAFETY_CHECK_FAILED", "Administrator safety could not be checked.", 503);
+      if ((count ?? 0) <= 1) return fail("LAST_ADMIN_PROTECTED", "The last active operations administrator cannot be suspended or deleted.", 409);
+    }
+    const { error: updateError } = await db.from("users").update({ status: nextStatus, deleted_at: nextStatus === "deleted" ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq("id", userId);
+    if (updateError) return fail("USER_STATUS_UPDATE_FAILED", "The account status could not be updated.", 503);
+    const { error: authError } = await db.auth.admin.updateUserById(userId, { ban_duration: nextStatus === "active" ? "none" : "876000h" });
+    if (authError) {
+      await db.from("users").update({ status: target.status, deleted_at: target.deleted_at, updated_at: new Date().toISOString() }).eq("id", userId);
+      return fail("AUTH_ACCOUNT_UPDATE_FAILED", "The account access change could not be completed. No change was kept.", 503);
+    }
+    const { error: auditError } = await db.from("audit_events").insert({ actor_id: actor.id, action: "user.account_status_changed", resource_type: "user", resource_id: userId, reason_code: "admin_account_status_change", metadata: { previous_status: target.status, next_status: nextStatus } });
+    if (auditError) console.error("Account status audit event failed", { userId, code: auditError.code });
+    return json({ data: { user_id: userId, status: nextStatus } });
+  }
+
   if (action === "save_service") {
     if (!requireRole(actor.roles, ["operations_admin"])) return fail("ADMIN_ACCESS_REQUIRED", "An operations administrator account is required.", 403);
     if (!safeText(input.id, 2, 40) || !safeText(input.name, 2, 80) || !safeText(input.description, 1, 500) || !safeText(input.icon, 1, 80) || typeof input.active !== "boolean") return fail("INVALID_SERVICE_INPUT", "Enter a valid service ID, name, description and icon.");
