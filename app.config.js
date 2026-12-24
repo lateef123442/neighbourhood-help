@@ -36,9 +36,24 @@ module.exports = ({ config }) => {
 
   return {
     ...config,
+    name: "Neighbourhood Help",
+    icon: "./assets/icon.png",
+    splash: {
+      ...(config.splash ?? {}),
+      image: "./assets/icon.png",
+      resizeMode: "contain",
+      backgroundColor: "#F5F8F5",
+    },
     experiments,
     android: {
       ...(config.android ?? {}),
+      icon: "./assets/icon.png",
+      versionCode: 2,
+      adaptiveIcon: {
+        ...(config.android?.adaptiveIcon ?? {}),
+        foregroundImage: "./assets/adaptive-icon.png",
+        backgroundColor: "#0B5B45",
+      },
       ...(hasAndroidGoogleServices ? { googleServicesFile } : {}),
     },
     ios: {
