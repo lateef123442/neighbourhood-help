@@ -200,8 +200,9 @@ export interface CreatedServiceRequest {
 
 export async function createServiceRequest(input: {
   serviceId: string; description: string; area: string; address: string;
-  preferredWindow: string; scheduledAt?: string; latitude?: number; longitude?: number; budgetMinor?: number;
+  preferredWindow: string; scheduledAt?: string; latitude: number; longitude: number; budgetMinor?: number;
 }): Promise<CreatedServiceRequest> {
+  if (!Number.isFinite(input.latitude) || !Number.isFinite(input.longitude) || input.latitude < -90 || input.latitude > 90 || input.longitude < -180 || input.longitude > 180) throw new Error("Get your current GPS location before sending this request.");
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
   const accessToken = sessionData.session?.access_token;

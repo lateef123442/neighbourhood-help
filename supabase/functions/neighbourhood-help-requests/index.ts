@@ -164,11 +164,8 @@ Deno.serve(async (request: Request) => {
     return json({ error: { code: "INVALID_CUSTOMER_BUDGET", message: "Enter a valid opening offer of at least ₦100, or leave it blank to request a quote." } }, 400);
   }
   if (!serviceId || !area || !address || address.length < 5 || !preferredWindow || description.length > 2000) return json({ error: { code: "INVALID_REQUEST_INPUT", message: "Check the service, neighbourhood, address and preferred time." } }, 400);
-  if (hasLatitude !== hasLongitude) {
-    return json({ error: { code: "INVALID_REQUEST_LOCATION", message: "Send both location coordinates, or leave both out to match by your saved service area." } }, 400);
-  }
-  if (hasCoordinates && (typeof latitude !== "number" || typeof longitude !== "number" || !Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180)) {
-    return json({ error: { code: "INVALID_REQUEST_LOCATION", message: "The location coordinates are invalid. Refresh your location or submit using your saved service area." } }, 400);
+  if (!hasCoordinates || typeof latitude !== "number" || typeof longitude !== "number" || !Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+    return json({ error: { code: "CUSTOMER_LOCATION_REQUIRED", message: "Allow current GPS location before sending this request. Your saved service address remains unchanged." } }, 400);
   }
   let scheduledAt: string | null = null;
   if (input.scheduledAt !== undefined && input.scheduledAt !== null) {
@@ -206,11 +203,9 @@ Deno.serve(async (request: Request) => {
   if (typeof createdRequestId === "string") {
     const requestUpdate = {
       customer_budget_minor: customerBudgetMinor ?? null,
-      ...(hasCoordinates ? {
-        customer_latitude: latitude as number,
-        customer_longitude: longitude as number,
-        location_updated_at: new Date().toISOString(),
-      } : {}),
+      customer_latitude: latitude,
+      customer_longitude: longitude,
+      location_updated_at: new Date().toISOString(),
     };
     const { error: locationSaveError } = await admin.from("service_requests")
       .update(requestUpdate)

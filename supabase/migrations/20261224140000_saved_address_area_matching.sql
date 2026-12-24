@@ -1,6 +1,5 @@
--- Let customers submit from a saved service address without phone GPS.
--- GPS requests retain distance matching; address-only requests are matched and
--- accepted only within the helper's admin-approved service-area coverage.
+-- Require fresh customer GPS for service-request matching and acceptance.
+-- Saved addresses remain the destination; GPS coordinates drive proximity checks.
 BEGIN;
 
 CREATE OR REPLACE FUNCTION public.match_service_request_to_helpers(p_request_id uuid)
@@ -22,12 +21,11 @@ BEGIN
     RETURN pg_catalog.jsonb_build_object('matched', 0, 'status', v_request.status::text);
   END IF;
 
-  -- Fresh GPS allows distance/radius matching; absent or stale GPS falls back
-  -- to helpers with explicitly approved coverage for the request service area.
   IF v_request.customer_latitude IS NULL OR v_request.customer_longitude IS NULL
      OR v_request.location_updated_at IS NULL
      OR v_request.location_updated_at < pg_catalog.now() - interval '2 hours' THEN
     UPDATE public.service_requests SET matching_checked_at = pg_catalog.now() WHERE id = p_request_id;
+    RETURN pg_catalog.jsonb_build_object('matched', 0, 'status', 'matching', 'reason', 'customer_location_required');
   END IF;
 
   FOR v_candidate IN
@@ -57,24 +55,7 @@ BEGIN
        AND hp.location_longitude IS NOT NULL
        AND hp.location_updated_at IS NOT NULL
        AND hp.location_updated_at >= pg_catalog.now() - interval '2 hours'
-       AND (
-         (v_request.customer_latitude IS NOT NULL
-          AND v_request.customer_longitude IS NOT NULL
-          AND v_request.location_updated_at IS NOT NULL
-          AND v_request.location_updated_at >= pg_catalog.now() - interval '2 hours'
-          AND proximity.distance_km <= hp.service_radius_km)
-         OR
-         ((v_request.customer_latitude IS NULL
-           OR v_request.customer_longitude IS NULL
-           OR v_request.location_updated_at IS NULL
-           OR v_request.location_updated_at < pg_catalog.now() - interval '2 hours')
-          AND EXISTS (
-            SELECT 1 FROM public.helper_areas AS ha
-             WHERE ha.helper_id = hp.user_id
-               AND ha.area_id = v_request.area_id
-               AND ha.approval_state = 'approved'
-          ))
-       )
+       AND proximity.distance_km <= hp.service_radius_km
        AND (
          SELECT pg_catalog.count(*)::integer
            FROM public.assignments AS a
@@ -182,26 +163,19 @@ BEGIN
      OR v_profile.location_updated_at < pg_catalog.now() - interval '2 hours'
   THEN RAISE EXCEPTION 'HELPER_LOCATION_STALE'; END IF;
 
-  IF v_request.customer_latitude IS NOT NULL
-     AND v_request.customer_longitude IS NOT NULL
-     AND v_request.location_updated_at IS NOT NULL
-     AND v_request.location_updated_at >= pg_catalog.now() - interval '2 hours' THEN
-    v_distance_km := 6371.0 * 2.0 * asin(
-      least(1.0::double precision, sqrt(
-        power(sin(radians(v_profile.location_latitude - v_request.customer_latitude) / 2.0), 2) +
-        cos(radians(v_request.customer_latitude)) * cos(radians(v_profile.location_latitude)) *
-        power(sin(radians(v_profile.location_longitude - v_request.customer_longitude) / 2.0), 2)
-      ))
-    );
-    IF v_distance_km > v_profile.service_radius_km THEN RAISE EXCEPTION 'HELPER_NOT_NEARBY'; END IF;
-  ELSE
-    IF NOT EXISTS (
-      SELECT 1 FROM public.helper_areas AS ha
-       WHERE ha.helper_id = p_helper_id
-         AND ha.area_id = v_request.area_id
-         AND ha.approval_state = 'approved'
-    ) THEN RAISE EXCEPTION 'HELPER_AREA_NOT_APPROVED'; END IF;
+  IF v_request.customer_latitude IS NULL OR v_request.customer_longitude IS NULL
+     OR v_request.location_updated_at IS NULL
+     OR v_request.location_updated_at < pg_catalog.now() - interval '2 hours' THEN
+    RAISE EXCEPTION 'CUSTOMER_LOCATION_REQUIRED';
   END IF;
+  v_distance_km := 6371.0 * 2.0 * asin(
+    least(1.0::double precision, sqrt(
+      power(sin(radians(v_profile.location_latitude - v_request.customer_latitude) / 2.0), 2) +
+      cos(radians(v_request.customer_latitude)) * cos(radians(v_profile.location_latitude)) *
+      power(sin(radians(v_profile.location_longitude - v_request.customer_longitude) / 2.0), 2)
+    ))
+  );
+  IF v_distance_km > v_profile.service_radius_km THEN RAISE EXCEPTION 'HELPER_NOT_NEARBY'; END IF;
 
   SELECT pg_catalog.count(*)::integer INTO v_active_jobs
     FROM public.assignments
