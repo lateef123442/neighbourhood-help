@@ -109,9 +109,28 @@ jobs:
           GOOGLE_MAPS_ANDROID_API_KEY: ${{ secrets.GOOGLE_MAPS_ANDROID_API_KEY }}
         run: npx expo prebuild --platform android --no-install --clean
 
-      - name: Build release APK with bundled JavaScript
+      - name: Build smaller arm64 release APK with resource shrinking
         working-directory: android
-        run: ./gradlew --no-daemon assembleRelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          # R8 removes unused bytecode; resource shrinking removes unused Android resources.
+          sed -i '/^android.enableMinifyInReleaseBuilds=/d' gradle.properties
+          sed -i '/^android.enableShrinkResourcesInReleaseBuilds=/d' gradle.properties
+          printf '%s\n' \
+            'android.enableMinifyInReleaseBuilds=true' \
+            'android.enableShrinkResourcesInReleaseBuilds=true' >> gradle.properties
+          # This direct-install build targets modern 64-bit ARM Android phones.
+          ./gradlew --no-daemon -PreactNativeArchitectures=arm64-v8a assembleRelease
+
+      - name: Report release APK size
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          SIZE_BYTES="$(stat -c%s "$APK")"
+          SIZE_HUMAN="$(du -h "$APK" | cut -f1)"
+          echo "APK size: $SIZE_HUMAN ($SIZE_BYTES bytes)" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Verify signed APK and Android launcher
         shell: bash
