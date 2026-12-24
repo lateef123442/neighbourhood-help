@@ -109,6 +109,23 @@ jobs:
           GOOGLE_MAPS_ANDROID_API_KEY: ${{ secrets.GOOGLE_MAPS_ANDROID_API_KEY }}
         run: npx expo prebuild --platform android --no-install --clean
 
+      - name: Use the preinstalled Java toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          PLUGIN_SETTINGS="node_modules/@react-native/gradle-plugin/settings.gradle.kts"
+          if [[ ! -f "$PLUGIN_SETTINGS" ]]; then
+            echo "React Native Gradle settings were not found: $PLUGIN_SETTINGS" >&2
+            exit 1
+          fi
+          # GitHub Actions already installed JDK 17. The Foojay resolver only
+          # provisions additional JDKs and currently cannot be resolved here.
+          sed -i '/foojay-resolver-convention/d' "$PLUGIN_SETTINGS"
+          {
+            printf 'org.gradle.java.installations.auto-download=false\n'
+            printf 'org.gradle.java.installations.paths=%s\n' "$JAVA_HOME"
+          } >> android/gradle.properties
+
       - name: Build smaller arm64 release APK with resource shrinking
         working-directory: android
         shell: bash
