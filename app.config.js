@@ -28,15 +28,15 @@ module.exports = ({ config }) => {
     }]);
   }
 
+  // This app does not define native Kotlin/Swift files inline. Remove the
+  // feature flag entirely: even an empty watchedDirectories array enables
+  // Expo's experimental inline-module Gradle task.
+  const experiments = { ...(config.experiments ?? {}) };
+  delete experiments.inlineModules;
+
   return {
     ...config,
-    experiments: {
-      ...(config.experiments ?? {}),
-      inlineModules: {
-        ...(config.experiments?.inlineModules ?? {}),
-        watchedDirectories: [],
-      },
-    },
+    experiments,
     android: {
       ...(config.android ?? {}),
       ...(hasAndroidGoogleServices ? { googleServicesFile } : {}),
