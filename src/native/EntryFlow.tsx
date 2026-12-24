@@ -6,7 +6,6 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { palette as C } from "./theme";
 import * as Location from "expo-location";
-import MapView, { Marker } from "react-native-maps";
 import { SERVICES } from "./model";
 import type { HelperApplicationDraft } from "./model";
 export type { HelperApplicationDraft } from "./model";
@@ -470,12 +469,6 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
         </View>
         {locationStatus === "granted" ? <Ionicons name="checkmark-circle" size={20} color={C.primary} /> : null}
       </View>
-      {locationPoint ? <View style={s.onboardingMapWrap}>
-        <MapView accessibilityLabel="Map showing your detected current location" style={s.onboardingMap} region={{ latitude: locationPoint.latitude, longitude: locationPoint.longitude, latitudeDelta: 0.006, longitudeDelta: 0.006 }} scrollEnabled={false} zoomEnabled={false} rotateEnabled={false} pitchEnabled={false}>
-          <Marker coordinate={locationPoint} title="Your current location" description={area} pinColor={C.primary} />
-        </MapView>
-        <View style={s.onboardingMapCaption}><Ionicons name="checkmark-circle" size={15} color={C.primary} /><Text style={s.onboardingMapCaptionText}>{area || "Current GPS location"}</Text></View>
-      </View> : null}
       {locationStatus !== "granted" ? <PrimaryButton label={locationStatus === "loading" ? "Finding your location…" : "Use my current location"} icon="locate-outline" disabled={locationStatus === "loading"} onPress={() => { void captureCustomerLocation(); }} /> : null}
       {locationStatus === "denied" || locationStatus === "error" ? <PrimaryButton label="Open phone location settings" secondary icon="settings-outline" onPress={() => { void Linking.openSettings().catch(() => Alert.alert("Settings unavailable", "Open your phone Settings, choose Apps → Neighbourhood Help → Permissions → Location, and allow access while using the app.")); }} /> : null}
       <View style={s.locationPrivacyNote}><Ionicons name="shield-checkmark-outline" size={16} color={C.primary} /><Text style={s.locationPrivacyText}>Your location helps us find nearby providers. It is not displayed as a public profile address.</Text></View>
