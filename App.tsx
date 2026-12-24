@@ -1429,8 +1429,7 @@ function NativeApp() {
   const patchRequest = (id: string, patch: Partial<ServiceRequest>) => {
     setState((previous) => ({ ...previous, requests: previous.requests.map((item) => item.id === id ? { ...item, ...patch } : item) }));
   };
-  const createRequest = async (input: { serviceId: string; description: string; area: string; address: string; preferredWindow: string; scheduledAt?: string; budgetMinor?: number; location: GeoPoint }) => {
-    if (!input.location) throw new Error("Allow location access to submit a service request.");
+  const createRequest = async (input: { serviceId: string; description: string; area: string; address: string; preferredWindow: string; scheduledAt?: string; budgetMinor?: number; location?: GeoPoint }) => {
     const authProfile = await getCurrentAuthProfile();
     let request: ServiceRequest;
     if (authProfile) {
@@ -1447,7 +1446,7 @@ function NativeApp() {
       request = {
         id: "NH-" + now.getTime().toString(36) + "-" + Math.random().toString(36).slice(2, 6), serviceId: service.id,
         taskTitle: input.description.trim() ? input.description.trim().slice(0, 54) : service.name,
-        description: input.description.trim() || service.description, area: state.area, address: input.address.trim(),
+        description: input.description.trim() || service.description, area: input.area, address: input.address.trim(),
         preferredWindow: input.preferredWindow, scheduledAt: input.scheduledAt, requestedOn: "Just now", status: "matching",
         helperId: null, completionCode: String(Math.floor(100000 + Math.random() * 900000)), customerBudgetMinor: input.budgetMinor ?? null, agreedPriceMinor: null, agreedCurrency: "NGN",
         customerLocation: input.location, trackingProgress: 0,
@@ -2335,7 +2334,7 @@ function NativeApp() {
   else if (view === "jobs") body = helperJobs();
   else if (view === "you") body = state.mode === "customer" ? customerYou() : helperYou();
   else if (view === "all-services") body = allServicesScreen();
-  else if (view === "compose") body = <ComposeScreen initialServiceId={selectedServiceId} addresses={state.savedAddresses} area={state.area} liveAccount={Boolean(currentAuthUserId)} onBack={goBack} onCreate={createRequest} />;
+  else if (view === "compose") body = <ComposeScreen initialServiceId={selectedServiceId} addresses={state.savedAddresses} addressRecords={customerAddressRecords} area={state.area} liveAccount={Boolean(currentAuthUserId)} onBack={goBack} onCreate={createRequest} />;
   else if (view === "routine-compose") body = <RoutineComposeScreen routine={editingRoutine} addresses={state.savedAddresses} liveAccount={Boolean(currentAuthUserId)} onBack={() => { setEditingRoutine(null); goBack(); }} onSave={saveRoutine} />;
   else if (view === "notification-settings") body = <NotificationPreferencesScreen preferences={state.notificationPreferences} onBack={goBack} onChange={(preferences) => { void saveNotificationPreferences(preferences); }} />;
   else if (view === "trust-safety") body = <TrustSafetyScreen onBack={goBack} onContactSupport={openSupport} onCallSupport={() => { void callOfficialSupport(); }} />;
@@ -3388,7 +3387,7 @@ function SupportComposer({ onSend, initialMessage = "", onMessageConsumed }: { o
   return <View style={styles.composerRow}><TextInput accessibilityLabel="Write a support message" value={message} onChangeText={updateMessage} placeholder="Write a message..." placeholderTextColor={C.subtle} style={styles.composerInput} multiline /><Pressable accessibilityRole="button" accessibilityLabel="Send support message" accessibilityState={{ disabled: !message.trim() || sending }} disabled={!message.trim() || sending} onPress={sendMessage} style={[styles.sendButton, (!message.trim() || sending) && styles.buttonDisabled]}><Ionicons name="arrow-up" size={19} color="#FFFFFF" /></Pressable></View>;
 }
 
-function ComposeScreen(props: { initialServiceId: string | null; addresses: string[]; area: string; liveAccount?: boolean; onBack: () => void; onCreate: (input: { serviceId: string; description: string; area: string; address: string; preferredWindow: string; scheduledAt?: string; budgetMinor?: number; location: GeoPoint }) => void | Promise<void> }) {
+function ComposeScreen(props: { initialServiceId: string | null; addresses: string[]; addressRecords?: Pick<RemoteCustomerAddress, "address_line" | "area">[]; area: string; liveAccount?: boolean; onBack: () => void; onCreate: (input: { serviceId: string; description: string; area: string; address: string; preferredWindow: string; scheduledAt?: string; budgetMinor?: number; location?: GeoPoint }) => void | Promise<void> }) {
   const serviceId = props.initialServiceId ?? SERVICES[0].id;
   const selectedService = serviceFor(serviceId);
   const quoteFirst = QUOTE_FIRST_SERVICE_IDS.has(serviceId);
@@ -3411,6 +3410,14 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
   const [locationArea, setLocationArea] = useState(props.area || "");
   const [locating, setLocating] = useState(false);
   const [locationPermissionDenied, setLocationPermissionDenied] = useState(false);
+  const selectedAddressRecord = props.addressRecords?.find((item) => item.address_line.trim().toLowerCase() === address.trim().toLowerCase());
+  const requestArea = selectedAddressRecord?.area || locationArea || props.area || "Current location";
+  const updateServiceAddress = (value: string) => {
+    setAddress(value);
+    setLocation(undefined);
+    const matchingSavedAddress = props.addressRecords?.find((item) => item.address_line.trim().toLowerCase() === value.trim().toLowerCase());
+    setLocationArea(matchingSavedAddress?.area || props.area || "");
+  };
 
   const quickOptionsByService: Record<string, string[]> = {
     laundry: ["Wash & fold", "Wash & iron", "Iron only", "Pickup & delivery"],
@@ -3452,11 +3459,6 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
       Alert.alert("Enter your opening offer", "Set an opening offer of at least ₦100. A helper can accept it or suggest another amount.");
       return;
     }
-    // TODO(backend): Allow saved-address requests without requiring latitude/longitude.
-    if (!location) {
-      Alert.alert("Device location required for now", "Your saved address is selected, but the current request service still requires device coordinates to submit. Use the location button for this request.");
-      return;
-    }
     if (!address.trim() || address.trim().length < 6) {
       Alert.alert("Add your service address", "Include your house, flat, building or a nearby landmark.");
       return;
@@ -3464,7 +3466,7 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
     submitLock.current = true;
     setSubmitting(true);
     try {
-      await props.onCreate({ serviceId, description: finalDescription, area: locationArea || props.area || "Current location", address: address.trim(), preferredWindow, scheduledAt, budgetMinor: quoteFirst ? undefined : budgetMinor, location });
+      await props.onCreate({ serviceId, description: finalDescription, area: requestArea, address: address.trim(), preferredWindow, scheduledAt, budgetMinor: quoteFirst ? undefined : budgetMinor, location });
     } catch (error) {
       submitLock.current = false;
       setSubmitting(false);
@@ -3528,13 +3530,13 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
       {props.addresses.length ? <View style={styles.savedAddressPrimary}>
         <View style={styles.savedAddressPrimaryIcon}><Ionicons name="home-outline" size={20} color={C.primary} /></View>
         <View style={{ flex: 1 }}><Text style={styles.savedAddressPrimaryEyebrow}>SAVED ADDRESS · DEFAULT</Text><Text style={styles.savedAddressPrimaryText}>{props.addresses[0]}</Text><Text style={styles.smallMuted}>{props.area || "Your saved location"}</Text></View>
-        <Pressable accessibilityRole="button" onPress={() => setAddress(props.addresses[0])} style={styles.savedAddressChange}><Text style={styles.savedAddressChangeText}>Use</Text></Pressable>
+        <Pressable accessibilityRole="button" onPress={() => updateServiceAddress(props.addresses[0])} style={styles.savedAddressChange}><Text style={styles.savedAddressChangeText}>Use</Text></Pressable>
       </View> : <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>No saved address yet. Enter the service address below.</Text></View>}
-      {props.addresses.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedAddressChips}>{props.addresses.map((saved) => <Pressable accessibilityRole="radio" accessibilityState={{ selected: address === saved }} key={saved} onPress={() => setAddress(saved)} style={[styles.savedAddressChip, address === saved && styles.savedAddressChipActive]}><Ionicons name="bookmark-outline" size={13} color={address === saved ? C.primary : C.secondary} /><Text numberOfLines={1} style={[styles.savedAddressText, address === saved && styles.savedAddressTextActive]}>{saved}</Text></Pressable>)}</ScrollView> : null}
+      {props.addresses.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedAddressChips}>{props.addresses.map((saved) => <Pressable accessibilityRole="radio" accessibilityState={{ selected: address === saved }} key={saved} onPress={() => updateServiceAddress(saved)} style={[styles.savedAddressChip, address === saved && styles.savedAddressChipActive]}><Ionicons name="bookmark-outline" size={13} color={address === saved ? C.primary : C.secondary} /><Text numberOfLines={1} style={[styles.savedAddressText, address === saved && styles.savedAddressTextActive]}>{saved}</Text></Pressable>)}</ScrollView> : null}
       <Text style={styles.inputLabel}>Service address</Text>
-      <TextInput accessibilityLabel="Service address" value={address} onChangeText={setAddress} placeholder="House / flat number, street or landmark" placeholderTextColor={C.subtle} style={styles.textInput} />
+      <TextInput accessibilityLabel="Service address" value={address} onChangeText={updateServiceAddress} placeholder="House / flat number, street or landmark" placeholderTextColor={C.subtle} style={styles.textInput} />
       <Pressable accessibilityRole="button" accessibilityState={{ disabled: locating }} disabled={locating} onPress={() => { void useLocation(); }} style={styles.locationAction}><Ionicons name="locate-outline" size={18} color={C.primary} /><Text style={styles.locationActionText}>{locating ? "Finding your location…" : "Use my current location"}</Text><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
-      {location ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={styles.noticeText}>Device location confirmed for this request. Your selected service address remains {address ? "unchanged" : "available to edit"}.</Text></View> : <View style={styles.backendDependencyNote}><Ionicons name="information-circle-outline" size={18} color={C.amber} /><Text style={styles.backendDependencyText}>{locationPermissionDenied ? "Location permission was not granted. You can still enter and review your saved address, but the current request API will not submit until device coordinates are available." : "Saved addresses are shown first. The current request API still requires device coordinates to submit, even when you choose a saved address; GPS cannot be optional until that backend requirement is changed."}</Text></View>}
+      {location ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={styles.noticeText}>Device location confirmed for this request. Your selected service address remains {address ? "unchanged" : "available to edit"}.</Text></View> : <View style={styles.backendDependencyNote}><Ionicons name="information-circle-outline" size={18} color={C.amber} /><Text style={styles.backendDependencyText}>{locationPermissionDenied ? "Location permission is off. Your saved address and service area are enough to send this request; GPS is optional and helps us prioritize nearby helpers." : "Your saved address and service area are enough to send this request. Sharing your current location is optional and can improve distance-based matching."}</Text></View>}
       <Text style={styles.inputLabel}>Gate or flat details <Text style={styles.smallMuted}>(optional)</Text></Text>
       <TextInput accessibilityLabel="Gate or flat details" value={gateNote} onChangeText={setGateNote} placeholder="e.g. Blue gate, ring the bell twice" placeholderTextColor={C.subtle} style={styles.textInput} />
       <Text style={styles.inputLabel}>When do you need it?</Text>
@@ -3583,9 +3585,9 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
         <DetailRow label="When" value={preferredWindow} />
         {!quoteFirst ? <DetailRow label="Your opening offer" value={budgetMinor ? formatNaira(budgetMinor) : "Not set"} /> : null}
       </View>
-      {!location ? <View style={styles.backendDependencyNote}><Ionicons name="information-circle-outline" size={18} color={C.amber} /><Text style={styles.backendDependencyText}>The saved address is ready, but the current request API still requires device GPS coordinates to send. Use “Use my current location” on the previous step for now.</Text></View> : null}
-      <View style={styles.priceTrustNote}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.sectionTitle}>No payment is due now</Text><Text style={styles.noticeText}>You agree the final price with the helper. Payment is requested only after the service is completed and you confirm it.</Text></View></View>
-      {quoteFirst ? <AppButton label={submitting ? "Sending request…" : "Request a quote"} icon="arrow-forward" loading={submitting} disabled={submitting || !location || !address.trim()} onPress={() => { void submitRequest(); }} /> : <AppButton label={submitting ? "Sending request…" : "Send request"} icon="arrow-forward" loading={submitting} disabled={submitting || !location || !address.trim() || budgetMinor < 10000} onPress={() => { void submitRequest(); }} />}
+      {!location ? <View style={styles.backendDependencyNote}><Ionicons name="information-circle-outline" size={18} color={C.amber} /><Text style={styles.backendDependencyText}>This request will be matched with approved helpers who cover {requestArea}. Sharing your phone’s current location is optional and can improve distance-based matching.</Text></View> : null}
+      <View style={styles.priceTrustNote}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><View style={{ flex: 1 }}><Text style={styles.sectionTitle}>No payment is due now</Text><Text style={styles.noticeText}>You agree the final price with the helper. Paystack payment is requested only after the service is completed and you confirm it.</Text></View></View>
+      {quoteFirst ? <AppButton label={submitting ? "Sending request…" : "Request a quote"} icon="arrow-forward" loading={submitting} disabled={submitting || !address.trim()} onPress={() => { void submitRequest(); }} /> : <AppButton label={submitting ? "Sending request…" : "Send request"} icon="arrow-forward" loading={submitting} disabled={submitting || !address.trim() || budgetMinor < 10000} onPress={() => { void submitRequest(); }} />}
       <Text style={styles.formFootnote}>{props.liveAccount ? "Your request will be sent to nearby approved helpers after submission." : "Local preview only. No helper will receive this request on another device."}</Text>
     </ScrollView>
   </KeyboardAvoidingView>;

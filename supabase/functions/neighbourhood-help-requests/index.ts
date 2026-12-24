@@ -154,6 +154,9 @@ Deno.serve(async (request: Request) => {
   const serviceId = text(input.serviceId, 64); const area = text(input.area, 80); const address = text(input.address, 300); const preferredWindow = text(input.preferredWindow, 120); const description = typeof input.description === "string" ? input.description.trim() : "";
   const latitude = input.latitude;
   const longitude = input.longitude;
+  const hasLatitude = latitude !== undefined && latitude !== null;
+  const hasLongitude = longitude !== undefined && longitude !== null;
+  const hasCoordinates = hasLatitude && hasLongitude;
   const customerBudgetMinor = input.customerBudgetMinor;
   if (customerBudgetMinor !== undefined && customerBudgetMinor !== null
       && (typeof customerBudgetMinor !== "number" || !Number.isSafeInteger(customerBudgetMinor)
@@ -161,8 +164,11 @@ Deno.serve(async (request: Request) => {
     return json({ error: { code: "INVALID_CUSTOMER_BUDGET", message: "Enter a valid opening offer of at least ₦100, or leave it blank to request a quote." } }, 400);
   }
   if (!serviceId || !area || !address || address.length < 5 || !preferredWindow || description.length > 2000) return json({ error: { code: "INVALID_REQUEST_INPUT", message: "Check the service, neighbourhood, address and preferred time." } }, 400);
-  if (typeof latitude !== "number" || typeof longitude !== "number" || !Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
-    return json({ error: { code: "CUSTOMER_LOCATION_REQUIRED", message: "Allow current location before sending this request." } }, 400);
+  if (hasLatitude !== hasLongitude) {
+    return json({ error: { code: "INVALID_REQUEST_LOCATION", message: "Send both location coordinates, or leave both out to match by your saved service area." } }, 400);
+  }
+  if (hasCoordinates && (typeof latitude !== "number" || typeof longitude !== "number" || !Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180)) {
+    return json({ error: { code: "INVALID_REQUEST_LOCATION", message: "The location coordinates are invalid. Refresh your location or submit using your saved service area." } }, 400);
   }
   let scheduledAt: string | null = null;
   if (input.scheduledAt !== undefined && input.scheduledAt !== null) {
@@ -198,8 +204,14 @@ Deno.serve(async (request: Request) => {
   const createdBody = result.body as { data?: { id?: string } };
   const createdRequestId = createdBody?.data?.id;
   if (typeof createdRequestId === "string") {
+    const requestUpdate: Record<string, unknown> = { customer_budget_minor: customerBudgetMinor ?? null };
+    if (hasCoordinates) {
+      requestUpdate.customer_latitude = latitude;
+      requestUpdate.customer_longitude = longitude;
+      requestUpdate.location_updated_at = new Date().toISOString();
+    }
     const { error: locationSaveError } = await admin.from("service_requests")
-      .update({ customer_latitude: latitude, customer_longitude: longitude, location_updated_at: new Date().toISOString(), customer_budget_minor: customerBudgetMinor ?? null })
+      .update(requestUpdate)
       .eq("id", createdRequestId).eq("customer_id", authData.user.id);
     if (locationSaveError) {
       console.error("Customer request location could not be saved", { requestId: createdRequestId, code: locationSaveError.code, message: locationSaveError.message });
