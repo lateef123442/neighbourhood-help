@@ -1433,7 +1433,7 @@ function NativeApp() {
     const authProfile = await getCurrentAuthProfile();
     let request: ServiceRequest;
     if (authProfile) {
-      const saved = await createServiceRequest({ serviceId: input.serviceId, description: input.description, area: input.area, address: input.address, preferredWindow: input.preferredWindow, scheduledAt: input.scheduledAt, latitude: input.location.latitude, longitude: input.location.longitude, budgetMinor: input.budgetMinor });
+      const saved = await createServiceRequest({ serviceId: input.serviceId, description: input.description, area: input.area, address: input.address, preferredWindow: input.preferredWindow, scheduledAt: input.scheduledAt, latitude: input.location?.latitude, longitude: input.location?.longitude, budgetMinor: input.budgetMinor });
       request = {
         id: saved.id, serviceId: saved.service_id, taskTitle: saved.task_title, description: saved.description,
         area: saved.area, address: saved.address_snapshot.address, preferredWindow: saved.preferred_window,

@@ -204,12 +204,14 @@ Deno.serve(async (request: Request) => {
   const createdBody = result.body as { data?: { id?: string } };
   const createdRequestId = createdBody?.data?.id;
   if (typeof createdRequestId === "string") {
-    const requestUpdate: Record<string, unknown> = { customer_budget_minor: customerBudgetMinor ?? null };
-    if (hasCoordinates) {
-      requestUpdate.customer_latitude = latitude;
-      requestUpdate.customer_longitude = longitude;
-      requestUpdate.location_updated_at = new Date().toISOString();
-    }
+    const requestUpdate = {
+      customer_budget_minor: customerBudgetMinor ?? null,
+      ...(hasCoordinates ? {
+        customer_latitude: latitude as number,
+        customer_longitude: longitude as number,
+        location_updated_at: new Date().toISOString(),
+      } : {}),
+    };
     const { error: locationSaveError } = await admin.from("service_requests")
       .update(requestUpdate)
       .eq("id", createdRequestId).eq("customer_id", authData.user.id);
