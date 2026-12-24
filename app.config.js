@@ -30,6 +30,13 @@ module.exports = ({ config }) => {
 
   return {
     ...config,
+    experiments: {
+      ...(config.experiments ?? {}),
+      inlineModules: {
+        ...(config.experiments?.inlineModules ?? {}),
+        watchedDirectories: [],
+      },
+    },
     android: {
       ...(config.android ?? {}),
       ...(hasAndroidGoogleServices ? { googleServicesFile } : {}),
