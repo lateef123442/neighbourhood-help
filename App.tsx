@@ -686,7 +686,7 @@ function NativeApp() {
         }
       }
 
-      if (!helperOnlyOnRestore) {
+      if (!helperOnlyOnRestore) try {
         // Customer requests and profile extras are independent; fetch them together
         // after the first screen is already visible. Helper-only accounts never
         // request or hydrate customer data.
@@ -758,6 +758,8 @@ function NativeApp() {
         } else {
           console.warn("Could not refresh customer workflows", workflowsResult.reason);
         }
+      } catch (error) {
+        console.warn("Customer data could not be refreshed", error);
       }
     };
 
