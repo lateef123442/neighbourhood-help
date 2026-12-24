@@ -686,12 +686,16 @@ function NativeApp() {
         }
       }
 
+      let customerRequestsPromise: ReturnType<typeof getCustomerRequests> | null = null;
+      if (!helperOnlyOnRestore) {
+        customerRequestsPromise = getCustomerRequests();
+      }
       if (!helperOnlyOnRestore) try {
         // Customer requests and profile extras are independent; fetch them together
         // after the first screen is already visible. Helper-only accounts never
         // request or hydrate customer data.
         const [requestsResult, workflowsResult] = await Promise.allSettled([
-          getCustomerRequests(),
+          customerRequestsPromise ?? Promise.resolve([]),
           getMyCustomerWorkflows(),
         ]);
         if (!mounted) return;
