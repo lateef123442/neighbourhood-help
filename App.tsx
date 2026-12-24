@@ -620,6 +620,7 @@ function NativeApp() {
         console.warn("Saved sign-in could not be restored", error);
       }
 
+      let approvedHelperOnRestore = false;
       let helperOnlyOnRestore = authProfile?.accountType === "helper";
       if (authProfile) {
         restoredState = {
@@ -666,6 +667,7 @@ function NativeApp() {
         if (!mounted) return;
         const application = mapRemoteHelperApplication(remoteApplication, authProfile.email, evidence);
         const approved = remoteApplication.status === "approved";
+        approvedHelperOnRestore = approved;
         helperOnlyOnRestore = helperOnlyOnRestore || approved;
         setState((previous) => ({
           ...previous,
@@ -673,7 +675,7 @@ function NativeApp() {
           ...(approved ? { mode: "helper" as const } : {}),
           ...(helperOnlyOnRestore ? { savedAddresses: [], requests: [], routines: [], reviews: [], supportCases: [], messages: [] } : {}),
         }));
-        if (approved) {
+        if (approvedHelperOnRestore) {
           // Approval is an account state, not a new event on every login.
           // Open the helper workspace silently; do not show the success dialog again.
           setReturnTab("home");
@@ -684,83 +686,78 @@ function NativeApp() {
         }
       }
 
-      if (helperOnlyOnRestore) {
-        if (!remoteApplication) {
-          setReturnTab("you");
-          setView("helper-application-edit");
+      if (!helperOnlyOnRestore) {
+        // Customer requests and profile extras are independent; fetch them together
+        // after the first screen is already visible. Helper-only accounts never
+        // request or hydrate customer data.
+        const [requestsResult, workflowsResult] = await Promise.allSettled([
+          getCustomerRequests(),
+          getMyCustomerWorkflows(),
+        ]);
+        if (!mounted) return;
+
+        if (requestsResult.status === "fulfilled") {
+          setState((previous) => ({
+            ...previous,
+            requests: requestsResult.value.map(mapRemoteCustomerRequest),
+          }));
+        } else {
+          console.warn("Could not refresh saved customer requests", requestsResult.reason);
         }
-        return;
-      }
-
-      // Customer requests and profile extras are independent; fetch them together
-      // after the first screen is already visible.
-      const [requestsResult, workflowsResult] = await Promise.allSettled([
-        getCustomerRequests(),
-        getMyCustomerWorkflows(),
-      ]);
-      if (!mounted) return;
-
-      if (requestsResult.status === "fulfilled") {
-        setState((previous) => ({
-          ...previous,
-          requests: requestsResult.value.map(mapRemoteCustomerRequest),
-        }));
-      } else {
-        console.warn("Could not refresh saved customer requests", requestsResult.reason);
-      }
-
-      if (workflowsResult.status === "fulfilled") {
-        const workflows = workflowsResult.value;
-        setCustomerAddressRecords(workflows.saved_addresses ?? []);
-        setCustomerServiceAreas(workflows.service_areas ?? []);
-        const remoteRoutines: Routine[] = workflows.routines.map((item) => ({
-          id: item.id,
-          serviceId: item.service_id,
-          title: item.title,
-          address: item.address ?? "",
-          frequency: item.frequency as Routine["frequency"],
-          nextDate: new Date(item.next_run_at).toLocaleDateString("en-NG"),
-          scheduledAt: item.next_run_at,
-          active: item.status === "active",
-        }));
-        const remoteReviews: ServiceReview[] = workflows.reviews.map((item) => ({
-          id: item.id,
-          requestId: item.request_id,
-          helperId: item.helper_id,
-          rating: item.rating,
-          comment: item.comment ?? "",
-          submittedAt: item.created_at,
-        }));
-        const remoteCases: SupportCase[] = workflows.support_cases.map((item) => ({
-          id: item.id,
-          requestId: item.request_id ?? "",
-          category: item.category,
-          description: workflows.support_messages
-            .filter((message) => message.case_id === item.id && message.author_id === authProfile.id)
-            .map((message) => message.body)
-            .join("\n"),
-          status: item.status,
-          createdAt: item.created_at,
-        }));
-        setState((previous) => ({
-          ...previous,
-          savedAddresses: (workflows.saved_addresses ?? []).map((item) => item.address_line),
-          customerName: workflows.customer_profile?.display_name || previous.customerName,
-          phone: workflows.customer_profile?.phone_e164 ?? previous.phone,
-          routines: remoteRoutines,
-          reviews: remoteReviews,
-          supportCases: remoteCases,
-          notificationPreferences: {
-            requestUpdates: workflows.notification_preferences.request_updates,
-            routineReminders: workflows.notification_preferences.routine_reminders,
-            communityNews: workflows.notification_preferences.community_news,
-            smsRequestUpdates: workflows.notification_preferences.sms_request_updates ?? false,
-            smsRoutineReminders: workflows.notification_preferences.sms_routine_reminders ?? false,
-          },
-        }));
-        setRemoteSupportMessages(workflows.support_messages);
-      } else {
-        console.warn("Could not refresh customer workflows", workflowsResult.reason);
+  
+        if (workflowsResult.status === "fulfilled") {
+          const workflows = workflowsResult.value;
+          setCustomerAddressRecords(workflows.saved_addresses ?? []);
+          setCustomerServiceAreas(workflows.service_areas ?? []);
+          const remoteRoutines: Routine[] = workflows.routines.map((item) => ({
+            id: item.id,
+            serviceId: item.service_id,
+            title: item.title,
+            address: item.address ?? "",
+            frequency: item.frequency as Routine["frequency"],
+            nextDate: new Date(item.next_run_at).toLocaleDateString("en-NG"),
+            scheduledAt: item.next_run_at,
+            active: item.status === "active",
+          }));
+          const remoteReviews: ServiceReview[] = workflows.reviews.map((item) => ({
+            id: item.id,
+            requestId: item.request_id,
+            helperId: item.helper_id,
+            rating: item.rating,
+            comment: item.comment ?? "",
+            submittedAt: item.created_at,
+          }));
+          const remoteCases: SupportCase[] = workflows.support_cases.map((item) => ({
+            id: item.id,
+            requestId: item.request_id ?? "",
+            category: item.category,
+            description: workflows.support_messages
+              .filter((message) => message.case_id === item.id && message.author_id === authProfile.id)
+              .map((message) => message.body)
+              .join("\n"),
+            status: item.status,
+            createdAt: item.created_at,
+          }));
+          setState((previous) => ({
+            ...previous,
+            savedAddresses: (workflows.saved_addresses ?? []).map((item) => item.address_line),
+            customerName: workflows.customer_profile?.display_name || previous.customerName,
+            phone: workflows.customer_profile?.phone_e164 ?? previous.phone,
+            routines: remoteRoutines,
+            reviews: remoteReviews,
+            supportCases: remoteCases,
+            notificationPreferences: {
+              requestUpdates: workflows.notification_preferences.request_updates,
+              routineReminders: workflows.notification_preferences.routine_reminders,
+              communityNews: workflows.notification_preferences.community_news,
+              smsRequestUpdates: workflows.notification_preferences.sms_request_updates ?? false,
+              smsRoutineReminders: workflows.notification_preferences.sms_routine_reminders ?? false,
+            },
+          }));
+          setRemoteSupportMessages(workflows.support_messages);
+        } else {
+          console.warn("Could not refresh customer workflows", workflowsResult.reason);
+        }
       }
     };
 
