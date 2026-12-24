@@ -121,6 +121,10 @@ jobs:
           # GitHub Actions already installed JDK 17. The Foojay resolver only
           # provisions additional JDKs and currently cannot be resolved here.
           sed -i '/foojay-resolver-convention/d' "$PLUGIN_SETTINGS"
+          # Expo prebuild can leave gradle.properties without a trailing newline.
+          # Separate appended settings from expo.inlineModules.watchedDirectories,
+          # which must remain valid JSON for Expo's Android autolinking command.
+          printf '\n' >> android/gradle.properties
           {
             printf 'org.gradle.java.installations.auto-download=false\n'
             printf 'org.gradle.java.installations.paths=%s\n' "$JAVA_HOME"
