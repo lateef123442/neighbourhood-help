@@ -30,23 +30,31 @@ import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, RemotePriceNegotiation, RemoteRequestChat, RemoteRequestChatMessage, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemoteHelperSupportData, RemotePrivacyRequest, RemoteCustomerAddress, RemoteServiceArea, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage } from "./src/native/api";
 
-async function requestDeviceGpsPosition() {
-  let servicesEnabled = await Location.hasServicesEnabledAsync();
-  if (!servicesEnabled) {
-    if (Platform.OS === "android") {
-      await Location.enableNetworkProviderAsync();
-    } else {
-      throw new Error("Location Services are turned off. Open Settings, choose Privacy & Security, then Location Services, and turn them on for Neighbourhood Help.");
-    }
+let gpsPositionRequest: Promise<Location.LocationObject> | null = null;
+
+function requestDeviceGpsPosition(): Promise<Location.LocationObject> {
+  if (gpsPositionRequest) return gpsPositionRequest;
+  gpsPositionRequest = (async () => {
+    const servicesEnabled = await Location.hasServicesEnabledAsync();
+    if (!servicesEnabled) throw new Error("Your phone's Location/GPS is switched off. Turn it on in your phone settings, then return to Neighbourhood Help.");
+    let permission = await Location.getForegroundPermissionsAsync();
+    if (permission.status !== "granted") permission = await Location.requestForegroundPermissionsAsync();
+    if (permission.status !== "granted") throw new Error("Location permission is needed. Choose Allow while using the app in your phone's permission prompt or app settings.");
+    const stillEnabled = await Location.hasServicesEnabledAsync();
+    if (!stillEnabled) throw new Error("Your phone's GPS is off. Turn on Location Services and try again.");
+    return Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+  })().finally(() => { gpsPositionRequest = null; });
+  return gpsPositionRequest;
+}
+
+function openPhoneLocationSettings() {
+  if (Platform.OS === "android") {
+    void Linking.sendIntent("android.settings.LOCATION_SOURCE_SETTINGS").catch(() => {
+      void Linking.openSettings().catch(() => undefined);
+    });
+    return;
   }
-  let permission = await Location.getForegroundPermissionsAsync();
-  if (permission.status !== "granted") permission = await Location.requestForegroundPermissionsAsync();
-  if (permission.status !== "granted") {
-    throw new Error("Allow Neighbourhood Help to access your location while using the app. You can enable this in your phone's app settings.");
-  }
-  servicesEnabled = await Location.hasServicesEnabledAsync();
-  if (!servicesEnabled) throw new Error("Turn on your phone's GPS/Location Services and try again.");
-  return Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+  void Linking.openSettings().catch(() => undefined);
 }
 
 Notifications.setNotificationHandler({
@@ -491,7 +499,7 @@ function NativeApp() {
         Alert.alert("Turn on your location", message, [
           { text: "Not now", style: "cancel" },
           { text: "Try again", onPress: () => { void checkGpsOnLaunch(); } },
-          { text: "Open settings", onPress: () => { void Linking.openSettings().catch(() => undefined); } },
+          { text: "Turn on GPS", onPress: openPhoneLocationSettings },
         ]);
       }
     };
@@ -803,7 +811,6 @@ function NativeApp() {
     const enableOnlineAutomatically = async () => {
       try {
         const position = await requestDeviceGpsPosition();
-        if (cancelled) return;
         if (cancelled) return;
         await setHelperAvailability(true, { latitude: position.coords.latitude, longitude: position.coords.longitude });
         if (!cancelled) await refreshLiveHelperWork();
