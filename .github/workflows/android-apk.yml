@@ -130,7 +130,7 @@ jobs:
             printf 'org.gradle.java.installations.paths=%s\n' "$JAVA_HOME"
           } >> android/gradle.properties
 
-      - name: Build smaller arm64 release APK with resource shrinking
+      - name: Build compatible 32-bit and 64-bit ARM release APK with resource shrinking
         working-directory: android
         shell: bash
         run: |
@@ -141,8 +141,8 @@ jobs:
           printf '%s\n' \
             'android.enableMinifyInReleaseBuilds=true' \
             'android.enableShrinkResourcesInReleaseBuilds=true' >> gradle.properties
-          # This direct-install build targets modern 64-bit ARM Android phones.
-          ./gradlew --no-daemon -PreactNativeArchitectures=arm64-v8a assembleRelease
+          # This direct-install build supports both 32-bit and 64-bit ARM Android phones.
+          ./gradlew --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a assembleRelease
 
       - name: Report release APK size
         shell: bash
