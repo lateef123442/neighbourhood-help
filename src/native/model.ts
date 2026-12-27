@@ -70,6 +70,15 @@ export let SERVICES: Service[] = [
   { id: "moving", name: "Lifting & moving", shortName: "Moving", description: "A helping hand with bulky items.", icon: "car-outline", color: "#A86B35", background: "#F8EEE2" }
 ];
 
+export const LAUNCH_SERVICE_ORDER = ["laundry", "cleaning", "market"] as const;
+export const LAUNCH_SERVICE_IDS: ReadonlySet<string> = new Set(LAUNCH_SERVICE_ORDER);
+
+export function getLaunchServices(): Service[] {
+  return LAUNCH_SERVICE_ORDER
+    .map((id) => SERVICES.find((service) => service.id === id))
+    .filter((service): service is Service => Boolean(service));
+}
+
 export let SERVICE_AREAS: string[] = ["Yaba", "Surulere", "Gbagada", "Ikeja", "Lekki", "Maryland", "Victoria Island", "Ajah"];
 
 export function applyRemoteCatalogue(

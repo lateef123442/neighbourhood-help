@@ -10,9 +10,19 @@ import { GoogleOneTapSignIn, isCancelledResponse, isNoSavedCredentialFoundRespon
 export interface CustomerAuthInput { name: string; email: string; phone: string; area: string; address: string; howHeardAboutUs?: string; accountType?: "customer" | "helper"; latitude?: number; longitude?: number; }
 export interface AuthenticatedProfile { id: string; name: string; email: string; phone: string; area: string; address: string; accountType: "customer" | "helper"; }
 
-const SUPABASE_URL = "https://czfkfufhpigdxgaooaua.supabase.co";
+const SUPABASE_URL = (process.env.EXPO_PUBLIC_SUPABASE_URL || "https://czfkfufhpigdxgaooaua.supabase.co").trim().replace(/\/+$/, "");
 // Publishable keys are designed for mobile clients. Never place a service-role key here.
-const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_rUCY1B342Vz00_SKiVZJeA_3NyZvQXn";
+const SUPABASE_PUBLISHABLE_KEY = (process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_rUCY1B342Vz00_SKiVZJeA_3NyZvQXn").trim();
+
+export function backendErrorMessage(error: unknown, fallback: string): string {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  if (/unknownhostexception|unable to resolve host|enotfound|eai_again|getaddrinfo|network request failed|failed to fetch|fetch failed/i.test(message)) {
+    let host = "the configured Supabase project";
+    try { host = new URL(SUPABASE_URL).hostname; } catch { /* Keep the safe fallback label. */ }
+    return `Neighbourhood Help could not reach its server (${host}). Check that mobile data or Wi-Fi is working. If other websites open normally, verify the Supabase Project URL in Supabase Dashboard → Project Settings → API, then try again.`;
+  }
+  return message.trim() || fallback;
+}
 const AUTH_REDIRECT_URL = "neighbourhoodhelp://auth/callback";
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {

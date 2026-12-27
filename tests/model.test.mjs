@@ -4,6 +4,8 @@ import {
   HELPERS,
   INITIAL_STATE,
   SERVICES,
+  LAUNCH_SERVICE_IDS,
+  getLaunchServices,
   helperCanReceiveRequest,
   customerCanCancelRequest,
   canUseLocalCustomerProfile,
@@ -53,6 +55,14 @@ test("a helper below capacity remains eligible", () => {
 test("serviceFor returns a known service and has a safe unknown-id fallback", () => {
   assert.equal(serviceFor("water").id, "water");
   assert.equal(serviceFor("missing-service").id, SERVICES[0].id);
+});
+
+test("the first campus launch exposes only laundry, cleaning and market shopping", () => {
+  assert.deepEqual(getLaunchServices().map((service) => service.id), ["laundry", "cleaning", "market"]);
+  for (const deferred of ["gas", "water", "waste", "plumbing", "electrical", "parcel", "moving"]) {
+    assert.equal(LAUNCH_SERVICE_IDS.has(deferred), false);
+    assert.equal(getLaunchServices().some((service) => service.id === deferred), false);
+  }
 });
 
 test("all request states have a non-empty customer-facing label", () => {

@@ -22,10 +22,10 @@ import MapView, { Marker } from "react-native-maps";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   AppState, GeoPoint, Helper, HELPERS, INITIAL_STATE, HelperAvailabilitySchedule, HelperSupportMessage, NotificationPreferences, RequestStatus, PaymentState, Routine, Service, ServiceReview, SupportCase,
-  ServiceRequest, SERVICES, SERVICE_AREAS, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
+  ServiceRequest, SERVICES, SERVICE_AREAS, LAUNCH_SERVICE_IDS, getLaunchServices, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, signInCustomer, signInWithGoogle, signOutCustomer, signUpCustomer, requestPasswordReset, updateMyPassword, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, sendHelperLocationHeartbeat, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, getHelperAvailabilitySchedule, saveHelperAvailabilitySchedule, getMyCustomerWorkflows, saveMyCustomerAddress, setMyCustomerAddressDefault, deleteMyCustomerAddress, updateMyCustomerProfile, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, getMyHelperSupport, createHelperSupportCase, sendHelperSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, backendErrorMessage, signInCustomer, signInWithGoogle, signOutCustomer, signUpCustomer, requestPasswordReset, updateMyPassword, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, sendHelperLocationHeartbeat, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, getHelperAvailabilitySchedule, saveHelperAvailabilitySchedule, getMyCustomerWorkflows, saveMyCustomerAddress, setMyCustomerAddressDefault, deleteMyCustomerAddress, updateMyCustomerProfile, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, getMyHelperSupport, createHelperSupportCase, sendHelperSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, RemotePriceNegotiation, RemoteRequestChat, RemoteRequestChatMessage, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemoteHelperSupportData, RemotePrivacyRequest, RemoteCustomerAddress, RemoteServiceArea, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage } from "./src/native/api";
@@ -966,7 +966,12 @@ function NativeApp() {
   const refreshRequestChats = async () => {
     setRequestChatsLoading(true);
     try { setRequestChats(await getMyRequestChats()); }
-    catch (error) { Alert.alert("Chats unavailable", error instanceof Error ? error.message : "Your conversations could not be loaded."); }
+    catch (error) {
+      Alert.alert("Chats unavailable", backendErrorMessage(error, "Your conversations could not be loaded."), [
+        { text: "Close", style: "cancel" },
+        { text: "Try again", onPress: () => { void refreshRequestChats(); } },
+      ]);
+    }
     finally { setRequestChatsLoading(false); }
   };
   const openRequestChat = async (requestOfferId: string) => {
@@ -1640,7 +1645,12 @@ function NativeApp() {
       if (!latest) throw new Error("This request could not be found in your customer account.");
       patchRequest(request.id, mapRemoteCustomerRequest(latest));
       Alert.alert("Request updated", "The latest status has been loaded from Supabase.");
-    } catch (error) { Alert.alert("Status not refreshed", error instanceof Error ? error.message : "Please try again."); }
+    } catch (error) {
+      Alert.alert("Status not refreshed", backendErrorMessage(error, "Please try again."), [
+        { text: "Close", style: "cancel" },
+        { text: "Try again", onPress: () => { void refreshCustomerRequestStatus(request); } },
+      ]);
+    }
   };
 
   const issueCompletionCode = async (request: ServiceRequest) => {
@@ -1915,27 +1925,24 @@ function NativeApp() {
   };
 
   const allServicesScreen = () => {
-    const homeIds = new Set(["gas", "water", "waste", "laundry", "cleaning"]);
-    const repairIds = new Set(["electrical", "plumbing"]);
-    const errandIds = new Set(["market", "parcel", "moving"]);
-    const inCategory = (service: Service) => catalogueCategory === "All"
-      || (catalogueCategory === "Home" && homeIds.has(service.id))
-      || (catalogueCategory === "Repairs" && repairIds.has(service.id))
-      || (catalogueCategory === "Errands" && errandIds.has(service.id));
-    const order = ["gas", "water", "laundry", "cleaning", "electrical", "plumbing", "market", "parcel", "moving", "waste"];
-    const filtered = [...SERVICES].sort((a, b) => (order.indexOf(a.id) < 0 ? order.length : order.indexOf(a.id)) - (order.indexOf(b.id) < 0 ? order.length : order.indexOf(b.id)))
-      .filter((service) => inCategory(service)
-        && `${service.name} ${service.shortName} ${service.description}`.toLowerCase().includes(catalogueQuery.trim().toLowerCase()));
+    const homeIds = new Set(["laundry", "cleaning"]);
+    const errandIds = new Set(["market"]);
+    const activeCategory = catalogueCategory === "Repairs" ? "All" : catalogueCategory;
+    const inCategory = (service: Service) => activeCategory === "All"
+      || (activeCategory === "Home" && homeIds.has(service.id))
+      || (activeCategory === "Errands" && errandIds.has(service.id));
+    const filtered = getLaunchServices().filter((service) => inCategory(service)
+      && `${service.name} ${service.shortName} ${service.description}`.toLowerCase().includes(catalogueQuery.trim().toLowerCase()));
     return <View style={styles.flex}>
       <BackHeader title="All services" onBack={goBack} />
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.catalogueSearch}>
           <Ionicons name="search-outline" size={19} color={C.secondary} />
-          <TextInput accessibilityLabel="Search services" value={catalogueQuery} onChangeText={setCatalogueQuery} placeholder={'Try “leaking tap” or “gas”'} placeholderTextColor={C.subtle} returnKeyType="search" style={styles.catalogueSearchInput} />
+          <TextInput accessibilityLabel="Search services" value={catalogueQuery} onChangeText={setCatalogueQuery} placeholder={'Try “laundry” or “market shopping”'} placeholderTextColor={C.subtle} returnKeyType="search" style={styles.catalogueSearchInput} />
           {catalogueQuery ? <Pressable accessibilityRole="button" accessibilityLabel="Clear service search" onPress={() => setCatalogueQuery("")}><Ionicons name="close-circle" size={18} color={C.subtle} /></Pressable> : null}
         </View>
         <View style={styles.catalogueCategories}>
-          {(["All", "Home", "Repairs", "Errands"] as const).map((category) => <Pressable accessibilityRole="button" accessibilityState={{ selected: catalogueCategory === category }} key={category} onPress={() => setCatalogueCategory(category)} style={[styles.catalogueCategory, catalogueCategory === category && styles.catalogueCategoryActive]}><Text style={[styles.catalogueCategoryText, catalogueCategory === category && styles.catalogueCategoryTextActive]}>{category}</Text></Pressable>)}
+          {(["All", "Home", "Errands"] as const).map((category) => <Pressable accessibilityRole="button" accessibilityState={{ selected: catalogueCategory === category }} key={category} onPress={() => setCatalogueCategory(category)} style={[styles.catalogueCategory, catalogueCategory === category && styles.catalogueCategoryActive]}><Text style={[styles.catalogueCategoryText, catalogueCategory === category && styles.catalogueCategoryTextActive]}>{category}</Text></Pressable>)}
         </View>
         <View style={styles.catalogueGrid}>
           {filtered.map((service) => {
@@ -1957,7 +1964,7 @@ function NativeApp() {
           })}
         </View>
         {!filtered.length ? <EmptyState icon="search-outline" title="No services found" detail="Try a different search or choose another category." action="Clear search" onAction={() => { setCatalogueQuery(""); setCatalogueCategory("All"); }} /> : null}
-        <Text style={styles.catalogueFootnote}>Your helper will confirm availability and arrival timing after responding to your request.</Text>
+        <Text style={styles.catalogueFootnote}>We're starting with laundry, cleaning and market errands around the neighbourhood. More services will appear as reliable local providers are verified. Your helper will confirm availability and arrival timing after responding to your request.</Text>
       </ScrollView>
     </View>;
   };
@@ -1966,12 +1973,11 @@ function NativeApp() {
     const hour = new Date().getHours();
     const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
     const active = state.requests.find((item) => !["completed", "cancelled"].includes(item.status));
-    const lastCompleted = state.requests.find((item) => item.status === "completed");
-    const quickServiceIds = ["gas", "laundry", "cleaning", "electrical", "plumbing", "water", "market"];
-    const quickServices = quickServiceIds.map((id) => SERVICES.find((service) => service.id === id)).filter((service): service is Service => Boolean(service));
+    const lastCompleted = state.requests.find((item) => item.status === "completed" && LAUNCH_SERVICE_IDS.has(item.serviceId));
+    const launchServices = getLaunchServices();
     const visibleServices = (serviceSearch.trim()
-      ? SERVICES.filter((service) => `${service.name} ${service.shortName} ${service.description}`.toLowerCase().includes(serviceSearch.trim().toLowerCase()))
-      : quickServices).slice(0, serviceSearch.trim() ? SERVICES.length : 7);
+      ? launchServices.filter((service) => `${service.name} ${service.shortName} ${service.description}`.toLowerCase().includes(serviceSearch.trim().toLowerCase()))
+      : launchServices).slice(0, launchServices.length);
     const helperLabel = displayPersonName(active?.helperName ?? undefined, "Your helper");
     const activeTitle = !active ? "" : active.status === "matching" ? "We’re finding a nearby helper" : active.status === "assigned" ? `${helperLabel || "Your helper"} accepted your request` : active.status === "on_the_way" ? `${helperLabel || "Your helper"} is on the way` : active.status === "awaiting_confirmation" ? "Check the work, then confirm it" : "Your service is underway";
     return (
@@ -3260,7 +3266,7 @@ function HelperApplicationEditScreen({ application, onBack, onSubmit }: {
         <Text style={styles.formTitle}>What kind of help can you offer?</Text>
         <Text style={styles.formSubtitle}>Choose every service you can confidently deliver. Only select work you are able to complete safely and reliably.</Text>
         <View style={styles.helperWizardSectionCard}>
-          {SERVICES.map((service) => {
+          {getLaunchServices().map((service) => {
             const selected = services.includes(service.id);
             return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected, disabled: applicationDetailsLocked }} accessibilityLabel={service.name} key={service.id} disabled={applicationDetailsLocked} onPress={() => toggle(services, service.id, setServices)} style={[styles.helperChoice, selected && styles.helperChoiceActive]}>
               <ServiceIcon service={service} size={20} /><View style={{ flex: 1 }}><Text style={[styles.helperChoiceText, selected && styles.helperChoiceTextActive]}>{service.name}</Text><Text style={styles.smallMuted}>{selected ? "Added to your services" : "Tap to add this service"}</Text></View>
@@ -3377,7 +3383,7 @@ function HelperProfileEditScreen({ helper, onBack, onSave }: {
       <Text style={styles.inputLabel}>What best describes your work?</Text>
       <TextInput accessibilityLabel="Work description" value={specialty} onChangeText={setSpecialty} placeholder="e.g. Home and errands helper" placeholderTextColor={C.subtle} style={styles.textInput} />
       <Text style={styles.inputLabel}>Services you provide</Text>
-      <View style={styles.helperChoiceList}>{SERVICES.map((service) => {
+      <View style={styles.helperChoiceList}>{getLaunchServices().map((service) => {
         const selected = services.includes(service.id);
         return <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: selected }} accessibilityLabel={service.name} key={service.id} onPress={() => toggle(services, service.id, setServices)} style={[styles.helperChoice, selected && styles.helperChoiceActive]}>
           <ServiceIcon service={service} size={18} /><Text style={[styles.helperChoiceText, selected && styles.helperChoiceTextActive]}>{service.name}</Text>
@@ -3474,7 +3480,7 @@ function SupportComposer({ onSend, initialMessage = "", onMessageConsumed }: { o
 }
 
 function ComposeScreen(props: { initialServiceId: string | null; addresses: string[]; addressRecords?: Pick<RemoteCustomerAddress, "address_line" | "area">[]; area: string; liveAccount?: boolean; onBack: () => void; onCreate: (input: { serviceId: string; description: string; area: string; address: string; preferredWindow: string; scheduledAt?: string; budgetMinor?: number; location: GeoPoint }) => void | Promise<void> }) {
-  const serviceId = props.initialServiceId ?? SERVICES[0].id;
+  const serviceId = props.initialServiceId ?? "laundry";
   const selectedService = serviceFor(serviceId);
   const quoteFirst = QUOTE_FIRST_SERVICE_IDS.has(serviceId);
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -3707,7 +3713,7 @@ function RoutineComposeScreen(props: {
 }) {
   const isTemplate = Boolean(props.routine?.id.startsWith("template-"));
   const isEditingExisting = Boolean(props.routine && !isTemplate);
-  const [serviceId, setServiceId] = useState(props.routine?.serviceId ?? SERVICES[0].id);
+  const [serviceId, setServiceId] = useState(props.routine?.serviceId ?? "laundry");
   const [title, setTitle] = useState(props.routine?.title ?? "");
   const [address, setAddress] = useState(props.routine?.address ?? props.addresses[0] ?? "");
   const [frequency, setFrequency] = useState(props.routine?.frequency ?? "Weekly");
@@ -3723,7 +3729,7 @@ function RoutineComposeScreen(props: {
   const saveLock = useRef(false);
   useEffect(() => {
     const routine = props.routine;
-    setServiceId(routine?.serviceId ?? SERVICES[0].id);
+    setServiceId(routine?.serviceId ?? "laundry");
     setTitle(routine?.title ?? "");
     setAddress(routine?.address ?? props.addresses[0] ?? "");
     setFrequency(routine?.frequency ?? "Weekly");
@@ -3748,7 +3754,7 @@ function RoutineComposeScreen(props: {
         <Text style={styles.formSubtitle}>Choose what you need and how often. Each visit is a separate request matched to an available helper.</Text>
         <Text style={styles.inputLabel}>Service</Text>
         <View style={styles.allServicesGrid}>
-          {SERVICES.map((service) => (
+          {getLaunchServices().map((service) => (
             <Pressable accessibilityRole="radio" accessibilityState={{ selected: serviceId === service.id }} accessibilityLabel={service.name} key={service.id} onPress={() => setServiceId(service.id)} style={[styles.chooseService, serviceId === service.id && styles.chooseServiceSelected]}>
               <ServiceIcon service={service} size={19} />
               <Text style={[styles.chooseServiceText, serviceId === service.id && styles.chooseServiceTextSelected]}>{service.shortName}</Text>

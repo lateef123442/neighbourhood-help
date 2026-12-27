@@ -33,6 +33,8 @@ jobs:
     env:
       EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
       EXPO_PUBLIC_GOOGLE_AUTH_ENABLED: ${{ vars.EXPO_PUBLIC_GOOGLE_AUTH_ENABLED }}
+      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
     steps:
       - name: Check out latest source
         uses: actions/checkout@v4
@@ -56,6 +58,9 @@ jobs:
 
       - name: Type-check React Native source
         run: npx tsc --noEmit
+
+      - name: Run mobile model regression tests
+        run: npm test
 
       - name: Restore Firebase Android configuration
         env:
