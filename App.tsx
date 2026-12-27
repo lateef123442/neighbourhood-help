@@ -10,6 +10,7 @@ import { DMSans_600SemiBold } from "@expo-google-fonts/dm-sans/600SemiBold";
 import { DMSans_700Bold } from "@expo-google-fonts/dm-sans/700Bold";
 import { DMSans_800ExtraBold } from "@expo-google-fonts/dm-sans/800ExtraBold";
 
+import * as Clipboard from "expo-clipboard";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -4153,6 +4154,13 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
               <Text style={styles.codeEyebrow}>YOUR PRIVATE COMPLETION CODE</Text>
               <Text style={styles.codeValue}>{props.completionCode.slice(0, 3) + " " + props.completionCode.slice(3)}</Text>
               <Text style={[styles.codeHelp, { textAlign: "center" }]}>Share this directly with your helper after checking the service. It expires {props.completionCodeExpiresAt ? new Date(props.completionCodeExpiresAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "soon"}.</Text>
+              <AppButton label="Copy completion code" icon="copy-outline" compact variant="secondary" onPress={() => {
+                void Clipboard.setStringAsync(props.completionCode!).then(() => {
+                  Alert.alert("Code copied", "Your private completion code has been copied. Share it only after checking the work.");
+                }).catch(() => {
+                  Alert.alert("Copy failed", "The code could not be copied. Please try again.");
+                });
+              }} />
             </View> : <>
               <View style={{ padding: 12, backgroundColor: C.surfaceMuted, borderRadius: 13 }}><Text style={styles.cardSub}>Generate the private code after you have inspected the work.</Text></View>
               <AppButton label="Generate completion code" icon="key-outline" loading={props.completionCodeLoading} onPress={props.onIssueCompletionCode} />
@@ -4162,6 +4170,13 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
               <Text style={styles.codeEyebrow}>DEMO COMPLETION CODE</Text>
               <Text style={styles.codeValue}>{request.completionCode ? request.completionCode.slice(0, 3) + " " + request.completionCode.slice(3) : "Unavailable"}</Text>
               <Text style={[styles.codeHelp, { textAlign: "center" }]}>Local preview only. Live requests use a server-generated one-time code.</Text>
+              {request.completionCode ? <AppButton label="Copy demo code" icon="copy-outline" compact variant="secondary" onPress={() => {
+                void Clipboard.setStringAsync(request.completionCode!).then(() => {
+                  Alert.alert("Code copied", "The demo completion code has been copied.");
+                }).catch(() => {
+                  Alert.alert("Copy failed", "The code could not be copied. Please try again.");
+                });
+              }} /> : null}
             </View>
             <AppButton label="Confirm demo completion" icon="checkmark-circle-outline" disabled={!customerCanConfirmCompletion(request)} onPress={props.onConfirm} />
           </>}

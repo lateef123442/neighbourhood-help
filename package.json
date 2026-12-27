@@ -32,7 +32,8 @@
     "expo-file-system": "*",
     "expo-crypto": "*",
     "react-native-nitro-google-signin": "^2.3.1",
-    "react-native-nitro-modules": "^0.37.0"
+    "react-native-nitro-modules": "^0.37.0",
+    "expo-clipboard": "*"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
