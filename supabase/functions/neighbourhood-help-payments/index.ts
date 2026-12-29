@@ -1,13 +1,14 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { verifyPaystackWebhookSignature } from "./webhook.ts";
 const url = Deno.env.get("SUPABASE_URL");
 const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
 const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const paystackSecret = Deno.env.get("PAYSTACK_SECRET_KEY");
-const headers = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-paystack-signature", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const paystackWebhookSecret = Deno.env.get("PAYSTACK_WEBHOOK_SECRET");
+const headers = { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, paystack-signature, x-paystack-signature", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
 const encoder = new TextEncoder();
 const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes)).map((b) => b.toString(16).padStart(2, "0")).join("");
-const safeEqual = (a: string, b: string) => { if (a.length !== b.length) return false; let diff = 0; for (let i=0;i<a.length;i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i); return diff === 0; };
 const admin = url && service ? createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
 const auth = url && anon ? createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
 
@@ -46,10 +47,20 @@ async function settleVerifiedPayment(intent: { id: string; provider_reference: s
 async function handleWebhook(request: Request) {
   if (!paystackSecret || !admin) return json({ error: { code: "PAYSTACK_NOT_CONFIGURED" } }, 503);
   const raw = await request.text();
-  const supplied = request.headers.get("x-paystack-signature") ?? "";
-  const key = await crypto.subtle.importKey("raw", encoder.encode(paystackSecret), { name: "HMAC", hash: "SHA-512" }, false, ["sign"]);
-  const signature = hex(await crypto.subtle.sign("HMAC", key, encoder.encode(raw)));
-  if (!safeEqual(signature, supplied.toLowerCase())) return json({ error: { code: "INVALID_WEBHOOK_SIGNATURE" } }, 401);
+  if (raw.length > 1_000_000) return json({ error: { code: "WEBHOOK_PAYLOAD_TOO_LARGE" } }, 413);
+  const verification = await verifyPaystackWebhookSignature({
+    rawBody: raw,
+    legacySignature: request.headers.get("x-paystack-signature"),
+    modernSignature: request.headers.get("paystack-signature"),
+    apiSecret: paystackSecret,
+    webhookSecret: paystackWebhookSecret,
+  });
+  if (!verification.valid) {
+    if (verification.reason === "WEBHOOK_SECRET_NOT_CONFIGURED") {
+      return json({ error: { code: "PAYSTACK_WEBHOOK_SECRET_NOT_CONFIGURED" } }, 503);
+    }
+    return json({ error: { code: "INVALID_WEBHOOK_SIGNATURE" } }, 401);
+  }
   let event: { event?: string; data?: { reference?: string } };
   try { event = JSON.parse(raw); } catch { return json({ error: { code: "INVALID_WEBHOOK_PAYLOAD" } }, 400); }
   if (event.event !== "charge.success" || typeof event.data?.reference !== "string") return json({ received: true, ignored: true });
@@ -72,7 +83,7 @@ async function handleWebhook(request: Request) {
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers });
   if (request.method !== "POST") return json({ error: { code: "METHOD_NOT_ALLOWED" } }, 405);
-  if (request.headers.has("x-paystack-signature")) return handleWebhook(request);
+  if (request.headers.has("paystack-signature") || request.headers.has("x-paystack-signature")) return handleWebhook(request);
   if (!auth || !admin) return json({ error: { code: "BACKEND_NOT_CONFIGURED" } }, 503);
   const bearer = /^Bearer\s+(.+)$/i.exec(request.headers.get("Authorization") ?? "");
   if (!bearer) return json({ error: { code: "AUTH_REQUIRED", message: "Sign in to manage your payments." } }, 401);
