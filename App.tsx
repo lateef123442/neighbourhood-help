@@ -36,8 +36,12 @@ let gpsPositionRequest: Promise<Location.LocationObject> | null = null;
 function requestDeviceGpsPosition(): Promise<Location.LocationObject> {
   if (gpsPositionRequest) return gpsPositionRequest;
   gpsPositionRequest = (async () => {
-    const servicesEnabled = await Location.hasServicesEnabledAsync();
-    if (!servicesEnabled) throw new Error("Your phone's Location/GPS is switched off. Turn it on in your phone settings, then return to Neighbourhood Help.");
+    let servicesEnabled = await Location.hasServicesEnabledAsync();
+    if (!servicesEnabled && Platform.OS === "android") {
+      try { await Location.enableNetworkProviderAsync(); } catch { /* The customer can still enable GPS from the system settings prompt. */ }
+      servicesEnabled = await Location.hasServicesEnabledAsync();
+    }
+    if (!servicesEnabled) throw new Error("Turn on Location Services to find nearby helpers. You can enable GPS from the next settings prompt.");
     let permission = await Location.getForegroundPermissionsAsync();
     if (permission.status !== "granted") permission = await Location.requestForegroundPermissionsAsync();
     if (permission.status !== "granted") throw new Error("Location permission is needed. Choose Allow while using the app in your phone's permission prompt or app settings.");
@@ -274,8 +278,7 @@ function LiveHelperWorkspaceScreen(props: {
     </View>
     <View style={styles.helperStatusCard}>
       <View style={styles.helperStatusTop}>
-        <View style={{ flex: 1 }}><Text style={styles.helperStatusTitle}>{work.availability_state === "online" ? "You're online" : work.availability_state === "busy" ? "You're at capacity" : "You're offline"}</Text><Text style={styles.helperStatusSub}>{work.availability_state === "online" ? "You're available for requests that match your approved services and area." : work.availability_state === "busy" ? "You're online but have reached your active job limit. New offers resume when you have capacity." : "Turn on availability whenever you're ready to receive nearby offers."}</Text></View>
-        <Switch accessibilityLabel="Live helper availability" value={work.availability_state === "online" || work.availability_state === "busy"} disabled={pendingAction !== null} onValueChange={(available) => { void runAction("availability", () => props.onAvailability(available)); }} trackColor={{ false: C.line, true: C.primarySoft }} thumbColor={work.availability_state === "online" || work.availability_state === "busy" ? C.primary : "#FFFFFF"} />
+        <View style={{ flex: 1 }}><Text style={styles.helperStatusTitle}>{work.availability_state === "busy" ? "You're at capacity" : "You're available"}</Text><Text style={styles.helperStatusSub}>{work.availability_state === "busy" ? "You have reached your active job limit. New offers resume when you have capacity." : "Your approved services and neighbourhood are active. Matching requests will appear here."}</Text></View>
       </View>
       <View style={styles.helperStats}>
         <View><Text style={styles.helperStatValue}>{work.offers.length}</Text><Text style={styles.helperStatLabel}>Open offers</Text></View><View style={styles.statDivider} />
@@ -470,6 +473,7 @@ function NativeApp() {
   const [requestChatLoading, setRequestChatLoading] = useState(false);
   const [requestChatSending, setRequestChatSending] = useState(false);
   const [helperSessionStatus, setHelperSessionStatus] = useState<"unknown" | "signed_out" | "loading" | "ready" | "blocked">("unknown");
+  const helperAutoEnableRef = useRef(false);
   const [helperSessionMessage, setHelperSessionMessage] = useState("");
   const [completionCodes, setCompletionCodes] = useState<Record<string, { code: string; expiresAt: string }>>({});
   const [completionCodeLoading, setCompletionCodeLoading] = useState(false);
@@ -999,8 +1003,7 @@ function NativeApp() {
     try {
       const saved = await sendRequestChatMessage(activeRequestChat.chat_id,message);
       setActiveRequestChatMessages((previous) => previous.some((item) => item.id === saved.id) ? previous : [...previous,saved]);
-      void refreshRequestChats();
-    } catch (error) { Alert.alert("Message not sent", error instanceof Error ? error.message : "Please try again."); throw error; }
+    } catch (error) { Alert.alert("Message not sent", backendErrorMessage(error, "Please check your connection and try again.")); throw error; }
     finally { setRequestChatSending(false); }
   };
   const acceptPriceInChat = async () => {
@@ -1487,6 +1490,29 @@ function NativeApp() {
       Alert.alert("Availability not changed", error instanceof Error ? error.message : "You cannot go online until verification is complete.");
     }
   };
+  useEffect(() => {
+    if (!loaded || state.mode !== "helper" || helperSessionStatus !== "ready" || !currentAuthUserId || !remoteHelperWork) return;
+    if (remoteHelperWork.availability_state === "online" || remoteHelperWork.availability_state === "busy") { helperAutoEnableRef.current = false; return; }
+    if (helperAutoEnableRef.current) return;
+    helperAutoEnableRef.current = true;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const position = await requestDeviceGpsPosition();
+        if (cancelled) return;
+        await setHelperAvailability(true, { latitude: position.coords.latitude, longitude: position.coords.longitude });
+        if (!cancelled) await refreshLiveHelperWork();
+      } catch {
+        helperAutoEnableRef.current = false;
+        if (!cancelled) Alert.alert("Location needed", "Turn on your phone's location and allow Neighbourhood Help to access it. Your approved helper account will then receive matching requests automatically.", [
+          { text: "Not now", style: "cancel" },
+          { text: "Turn on location", onPress: openPhoneLocationSettings },
+        ]);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [loaded, state.mode, helperSessionStatus, currentAuthUserId, remoteHelperWork]);
+
   const handleHelperOffer = async (offerId: string, accept: boolean) => {
     if (accept) { Alert.alert("Agree on the price first", "Use Accept price or Send counteroffer. The job is assigned only after both sides agree."); return; }
     try {
@@ -3605,7 +3631,12 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
     } catch (error) {
       submitLock.current = false;
       setSubmitting(false);
-      Alert.alert("Request not saved", error instanceof Error ? error.message : "Please check your connection and try again.");
+      const message = backendErrorMessage(error, "Your request could not be sent. Check your internet connection and try again.");
+      const networkIssue = /network|connect|fetch failed|timeout|internet|socket/i.test(message);
+      Alert.alert(networkIssue ? "Connection problem" : "Request not saved", networkIssue ? "We couldn't reach Neighbourhood Help. Check your internet connection, then try again." : message, [
+        { text: "Cancel", style: "cancel" },
+        { text: "Try again", onPress: () => { void submitRequest(); } },
+      ]);
     }
   };
 
@@ -3624,13 +3655,10 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
           const neighbourhood = first.district || first.subregion || first.name || first.city || first.region || "Current location";
           const city = first.city || first.region || "";
           const area = city && city.toLowerCase() !== neighbourhood.toLowerCase() ? neighbourhood + ", " + city : neighbourhood;
-          const label = [first.name, first.street, first.district, first.city, first.region].filter((value, index, all): value is string => Boolean(value) && all.indexOf(value) === index).join(", ");
           setLocationArea(area);
-          // Keep a selected saved address; only use the reverse-geocoded label when no address was chosen.
-          if (!address.trim()) setAddress(label || area);
+          // GPS is used for nearby-helper matching only; keep the customer's service address unchanged.
         } else {
           setLocationArea(props.area || "Current location");
-          if (!address.trim()) setAddress(props.area || "Current location");
         }
       } catch {
         setLocationArea(props.area || "Current location");
@@ -3646,6 +3674,10 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
       ]);
     } finally { setLocating(false); }
   };
+
+  useEffect(() => {
+    if (step === 2 && !location && !locating) void useLocation();
+  }, [step]);
 
   const stepTrack = (current: 1 | 2 | 3) => <View style={styles.requestStepTrack}>
     <View style={[styles.requestStepBar, current >= 1 && styles.requestStepDone]} />
@@ -3668,10 +3700,8 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
       {props.addresses.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedAddressChips}>{props.addresses.map((saved) => <Pressable accessibilityRole="radio" accessibilityState={{ selected: address === saved }} key={saved} onPress={() => updateServiceAddress(saved)} style={[styles.savedAddressChip, address === saved && styles.savedAddressChipActive]}><Ionicons name="bookmark-outline" size={13} color={address === saved ? C.primary : C.secondary} /><Text numberOfLines={1} style={[styles.savedAddressText, address === saved && styles.savedAddressTextActive]}>{saved}</Text></Pressable>)}</ScrollView> : null}
       <Text style={styles.inputLabel}>Service address</Text>
       <TextInput accessibilityLabel="Service address" value={address} onChangeText={updateServiceAddress} placeholder="House / flat number, street or landmark" placeholderTextColor={C.subtle} style={styles.textInput} />
-      <Pressable accessibilityRole="button" accessibilityState={{ disabled: locating }} disabled={locating} onPress={() => { void useLocation(); }} style={styles.locationAction}><Ionicons name="locate-outline" size={18} color={C.primary} /><Text style={styles.locationActionText}>{locating ? "Finding your location…" : "Use my current location"}</Text><Ionicons name="chevron-forward" size={16} color={C.subtle} /></Pressable>
-      {location ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={styles.noticeText}>GPS confirmed. Your saved address remains the service destination; your coordinates help us find nearby helpers.</Text></View> : <View style={styles.backendDependencyNote}><Ionicons name="information-circle-outline" size={18} color={C.amber} /><Text style={styles.backendDependencyText}>{locationPermissionDenied ? "Location permission is required to continue. Enable location access for Neighbourhood Help in your phone settings, then tap Use my current location again." : "GPS is required to find nearby helpers and send this request. Tap Use my current location and allow location access when your phone asks."}</Text></View>}
-      <Text style={styles.inputLabel}>Gate or flat details <Text style={styles.smallMuted}>(optional)</Text></Text>
-      <TextInput accessibilityLabel="Gate or flat details" value={gateNote} onChangeText={setGateNote} placeholder="e.g. Blue gate, ring the bell twice" placeholderTextColor={C.subtle} style={styles.textInput} />
+      <Pressable accessibilityRole="button" accessibilityState={{ disabled: locating }} disabled={locating} onPress={() => { void useLocation(); }} style={styles.locationAction}><Ionicons name="locate-outline" size={18} color={C.primary} /><Text style={styles.locationActionText}>{locating ? "Finding your location…" : "Use my current location"}</Text></Pressable>
+      {location ? <View style={styles.noticeBox}><Ionicons name="checkmark-circle" size={18} color={C.primary} /><Text style={styles.noticeText}>GPS confirmed. Your saved address remains the service destination; your coordinates help us find nearby helpers.</Text></View> : <View style={styles.backendDependencyNote}><Ionicons name="information-circle-outline" size={18} color={C.amber} /><Text style={styles.backendDependencyText}>{locationPermissionDenied ? "Location permission is required to continue. Enable location access for Neighbourhood Help in your phone settings, then retry location." : "GPS is required to find nearby helpers. Allow location access when your phone asks."}</Text></View>}
       <Text style={styles.inputLabel}>When do you need it?</Text>
       <View style={styles.windowOptions}>
         <Pressable accessibilityRole="radio" accessibilityState={{ selected: scheduleMode === "asap" }} onPress={() => setScheduleMode("asap")} style={[styles.windowOption, scheduleMode === "asap" && styles.windowOptionActive]}><Text style={[styles.windowOptionText, scheduleMode === "asap" && styles.windowOptionTextActive]}>As soon as possible</Text></Pressable>

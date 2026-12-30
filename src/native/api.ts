@@ -17,9 +17,7 @@ const SUPABASE_PUBLISHABLE_KEY = (process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_K
 export function backendErrorMessage(error: unknown, fallback: string): string {
   const message = error instanceof Error ? error.message : String(error ?? "");
   if (/unknownhostexception|unable to resolve host|enotfound|eai_again|getaddrinfo|network request failed|failed to fetch|fetch failed/i.test(message)) {
-    let host = "the configured Supabase project";
-    try { host = new URL(SUPABASE_URL).hostname; } catch { /* Keep the safe fallback label. */ }
-    return `Neighbourhood Help could not reach its server (${host}). Check that mobile data or Wi-Fi is working. If other websites open normally, verify the Supabase Project URL in Supabase Dashboard → Project Settings → API, then try again.`;
+    return "Connection problem. Check your internet connection and try again.";
   }
   return message.trim() || fallback;
 }
