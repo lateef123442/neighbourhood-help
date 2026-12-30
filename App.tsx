@@ -1004,6 +1004,21 @@ function NativeApp() {
     finally { setRequestChatsLoading(false); }
   };
   const openRequestChat = async (requestOfferId: string) => {
+    // The local screen state can outlive a Supabase auth transition. Check the
+    // persisted session before opening chat so a stale UI state never reaches
+    // the chat function with a missing bearer token.
+    try {
+      const authProfile = await getCurrentAuthProfile();
+      if (!authProfile) {
+        setCurrentAuthUserId(null);
+        Alert.alert("Sign in required", "Please sign in to use chat.");
+        return;
+      }
+      setCurrentAuthUserId(authProfile.id);
+    } catch (error) {
+      Alert.alert("Chat unavailable", backendErrorMessage(error, "Your sign-in could not be verified. Please try again."));
+      return;
+    }
     setRequestChatReturnView(view);
     setRequestChatLoading(true);
     setActiveRequestChat(null);
@@ -1550,22 +1565,31 @@ function NativeApp() {
   const signOut = () => Alert.alert("Sign out?", "You'll return to the welcome screen. Your local preview data will stay saved on this device.", [
     { text: "Cancel", style: "cancel" },
     { text: "Sign out", style: "destructive", onPress: () => {
-      const pushToken = expoPushTokenRef.current;
-      if (pushToken) {
-        void unregisterExpoPushToken(pushToken).catch((error) => console.warn("Push token could not be removed on sign-out", error));
-        expoPushTokenRef.current = null;
-      }
-      void signOutCustomer().catch((error) => console.warn("Supabase sign-out failed", error));
-      setCurrentAuthUserId(null);
-      setCustomerWorkflowsLoaded(false);
-      reviewAutoPromptedRef.current.clear();
-      setHelperAccountLocked(false);
-      setCustomerAddressRecords([]);
-      setCustomerServiceAreas([]);
-      setState((previous) => ({ ...previous, entryCompleted: false, mode: "customer", helperApplication: null, savedAddresses: [] }));
-      setView("home");
-      setTrackingEnabled(false);
-      setTrackingRequestId(null);
+      // Finish Supabase sign-out before showing the login screen. Otherwise a
+      // fast re-login can race this pending sign-out and lose the new session.
+      void (async () => {
+        try {
+          await signOutCustomer();
+        } catch (error) {
+          Alert.alert("Sign out failed", backendErrorMessage(error, "Please check your connection and try again."));
+          return;
+        }
+        const pushToken = expoPushTokenRef.current;
+        if (pushToken) {
+          void unregisterExpoPushToken(pushToken).catch((error) => console.warn("Push token could not be removed on sign-out", error));
+          expoPushTokenRef.current = null;
+        }
+        setCurrentAuthUserId(null);
+        setCustomerWorkflowsLoaded(false);
+        reviewAutoPromptedRef.current.clear();
+        setHelperAccountLocked(false);
+        setCustomerAddressRecords([]);
+        setCustomerServiceAreas([]);
+        setState((previous) => ({ ...previous, entryCompleted: false, mode: "customer", helperApplication: null, savedAddresses: [] }));
+        setView("home");
+        setTrackingEnabled(false);
+        setTrackingRequestId(null);
+      })();
     } }
   ]);
 
