@@ -35,6 +35,7 @@ jobs:
       EXPO_PUBLIC_GOOGLE_AUTH_ENABLED: ${{ vars.EXPO_PUBLIC_GOOGLE_AUTH_ENABLED }}
       EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      ANDROID_VERSION_CODE: ${{ github.run_number }}
     steps:
       - name: Check out latest source
         uses: actions/checkout@v4

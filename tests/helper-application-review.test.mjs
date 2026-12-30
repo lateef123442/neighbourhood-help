@@ -89,13 +89,13 @@ test("approval notifications refresh the decision without forcing approved helpe
   assert.match(mobileApp, /if \(approved\) \{[\s\S]*setView\("home"\)/);
 });
 
-test("approved helpers are automatically put online after location permission is granted", () => {
-  assert.match(mobileApp, /enableOnlineAutomatically/);
-  assert.match(mobileApp, /Location\.requestForegroundPermissionsAsync\(\)/);
-  assert.match(mobileApp, /Location\.getCurrentPositionAsync\(\{ accuracy: Location\.Accuracy\.Balanced \}\)/);
-  assert.match(mobileApp, /setHelperAvailability\(true, \{ latitude: position\.coords\.latitude, longitude: position\.coords\.longitude \}\)/);
-  assert.doesNotMatch(mobileApp, /accessibilityLabel="Live helper availability"/);
-  assert.match(mobileApp, /You're automatically available for requests/);
+test("approved helpers stay offline until they explicitly switch live availability on", () => {
+  assert.doesNotMatch(mobileApp, /enableOnlineAutomatically|autoOnlineAttemptRef/);
+  assert.match(mobileApp, /accessibilityLabel="Live helper availability"/);
+  assert.match(mobileApp, /props\.onAvailability\(available\)/);
+  assert.match(mobileApp, /const changeHelperAvailability = async \(available: boolean\)/);
+  assert.match(mobileApp, /if \(!available\) \{[\s\S]*setHelperAvailability\(false\)/);
+  assert.match(mobileApp, /const position = await requestDeviceGpsPosition\(\);[\s\S]*setHelperAvailability\(true,/);
 });
 
 

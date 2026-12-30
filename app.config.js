@@ -48,7 +48,7 @@ module.exports = ({ config }) => {
     android: {
       ...(config.android ?? {}),
       icon: "./assets/icon.png",
-      versionCode: 2,
+      versionCode: Number(process.env.ANDROID_VERSION_CODE || 2),
       adaptiveIcon: {
         ...(config.android?.adaptiveIcon ?? {}),
         foregroundImage: "./assets/adaptive-icon.png",

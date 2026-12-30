@@ -5,6 +5,7 @@ export type TrackingSource = "device" | "simulation";
 
 export interface GeoPoint { latitude: number; longitude: number; accuracy?: number; updatedAt: string; }
 export interface Service { id: string; name: string; shortName: string; description: string; icon: string; color: string; background: string; amountMinor?: number | null; currency?: string | null; }
+export interface LaunchServiceGroup extends Service { serviceIds: string[]; }
 export interface Helper {
   id: string; name: string; initials: string; specialty: string; services: string[]; areas: string[];
   approved: boolean; identityChecked: boolean; available: boolean; rating: number; completedJobs: number; maxActiveJobs: number;
@@ -58,25 +59,46 @@ export interface AppState {
 }
 
 export let SERVICES: Service[] = [
-  { id: "waste", name: "Waste collection", shortName: "Waste", description: "Household waste pickup, regular or one-off.", icon: "trash-outline", color: "#26765E", background: "#E5F2EC" },
+  { id: "waste", name: "Waste Disposal", shortName: "Waste", description: "Household waste collection and responsible disposal.", icon: "trash-outline", color: "#26765E", background: "#E5F2EC" },
   { id: "water", name: "Water delivery", shortName: "Water", description: "Drinking and household water delivered.", icon: "water-outline", color: "#337AA8", background: "#E6F1F8" },
-  { id: "market", name: "Market shopping", shortName: "Market", description: "A trusted shopper handles your list.", icon: "basket-outline", color: "#A86B35", background: "#F8EEE2" },
+  { id: "market", name: "Errands and Market", shortName: "Errands & Market", description: "Market shopping, groceries, toiletries, item pickup and everyday neighbourhood errands.", icon: "basket-outline", color: "#A86B35", background: "#F8EEE2" },
   { id: "gas", name: "Cooking gas", shortName: "Gas", description: "Arrange a refill or cylinder delivery.", icon: "flame-outline", color: "#B36D32", background: "#FAEFE2" },
   { id: "laundry", name: "Laundry", shortName: "Laundry", description: "Pickup, wash, fold and return.", icon: "shirt-outline", color: "#7862A8", background: "#F0ECF8" },
-  { id: "cleaning", name: "Home cleaning", shortName: "Cleaning", description: "Routine or one-off home cleaning.", icon: "sparkles-outline", color: "#A35F7C", background: "#F7EAF0" },
+  { id: "cleaning", name: "Cleaning", shortName: "Cleaning", description: "Room, hostel, apartment and compound cleaning.", icon: "sparkles-outline", color: "#A35F7C", background: "#F7EAF0" },
   { id: "plumbing", name: "Plumbing", shortName: "Plumbing", description: "Leaks, blocked sinks and everyday fixes.", icon: "water", color: "#347E91", background: "#E7F2F3" },
   { id: "electrical", name: "Electrical repairs", shortName: "Electrical", description: "Help with household electrical faults.", icon: "flash-outline", color: "#A77B2F", background: "#F7F0E2" },
   { id: "parcel", name: "Parcel pickup", shortName: "Parcel", description: "Collect and deliver a parcel locally.", icon: "cube-outline", color: "#26765E", background: "#E5F2EC" },
   { id: "moving", name: "Lifting & moving", shortName: "Moving", description: "A helping hand with bulky items.", icon: "car-outline", color: "#A86B35", background: "#F8EEE2" }
 ];
 
-export const LAUNCH_SERVICE_ORDER = ["laundry", "cleaning", "market"] as const;
+// These are the real service IDs used by requests and helper qualification.
+// Plumbing and electrical are separate skills even though customers see one group.
+export const LAUNCH_SERVICE_ORDER = ["laundry", "cleaning", "market", "water", "plumbing", "electrical", "waste"] as const;
 export const LAUNCH_SERVICE_IDS: ReadonlySet<string> = new Set(LAUNCH_SERVICE_ORDER);
 
 export function getLaunchServices(): Service[] {
   return LAUNCH_SERVICE_ORDER
     .map((id) => SERVICES.find((service) => service.id === id))
     .filter((service): service is Service => Boolean(service));
+}
+
+export function getLaunchServiceGroups(): LaunchServiceGroup[] {
+  const definitions = [
+    { id: "laundry", name: "Laundry", shortName: "Laundry", description: "Pickup, washing, ironing, folding and delivery.", icon: "shirt-outline", serviceIds: ["laundry"] },
+    { id: "cleaning", name: "Cleaning", shortName: "Cleaning", description: "Room, hostel, apartment and compound cleaning.", icon: "sparkles-outline", serviceIds: ["cleaning"] },
+    { id: "market", name: "Errands and Market", shortName: "Errands & Market", description: "Shopping, groceries, toiletries, item pickup and everyday errands.", icon: "basket-outline", serviceIds: ["market"] },
+    { id: "water", name: "Water", shortName: "Water", description: "Drinking water and household water supply.", icon: "water-outline", serviceIds: ["water"] },
+    { id: "plumbing-electrical", name: "Plumbing and Electrical", shortName: "Plumbing & Electrical", description: "Pipe and tap repairs, leaks, drains, sockets, switches and lighting.", icon: "construct-outline", serviceIds: ["plumbing", "electrical"] },
+    { id: "waste", name: "Waste Disposal", shortName: "Waste", description: "Reliable household waste collection and disposal.", icon: "trash-outline", serviceIds: ["waste"] },
+  ];
+  return definitions.map((definition) => {
+    const matched = definition.serviceIds
+      .map((id) => SERVICES.find((service) => service.id === id))
+      .filter((service): service is Service => Boolean(service));
+    if (!matched.length) return null;
+    const { serviceIds: _serviceIds, ...display } = definition;
+    return { ...matched[0], ...display, serviceIds: matched.map((service) => service.id) };
+  }).filter((group): group is LaunchServiceGroup => group !== null);
 }
 
 export let SERVICE_AREAS: string[] = ["Yaba", "Surulere", "Gbagada", "Ikeja", "Lekki", "Maryland", "Victoria Island", "Ajah"];
@@ -100,7 +122,12 @@ export function applyRemoteCatalogue(
       currency: remote.currency ?? null,
     };
   });
-  if (nextServices.length > 0) SERVICES = nextServices;
+  if (nextServices.length > 0) {
+    // Keep inactive legacy services available for old requests and receipts,
+    // while the remote active catalogue controls what new users can select.
+    const remoteIds = new Set(nextServices.map((service) => service.id));
+    SERVICES = [...SERVICES.filter((service) => !remoteIds.has(service.id)), ...nextServices];
+  }
   if (remoteAreas.length > 0) SERVICE_AREAS = [...remoteAreas];
 }
 

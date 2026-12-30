@@ -23,7 +23,7 @@ import MapView, { Marker } from "react-native-maps";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   AppState, GeoPoint, Helper, HELPERS, INITIAL_STATE, HelperAvailabilitySchedule, HelperSupportMessage, NotificationPreferences, RequestStatus, PaymentState, Routine, Service, ServiceReview, SupportCase,
-  ServiceRequest, SERVICES, SERVICE_AREAS, LAUNCH_SERVICE_IDS, getLaunchServices, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
+  ServiceRequest, SERVICES, SERVICE_AREAS, LAUNCH_SERVICE_IDS, getLaunchServices, getLaunchServiceGroups, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
 import { getBackendSnapshot, getCurrentAuthProfile, backendErrorMessage, signInCustomer, signInWithGoogle, signOutCustomer, signUpCustomer, requestPasswordReset, updateMyPassword, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, sendHelperLocationHeartbeat, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, getHelperAvailabilitySchedule, saveHelperAvailabilitySchedule, getMyCustomerWorkflows, getPublicHelperProfile, saveMyCustomerAddress, setMyCustomerAddressDefault, deleteMyCustomerAddress, updateMyCustomerProfile, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, getMyHelperSupport, createHelperSupportCase, sendHelperSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
@@ -274,8 +274,8 @@ function LiveHelperWorkspaceScreen(props: {
     </View>
     <View style={styles.helperStatusCard}>
       <View style={styles.helperStatusTop}>
-        <View style={{ flex: 1 }}><Text style={styles.helperStatusTitle}>{work.availability_state === "online" ? "You're online" : work.availability_state === "busy" ? "You're at capacity" : "Getting you online"}</Text><Text style={styles.helperStatusSub}>{work.availability_state === "online" ? "You're automatically available for requests that match your approved services and area." : work.availability_state === "busy" ? "You have reached your active job limit. New offers resume when you have capacity." : "Your location is being checked so nearby jobs can be matched to you."}</Text></View>
-        <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: work.availability_state === "online" ? C.primary : work.availability_state === "busy" ? C.amber : C.subtle }} />
+        <View style={{ flex: 1 }}><Text style={styles.helperStatusTitle}>{work.availability_state === "online" ? "You're online" : work.availability_state === "busy" ? "You're at capacity" : "You're offline"}</Text><Text style={styles.helperStatusSub}>{work.availability_state === "online" ? "You're available for requests that match your approved services and area." : work.availability_state === "busy" ? "You're online but have reached your active job limit. New offers resume when you have capacity." : "Turn on availability whenever you're ready to receive nearby offers."}</Text></View>
+        <Switch accessibilityLabel="Live helper availability" value={work.availability_state === "online" || work.availability_state === "busy"} disabled={pendingAction !== null} onValueChange={(available) => { void runAction("availability", () => props.onAvailability(available)); }} trackColor={{ false: C.line, true: C.primarySoft }} thumbColor={work.availability_state === "online" || work.availability_state === "busy" ? C.primary : "#FFFFFF"} />
       </View>
       <View style={styles.helperStats}>
         <View><Text style={styles.helperStatValue}>{work.offers.length}</Text><Text style={styles.helperStatLabel}>Open offers</Text></View><View style={styles.statDivider} />
@@ -487,7 +487,6 @@ function NativeApp() {
   const [customerServiceAreas, setCustomerServiceAreas] = useState<RemoteServiceArea[]>([]);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const expoPushTokenRef = useRef<string | null>(null);
-  const autoOnlineAttemptRef = useRef<string | null>(null);
   const startupGpsPromptRef = useRef(false);
 
   useEffect(() => {
@@ -894,26 +893,6 @@ function NativeApp() {
     void refreshLiveHelperWork();
   }, [loaded, state.mode, currentAuthUserId]);
   useEffect(() => {
-    if (!loaded || state.mode !== "helper" || helperSessionStatus !== "ready"
-      || !remoteHelperWork || remoteHelperWork.availability_state !== "offline" || !currentAuthUserId) return;
-    if (autoOnlineAttemptRef.current === currentAuthUserId) return;
-    autoOnlineAttemptRef.current = currentAuthUserId;
-    let cancelled = false;
-    const enableOnlineAutomatically = async () => {
-      try {
-        const position = await requestDeviceGpsPosition();
-        if (cancelled) return;
-        await setHelperAvailability(true, { latitude: position.coords.latitude, longitude: position.coords.longitude });
-        if (!cancelled) await refreshLiveHelperWork();
-      } catch (error) {
-        if (!cancelled) Alert.alert("Could not turn on availability", error instanceof Error ? error.message : "Please check your location settings and try again.");
-      }
-    };
-    void enableOnlineAutomatically();
-    return () => { cancelled = true; };
-  }, [loaded, state.mode, helperSessionStatus, remoteHelperWork?.availability_state, currentAuthUserId]);
-
-  useEffect(() => {
     if (state.mode !== "helper" || helperSessionStatus !== "ready"
       || remoteHelperWork?.availability_state !== "online" || !currentAuthUserId) return;
 
@@ -1188,6 +1167,18 @@ function NativeApp() {
     }
     setSelectedServiceId(serviceId);
     setView("compose");
+  };
+  const startLaunchServiceGroup = (serviceIds: string[]) => {
+    if (serviceIds.length === 1) { startCompose(serviceIds[0]); return; }
+    if (serviceIds.includes("plumbing") && serviceIds.includes("electrical")) {
+      Alert.alert("Plumbing and Electrical", "Choose the type of help you need.", [
+        { text: "Plumbing", onPress: () => startCompose("plumbing") },
+        { text: "Electrical", onPress: () => startCompose("electrical") },
+        { text: "Cancel", style: "cancel" },
+      ]);
+      return;
+    }
+    if (serviceIds.length) startCompose(serviceIds[0]);
   };
   const openDetail = (request: ServiceRequest, tab?: ViewId) => {
     setSelectedRequestId(request.id);
@@ -1973,13 +1964,13 @@ function NativeApp() {
 
   const allServicesScreen = () => {
     const homeIds = new Set(["laundry", "cleaning"]);
-    const errandIds = new Set(["market"]);
-    const activeCategory = catalogueCategory === "Repairs" ? "All" : catalogueCategory;
-    const inCategory = (service: Service) => activeCategory === "All"
-      || (activeCategory === "Home" && homeIds.has(service.id))
-      || (activeCategory === "Errands" && errandIds.has(service.id));
-    const filtered = getLaunchServices().filter((service) => inCategory(service)
-      && `${service.name} ${service.shortName} ${service.description}`.toLowerCase().includes(catalogueQuery.trim().toLowerCase()));
+    const filtered = getLaunchServiceGroups().filter((service) => {
+      const inCategory = catalogueCategory === "All"
+        || (catalogueCategory === "Home" && homeIds.has(service.id))
+        || (catalogueCategory === "Repairs" && service.id === "plumbing-electrical")
+        || (catalogueCategory === "Errands" && service.id === "market");
+      return inCategory && `${service.name} ${service.shortName} ${service.description}`.toLowerCase().includes(catalogueQuery.trim().toLowerCase());
+    });
     return <View style={styles.flex}>
       <BackHeader title="All services" onBack={goBack} />
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
@@ -1989,12 +1980,12 @@ function NativeApp() {
           {catalogueQuery ? <Pressable accessibilityRole="button" accessibilityLabel="Clear service search" onPress={() => setCatalogueQuery("")}><Ionicons name="close-circle" size={18} color={C.subtle} /></Pressable> : null}
         </View>
         <View style={styles.catalogueCategories}>
-          {(["All", "Home", "Errands"] as const).map((category) => <Pressable accessibilityRole="button" accessibilityState={{ selected: catalogueCategory === category }} key={category} onPress={() => setCatalogueCategory(category)} style={[styles.catalogueCategory, catalogueCategory === category && styles.catalogueCategoryActive]}><Text style={[styles.catalogueCategoryText, catalogueCategory === category && styles.catalogueCategoryTextActive]}>{category}</Text></Pressable>)}
+          {(["All", "Home", "Repairs", "Errands"] as const).map((category) => <Pressable accessibilityRole="button" accessibilityState={{ selected: catalogueCategory === category }} key={category} onPress={() => setCatalogueCategory(category)} style={[styles.catalogueCategory, catalogueCategory === category && styles.catalogueCategoryActive]}><Text style={[styles.catalogueCategoryText, catalogueCategory === category && styles.catalogueCategoryTextActive]}>{category}</Text></Pressable>)}
         </View>
         <View style={styles.catalogueGrid}>
           {filtered.map((service) => {
-            const quoteFirst = QUOTE_FIRST_SERVICE_IDS.has(service.id);
-            return <Pressable accessibilityRole="button" key={service.id} onPress={() => startCompose(service.id)} style={({ pressed }) => [styles.catalogueCard, pressed && styles.pressed]}>
+            const quoteFirst = service.serviceIds.some((id) => QUOTE_FIRST_SERVICE_IDS.has(id));
+            return <Pressable accessibilityRole="button" key={service.id} onPress={() => startLaunchServiceGroup(service.serviceIds)} style={({ pressed }) => [styles.catalogueCard, pressed && styles.pressed]}>
               <View style={styles.catalogueCardTop}>
                 <ServiceIcon service={service} size={19} />
                 <View style={styles.catalogueCardCopy}>
@@ -2011,7 +2002,7 @@ function NativeApp() {
           })}
         </View>
         {!filtered.length ? <EmptyState icon="search-outline" title="No services found" detail="Try a different search or choose another category." action="Clear search" onAction={() => { setCatalogueQuery(""); setCatalogueCategory("All"); }} /> : null}
-        <Text style={styles.catalogueFootnote}>We're starting with laundry, cleaning and market errands around the neighbourhood. More services will appear as reliable local providers are verified. Your helper will confirm availability and arrival timing after responding to your request.</Text>
+        <Text style={styles.catalogueFootnote}>We're launching with Laundry, Cleaning, Errands and Market, Water, Plumbing and Electrical, and Waste Disposal. Your helper confirms availability and timing after responding to your request.</Text>
       </ScrollView>
     </View>;
   };
@@ -2021,7 +2012,7 @@ function NativeApp() {
     const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
     const active = state.requests.find((item) => !["completed", "cancelled"].includes(item.status));
     const lastCompleted = state.requests.find((item) => item.status === "completed" && LAUNCH_SERVICE_IDS.has(item.serviceId));
-    const launchServices = getLaunchServices();
+    const launchServices = getLaunchServiceGroups();
     const visibleServices = (serviceSearch.trim()
       ? launchServices.filter((service) => `${service.name} ${service.shortName} ${service.description}`.toLowerCase().includes(serviceSearch.trim().toLowerCase()))
       : launchServices).slice(0, launchServices.length);
@@ -2093,7 +2084,7 @@ function NativeApp() {
         <Text style={styles.homeServiceIntro}>Choose a service below. You’ll describe the job and agree the price with a helper before payment.</Text>
         <View style={styles.homeServicesGrid}>
           {visibleServices.map((service) => (
-            <Pressable accessibilityRole="button" key={service.id} onPress={() => startCompose(service.id)} style={({ pressed }) => [styles.homeServiceTile, pressed && styles.pressed]}>
+            <Pressable accessibilityRole="button" key={service.id} onPress={() => startLaunchServiceGroup(service.serviceIds)} style={({ pressed }) => [styles.homeServiceTile, pressed && styles.pressed]}>
               <ServiceIcon service={service} size={24} />
               <Text style={styles.homeServiceLabel} numberOfLines={1}>{service.shortName}</Text>
             </Pressable>
@@ -2169,8 +2160,9 @@ function NativeApp() {
       : item.status === requestFilter);
     const templates = [
       { serviceId: "cleaning", title: "Weekly cleaning", frequency: "Weekly", subtitle: "A regular home clean" },
-      { serviceId: "gas", title: "Monthly gas refill", frequency: "Monthly", subtitle: "Keep your cylinder topped up" },
+      { serviceId: "waste", title: "Weekly waste collection", frequency: "Weekly", subtitle: "Keep household waste under control" },
       { serviceId: "laundry", title: "Fortnightly ironing", frequency: "Every 2 weeks", subtitle: "Fresh clothes, on a schedule" },
+      { serviceId: "water", title: "Regular water supply", frequency: "Every 2 weeks", subtitle: "Arrange a household water refill" },
     ];
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
