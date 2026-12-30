@@ -683,6 +683,13 @@ export interface RemoteCustomerReview {
   id: string; request_id: string; helper_id: string; rating: number; comment: string | null;
   moderation_state: string; created_at: string;
 }
+export interface RemotePublicHelperProfile {
+  helper: {
+    id: string; name: string; specialty: string; rating_average: number; rating_count: number; completed_jobs: number;
+  };
+  services: string[];
+  reviews: Array<{ id: string; rating: number; comment: string | null; created_at: string }>;
+}
 export interface RemoteSupportCase {
   id: string; request_id: string | null; category: string; priority: string; status: string;
   assigned_agent_id: string | null; created_at: string; updated_at: string;
@@ -796,6 +803,16 @@ export async function updateMyCustomerProfile(input: {
     throw new Error("Your name and phone were saved, but the email change could not be requested: " + emailError.message);
   }
   return { display_name: profile.display_name, phone_e164: profile.phone_e164, emailChangeRequested: true, pendingEmail: requestedEmail };
+}
+
+export async function getPublicHelperProfile(helperId: string): Promise<RemotePublicHelperProfile> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(helperId)) {
+    throw new Error("This helper profile is not available for this request.");
+  }
+  return authenticatedFunctionFetch<RemotePublicHelperProfile>(
+    `neighbourhood-help-customer-workflows?helperId=${encodeURIComponent(helperId)}`,
+    "GET",
+  );
 }
 
 export async function createCustomerReview(input: { requestId: string; rating: number; comment?: string }): Promise<RemoteCustomerReview> {

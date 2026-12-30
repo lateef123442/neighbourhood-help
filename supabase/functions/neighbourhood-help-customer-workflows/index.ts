@@ -62,6 +62,49 @@ Deno.serve(async (request: Request) => {
   if (!account || account.status !== "active" || !account.email_verified_at || !role) return json({ error: { code: "CUSTOMER_ACCESS_REQUIRED", message: "Verify your email and sign in with an active customer account." } }, 403);
 
   if (request.method === "GET") {
+    const helperId = new URL(request.url).searchParams.get("helperId");
+    if (helperId) {
+      if (!uuid(helperId)) return json({ error: { code: "INVALID_HELPER_ID", message: "The helper profile could not be identified." } }, 400);
+      const { data: assignment, error: assignmentError } = await db.from("assignments")
+        .select("id,service_requests!inner(customer_id)")
+        .eq("helper_id", helperId)
+        .eq("service_requests.customer_id", userId)
+        .in("status", ["assigned", "on_the_way", "in_progress", "awaiting_confirmation", "completed"])
+        .limit(1).maybeSingle();
+      if (assignmentError) {
+        console.error("Public helper profile access check failed", { code: assignmentError.code });
+        return json({ error: { code: "HELPER_PROFILE_ACCESS_CHECK_FAILED", message: "The helper profile could not be loaded. Please try again." } }, 503);
+      }
+      if (!assignment) return json({ error: { code: "HELPER_PROFILE_ACCESS_REQUIRED", message: "You can view a helper profile after they accept one of your requests." } }, 403);
+      const [helperResult, serviceResult, reviewResult] = await Promise.all([
+        db.from("helper_profiles").select("user_id,public_name,specialty,rating_average,rating_count,completed_jobs")
+          .eq("user_id", helperId).eq("approval_state", "approved").maybeSingle(),
+        db.from("helper_services").select("service_id,services(name)").eq("helper_id", helperId).eq("approval_state", "approved"),
+        db.from("reviews").select("id,rating,comment,created_at").eq("helper_id", helperId)
+          .eq("moderation_state", "approved").order("created_at", { ascending: false }).limit(20),
+      ]);
+      if (helperResult.error || serviceResult.error || reviewResult.error) {
+        console.error("Public helper profile read failed", { helper: helperResult.error?.code, services: serviceResult.error?.code, reviews: reviewResult.error?.code });
+        return json({ error: { code: "HELPER_PROFILE_UNAVAILABLE", message: "The helper profile could not be loaded. Please try again." } }, 503);
+      }
+      const helper = helperResult.data;
+      if (!helper) return json({ error: { code: "HELPER_PROFILE_NOT_FOUND", message: "This approved helper profile is no longer available." } }, 404);
+      const services = (serviceResult.data ?? [])
+        .map((row: { services?: { name?: string } | null }) => row.services?.name ?? null)
+        .filter((name: string | null): name is string => Boolean(name));
+      return json({ data: {
+        helper: {
+          id: helper.user_id,
+          name: helper.public_name || "Neighbourhood helper",
+          specialty: helper.specialty || "Verified service provider",
+          rating_average: Number(helper.rating_average ?? 0),
+          rating_count: Number(helper.rating_count ?? 0),
+          completed_jobs: Number(helper.completed_jobs ?? 0),
+        },
+        services,
+        reviews: reviewResult.data ?? [],
+      } });
+    }
     const [reviews, cases, routines, prefs, savedAddresses, customerProfile, serviceAreas] = await Promise.all([
       db.from("reviews").select("id,request_id,helper_id,rating,comment,moderation_state,created_at").eq("customer_id", userId).order("created_at", { ascending: false }).limit(100),
       db.from("support_cases").select("id,request_id,category,priority,status,assigned_agent_id,created_at,updated_at").eq("customer_id", userId).order("created_at", { ascending: false }).limit(100),

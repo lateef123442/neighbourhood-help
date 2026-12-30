@@ -26,10 +26,10 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, LAUNCH_SERVICE_IDS, getLaunchServices, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, backendErrorMessage, signInCustomer, signInWithGoogle, signOutCustomer, signUpCustomer, requestPasswordReset, updateMyPassword, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, sendHelperLocationHeartbeat, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, getHelperAvailabilitySchedule, saveHelperAvailabilitySchedule, getMyCustomerWorkflows, saveMyCustomerAddress, setMyCustomerAddressDefault, deleteMyCustomerAddress, updateMyCustomerProfile, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, getMyHelperSupport, createHelperSupportCase, sendHelperSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, backendErrorMessage, signInCustomer, signInWithGoogle, signOutCustomer, signUpCustomer, requestPasswordReset, updateMyPassword, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, sendHelperLocationHeartbeat, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, getHelperAvailabilitySchedule, saveHelperAvailabilitySchedule, getMyCustomerWorkflows, getPublicHelperProfile, saveMyCustomerAddress, setMyCustomerAddressDefault, deleteMyCustomerAddress, updateMyCustomerProfile, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, getMyHelperSupport, createHelperSupportCase, sendHelperSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
-import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, RemotePriceNegotiation, RemoteRequestChat, RemoteRequestChatMessage, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemoteHelperSupportData, RemotePrivacyRequest, RemoteCustomerAddress, RemoteServiceArea, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage } from "./src/native/api";
+import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, RemotePriceNegotiation, RemoteRequestChat, RemoteRequestChatMessage, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemoteHelperSupportData, RemotePrivacyRequest, RemoteCustomerAddress, RemoteServiceArea, RemotePublicHelperProfile, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage } from "./src/native/api";
 
 let gpsPositionRequest: Promise<Location.LocationObject> | null = null;
 
@@ -68,7 +68,7 @@ Notifications.setNotificationHandler({
 });
 
 type TabId = "home" | "requests" | "routines" | "inbox" | "jobs" | "earnings" | "you";
-type ViewId = TabId | "all-services" | "compose" | "routine-compose" | "request-detail" | "request-chat" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre" | "helper-support" | "password-reset" | "admin-services";
+type ViewId = TabId | "all-services" | "compose" | "routine-compose" | "request-detail" | "request-chat" | "notifications" | "addresses" | "profile-edit" | "helper-profile-edit" | "notification-settings" | "application-status" | "helper-application-edit" | "review-compose" | "helper-public-profile" | "issue-report" | "trust-safety" | "operations-preview" | "operations-dashboard" | "privacy-data" | "helper-schedule" | "payments" | "earnings" | "help-centre" | "helper-support" | "password-reset" | "admin-services";
 const STORAGE_KEY = "neighbourhood-help-native-demo-v1";
 const CURRENT_HELPER_ID = "helper-kemi";
 
@@ -447,6 +447,10 @@ function NativeApp() {
   const screenTranslate = useRef(new Animated.Value(0)).current;
   const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null);
   const [reviewingRequest, setReviewingRequest] = useState<ServiceRequest | null>(null);
+  const [customerWorkflowsLoaded, setCustomerWorkflowsLoaded] = useState(false);
+  const reviewAutoPromptedRef = useRef<Set<string>>(new Set());
+  const [publicHelperProfile, setPublicHelperProfile] = useState<RemotePublicHelperProfile | null>(null);
+  const [publicHelperProfileLoading, setPublicHelperProfileLoading] = useState(false);
   const [reportingRequest, setReportingRequest] = useState<ServiceRequest | null>(null);
   const [operationsSection, setOperationsSection] = useState<"overview" | "requests" | "helpers" | "issues">("overview");
   const [requestFilter, setRequestFilter] = useState<"active" | "completed" | "cancelled">("active");
@@ -577,6 +581,16 @@ function NativeApp() {
   const helperOnlyAccount = helperAccountLocked || state.helperApplication?.remoteStatus === "approved";
   const helperOnlyViews: ViewId[] = ["home", "jobs", "earnings", "you", "notifications", "request-chat", "request-detail", "helper-profile-edit", "application-status", "helper-application-edit", "helper-schedule", "helper-support", "trust-safety", "privacy-data", "help-centre", "password-reset"];
   const selectedRequest = state.requests.find((item) => item.id === selectedRequestId) ?? null;
+  useEffect(() => {
+    if (view !== "request-detail" || state.mode !== "customer" || !currentAuthUserId || !customerWorkflowsLoaded
+      || !selectedRequest || selectedRequest.id.startsWith("NH-") || selectedRequest.status !== "completed" || !selectedRequest.helperId) return;
+    if (state.reviews.some((review) => review.requestId === selectedRequest.id)
+      || reviewAutoPromptedRef.current.has(selectedRequest.id)) return;
+    reviewAutoPromptedRef.current.add(selectedRequest.id);
+    setReviewingRequest(selectedRequest);
+    setReturnTab("requests");
+    setView("review-compose");
+  }, [view, state.mode, currentAuthUserId, customerWorkflowsLoaded, selectedRequest?.id, selectedRequest?.status, selectedRequest?.helperId, state.reviews]);
   useEffect(() => {
     if (!helperOnlyAccount) return;
     if (state.mode !== "helper") setState((previous) => ({ ...previous, mode: "helper" }));
@@ -1265,6 +1279,7 @@ function NativeApp() {
           },
         }));
         setRemoteSupportMessages(workflows.support_messages);
+        setCustomerWorkflowsLoaded(true);
       } catch (error) {
         console.warn("Customer preferences could not be refreshed after sign-in", error);
       }
@@ -1508,6 +1523,8 @@ function NativeApp() {
       }
       void signOutCustomer().catch((error) => console.warn("Supabase sign-out failed", error));
       setCurrentAuthUserId(null);
+      setCustomerWorkflowsLoaded(false);
+      reviewAutoPromptedRef.current.clear();
       setHelperAccountLocked(false);
       setCustomerAddressRecords([]);
       setCustomerServiceAreas([]);
@@ -1639,15 +1656,17 @@ function NativeApp() {
     }
   };
 
-  const refreshCustomerRequestStatus = async (request: ServiceRequest) => {
+  const refreshCustomerRequestStatus = async (request: ServiceRequest, silent = false) => {
     try {
       const rows = await getCustomerRequests();
       const latest = rows.find((row) => row.id === request.id);
       if (!latest) throw new Error("This request could not be found in your customer account.");
-      patchRequest(request.id, mapRemoteCustomerRequest(latest));
-      Alert.alert("Request updated", "The latest status has been loaded from Supabase.");
+      const mapped = mapRemoteCustomerRequest(latest);
+      patchRequest(request.id, mapped);
+      const justCompleted = request.status !== "completed" && mapped.status === "completed" && Boolean(mapped.helperId);
+      if (!silent && !justCompleted) Alert.alert("Request updated", "The latest status has been loaded from Supabase.");
     } catch (error) {
-      Alert.alert("Status not refreshed", backendErrorMessage(error, "Please try again."), [
+      if (!silent) Alert.alert("Status not refreshed", backendErrorMessage(error, "Please try again."), [
         { text: "Close", style: "cancel" },
         { text: "Try again", onPress: () => { void refreshCustomerRequestStatus(request); } },
       ]);
@@ -1709,15 +1728,42 @@ function NativeApp() {
     Alert.alert("Confirm completed service?", "Confirm only after you have checked that the work is finished and satisfactory.", [
       { text: "Not yet", style: "cancel" },
       { text: "Confirm completion", onPress: () => {
-        patchRequest(request.id, { status: "completed", completionCode: null, trackingProgress: 100, locationSharingActive: false });
+        const completedRequest: ServiceRequest = { ...request, status: "completed", completionCode: null, trackingProgress: 100, locationSharingActive: false };
+        patchRequest(request.id, completedRequest);
         setTrackingEnabled(false);
         setTrackingRequestId(null);
+        if (completedRequest.helperId && !state.reviews.some((review) => review.requestId === completedRequest.id)) {
+          setReviewingRequest(completedRequest);
+          setReturnTab("requests");
+          setView("review-compose");
+          return;
+        }
         Alert.alert("Request completed", "Thanks for confirming. This request is now marked as complete.");
       } }
     ]);
   };
+  const openPublicHelperProfile = async (request: ServiceRequest) => {
+    if (!request.helperId || request.id.startsWith("NH-")) {
+      Alert.alert("Profile unavailable", "A live helper profile is available after a verified helper accepts your request.");
+      return;
+    }
+    setPublicHelperProfile(null);
+    setPublicHelperProfileLoading(true);
+    setView("helper-public-profile");
+    try {
+      const profile = await getPublicHelperProfile(request.helperId);
+      setPublicHelperProfile(profile);
+    } catch (error) {
+      setView("request-detail");
+      Alert.alert("Profile not available", error instanceof Error ? error.message : "Please try again.");
+    } finally {
+      setPublicHelperProfileLoading(false);
+    }
+  };
+
   const openReview = (request: ServiceRequest) => {
     if (request.status !== "completed" || !request.helperId) return;
+    reviewAutoPromptedRef.current.add(request.id);
     setReviewingRequest(request);
     setReturnTab("requests");
     setView("review-compose");
@@ -2436,7 +2482,7 @@ function NativeApp() {
   else if (view === "operations-preview") body = <OperationsPreviewScreen section={operationsSection} onSectionChange={setOperationsSection} requests={state.requests} application={state.helperApplication} supportCases={state.supportCases} onBack={() => { setState((previous) => ({ ...previous, entryCompleted: false })); setView("home"); }} />;
   else if (view === "privacy-data") body = <PrivacyDataScreen authenticated={Boolean(currentAuthUserId)} onBack={goBack} onClear={() => Alert.alert("Reset to sample data?", "This resets only the local demo profile and its sample activity. It does not delete a signed-in online account.", [{ text: "Keep my changes", style: "cancel" }, { text: "Reset preview", style: "destructive", onPress: () => { setState(INITIAL_STATE); setView("home"); setTrackingEnabled(false); setTrackingRequestId(null); setSelectedRequestId(null); } }])} />;
   else if (view === "request-detail" && selectedRequest) body = state.mode === "customer"
-    ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={() => { void refreshCustomerRequestStatus(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} negotiation={priceNegotiations[selectedRequest.id] ?? null} negotiationLoading={priceNegotiationLoading} onRefreshNegotiation={() => { void refreshPriceNegotiation(selectedRequest.id); }} onOpenChat={(offerId) => { void openRequestChat(offerId); }} chatOfferId={requestChats.find((chat) => chat.request_id === selectedRequest.id)?.request_offer_id} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} onPay={() => { setReturnTab("requests"); setView("payments"); }} onCallHelper={() => { const phone = selectedRequest.helperPhone; if (!phone) return; void Linking.openURL(`tel:${phone}`).catch(() => Alert.alert("Call unavailable", "Your device could not open the phone dialler.")); }} onSafety={() => { setReturnTab("request-detail"); setView("trust-safety"); }} onMakeRoutine={() => { const title = "Weekly " + serviceFor(selectedRequest.serviceId).shortName.toLowerCase(); startRoutineTemplate(selectedRequest.serviceId, title, "Weekly", selectedRequest.address); }} />
+    ? <CustomerRequestDetail request={selectedRequest} remote={!selectedRequest.id.startsWith("NH-")} completionCode={completionCodes[selectedRequest.id]?.code} completionCodeExpiresAt={completionCodes[selectedRequest.id]?.expiresAt} completionCodeLoading={completionCodeLoading} onIssueCompletionCode={() => { void issueCompletionCode(selectedRequest); }} onRefreshStatus={(silent) => { void refreshCustomerRequestStatus(selectedRequest, silent); }} onOpenHelperProfile={() => { void openPublicHelperProfile(selectedRequest); }} helper={HELPERS.find((item) => item.id === selectedRequest.helperId)} review={state.reviews.find((item) => item.requestId === selectedRequest.id)} supportCase={state.supportCases.find((item) => item.requestId === selectedRequest.id)} negotiation={priceNegotiations[selectedRequest.id] ?? null} negotiationLoading={priceNegotiationLoading} onRefreshNegotiation={() => { void refreshPriceNegotiation(selectedRequest.id); }} onOpenChat={(offerId) => { void openRequestChat(offerId); }} chatOfferId={requestChats.find((chat) => chat.request_id === selectedRequest.id)?.request_offer_id} onReportIssue={() => openIssueReport(selectedRequest)} onBack={goBack} onDirections={() => openDirections(selectedRequest)} onConfirm={() => confirmCompletion(selectedRequest)} onCancel={() => cancelRequest(selectedRequest)} onReview={() => openReview(selectedRequest)} onSupport={openSupport} onPay={() => { setReturnTab("requests"); setView("payments"); }} onCallHelper={() => { const phone = selectedRequest.helperPhone; if (!phone) return; void Linking.openURL(`tel:${phone}`).catch(() => Alert.alert("Call unavailable", "Your device could not open the phone dialler.")); }} onSafety={() => { setReturnTab("request-detail"); setView("trust-safety"); }} onMakeRoutine={() => { const title = "Weekly " + serviceFor(selectedRequest.serviceId).shortName.toLowerCase(); startRoutineTemplate(selectedRequest.serviceId, title, "Weekly", selectedRequest.address); }} />
     : <HelperJobDetail request={selectedRequest} helper={currentHelper} onBack={goBack} onAccept={() => acceptRequest(selectedRequest)} onDecline={() => declineRequest(selectedRequest.id)} onAdvance={() => advanceJob(selectedRequest)} onShareLocation={() => locateAndShare(selectedRequest)} onStopLocation={() => stopLocationSharing(selectedRequest)} onMoveDemo={() => moveDemoRoute(selectedRequest)} onDirections={() => openDirections(selectedRequest)} onSupport={openSupport} />;
   else if (view === "notifications") body = <NotificationsScreen onBack={goBack} onPreferences={helperOnlyAccount ? undefined : () => { setReturnTab("notifications"); setView("notification-settings"); }} onOpenRequest={(request) => openDetail(request, "notifications")} requests={state.requests} routines={state.routines} preferences={state.notificationPreferences} remoteNotifications={remoteNotifications} loadingRemote={notificationsLoading} onOpenRemote={(notification) => { void openRemoteNotification(notification); }} onMarkAllRead={() => { void markAllRemoteNotificationsRead(); }} />;
   else if (view === "addresses") body = <AddressesScreen
@@ -2472,6 +2518,7 @@ function NativeApp() {
   else if (view === "helper-profile-edit") body = <HelperProfileEditScreen helper={currentHelper} onBack={goBack} onSave={(profile) => { setState((previous) => ({ ...previous, helperProfile: { ...currentHelper, ...profile } })); setView("you"); Alert.alert("Work profile updated", "Your local helper preview profile has been saved."); }} />;
   else if (view === "application-status" && state.helperApplication) body = <HelperApplicationStatusScreen application={state.helperApplication} onBack={goBack} onEdit={() => setView("helper-application-edit")} onOpenCustomer={() => switchMode("customer")} onOpenHelperWorkspace={openApprovedHelperWorkspace} onRefresh={() => { void refreshHelperApplicationStatus(); }} />;
   else if (view === "helper-application-edit") body = <HelperApplicationEditScreen application={state.helperApplication ?? { fullName: displayPersonName(state.customerName), email: state.email, phone: state.phone, whatsappPhone: state.phone, services: [], areas: [], available: true, verificationConsent: false, status: "pending", submittedAt: new Date().toISOString() }} onBack={goBack} onSubmit={submitSignedInHelperApplication} />;
+  else if (view === "helper-public-profile") body = <PublicHelperProfileScreen profile={publicHelperProfile} loading={publicHelperProfileLoading} fallbackName={selectedRequest?.helperName ?? "Your helper"} onBack={() => setView("request-detail")} />;
   else if (view === "review-compose" && reviewingRequest) body = <CustomerReviewScreen request={reviewingRequest} helper={HELPERS.find((item) => item.id === reviewingRequest.helperId)} existingReview={state.reviews.find((item) => item.requestId === reviewingRequest.id)} liveAccount={Boolean(currentAuthUserId)} onBack={() => setView("request-detail")} onSave={saveReview} />;
   else if (view === "issue-report" && reportingRequest) body = <IssueReportScreen request={reportingRequest} existingCase={state.supportCases.find((item) => item.requestId === reportingRequest.id)} onBack={() => setView("request-detail")} onSave={saveIssueReport} />;
   else if (view === "helper-schedule") body = <HelperScheduleScreen schedule={state.helperAvailabilitySchedule} onBack={goBack} onSave={(schedule) => {
@@ -4040,13 +4087,19 @@ function CustomerPriceNegotiationPanel(props: {
   </View>;
 }
 
-function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; supportCase?: SupportCase; remote?: boolean; negotiation?: RemotePriceNegotiation | null; negotiationLoading?: boolean; onRefreshNegotiation: () => void; onOpenChat: (requestOfferId: string) => void; chatOfferId?: string; completionCode?: string; completionCodeExpiresAt?: string; completionCodeLoading?: boolean; onIssueCompletionCode: () => void; onRefreshStatus: () => void; onReportIssue: () => void; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void; onPay: () => void; onCallHelper: () => void; onSafety: () => void; onMakeRoutine: () => void }) {
+function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof HELPERS[number]; review?: ServiceReview; supportCase?: SupportCase; remote?: boolean; negotiation?: RemotePriceNegotiation | null; negotiationLoading?: boolean; onRefreshNegotiation: () => void; onOpenChat: (requestOfferId: string) => void; chatOfferId?: string; completionCode?: string; completionCodeExpiresAt?: string; completionCodeLoading?: boolean; onIssueCompletionCode: () => void; onRefreshStatus: (silent?: boolean) => void; onOpenHelperProfile: () => void; onReportIssue: () => void; onBack: () => void; onDirections: () => void; onConfirm: () => void; onCancel: () => void; onReview: () => void; onSupport: () => void; onPay: () => void; onCallHelper: () => void; onSafety: () => void; onMakeRoutine: () => void }) {
   const request = props.request;
   const service = serviceFor(request.serviceId);
   const assigned = Boolean(request.helperId && request.helperName);
   const journeyActive = ["assigned", "on_the_way", "in_progress"].includes(request.status);
   const statusTitle = request.status === "assigned" ? "Your helper has accepted" : request.status === "on_the_way" ? "Your helper is on the way" : request.status === "in_progress" ? "Your service is in progress" : request.status === "awaiting_confirmation" ? "Review the completed work" : request.status === "completed" ? "Your service is complete" : request.status === "cancelled" ? "Request cancelled" : "Finding your nearby helper";
   const statusDescription = request.status === "assigned" ? "Your helper is confirmed. You can message them and follow their location when it is shared." : request.status === "on_the_way" ? "Follow the latest location shared by your helper while they travel to your address." : request.status === "in_progress" ? "Your helper has started the service. Contact them or support from this screen." : request.status === "awaiting_confirmation" ? "The helper has marked the work ready. Check the service carefully before sharing your private completion code." : request.status === "completed" ? "The service has been marked complete. Review your total and payment status below." : request.status === "cancelled" ? "This request was cancelled. No further matching or job updates will happen." : "We are checking approved helpers by service, coverage area and availability.";
+  useEffect(() => {
+    if (!props.remote || request.status !== "awaiting_confirmation") return;
+    void props.onRefreshStatus(true);
+    const timer = setInterval(() => props.onRefreshStatus(true), 15000);
+    return () => clearInterval(timer);
+  }, [props.remote, request.id, request.status]);
   return (
     <View style={styles.flex}>
       <BackHeader title={journeyActive || request.status === "awaiting_confirmation" ? "Track your request" : "Request details"} onBack={props.onBack} />
@@ -4092,6 +4145,7 @@ function CustomerRequestDetail(props: { request: ServiceRequest; helper?: typeof
             {props.chatOfferId ? <View style={{ flex: 1 }}><AppButton label="Message helper" icon="chatbubble-ellipses-outline" compact variant="secondary" onPress={() => props.onOpenChat(props.chatOfferId!)} /></View> : null}
             {request.helperPhone ? <View style={{ flex: 1 }}><AppButton label="Call helper" icon="call-outline" compact variant="secondary" onPress={props.onCallHelper} /></View> : null}
           </View>
+          {props.remote ? <AppButton label="View helper profile" icon="person-circle-outline" compact variant="secondary" onPress={props.onOpenHelperProfile} /> : null}
           <Pressable accessibilityRole="button" onPress={props.onSafety} style={styles.safetyShortcut}><Ionicons name="shield-checkmark-outline" size={16} color={C.primary} /><Text style={styles.safetyShortcutText}>Safety and support</Text><Ionicons name="chevron-forward" size={15} color={C.primary} /></Pressable>
         </View> : props.helper ? <View style={styles.detailCard}>
           <Text style={styles.sectionTitle}>Your helper</Text>
@@ -4306,6 +4360,48 @@ function IssueReportScreen({ request, existingCase, onBack, onSave }: {
       }} />
     </ScrollView>
   </KeyboardAvoidingView>;
+}
+
+function PublicHelperProfileScreen({ profile, loading, fallbackName, onBack }: {
+  profile: RemotePublicHelperProfile | null;
+  loading: boolean;
+  fallbackName: string;
+  onBack: () => void;
+}) {
+  const helper = profile?.helper;
+  return <View style={styles.flex}>
+    <BackHeader title="Helper profile" onBack={onBack} />
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
+      {loading ? <View style={{ paddingVertical: 48, alignItems: "center", gap: 12 }}><ActivityIndicator color={C.primary} size="large" /><Text style={styles.cardSub}>Loading verified helper profile…</Text></View> : helper ? <>
+        <View style={{ backgroundColor: C.surface, borderColor: C.line, borderWidth: 1, borderRadius: 20, padding: 18, alignItems: "center", gap: 8 }}>
+          <Avatar initials={displayPersonInitials(helper.name || fallbackName, "H")} />
+          <Text style={{ color: C.ink, fontSize: 21, fontWeight: "800", textAlign: "center" }}>{helper.name || fallbackName}</Text>
+          <Text style={styles.rowSub}>{helper.specialty || "Verified service provider"}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}><Ionicons name="shield-checkmark" size={15} color={C.primary} /><Text style={styles.ratingLine}>Approved Neighbourhood Help helper</Text></View>
+          <View style={{ flexDirection: "row", alignSelf: "stretch", borderTopWidth: 1, borderTopColor: C.line, marginTop: 8, paddingTop: 14 }}>
+            <View style={{ flex: 1, alignItems: "center", gap: 3 }}><Text style={{ color: C.ink, fontSize: 22, fontWeight: "800" }}>{helper.completed_jobs}</Text><Text style={styles.smallMuted}>Completed jobs</Text></View>
+            <View style={{ width: 1, backgroundColor: C.line }} />
+            <View style={{ flex: 1, alignItems: "center", gap: 3 }}><View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Ionicons name="star" size={17} color="#C58B37" /><Text style={{ color: C.ink, fontSize: 22, fontWeight: "800" }}>{helper.rating_count ? helper.rating_average.toFixed(1) : "—"}</Text></View><Text style={styles.smallMuted}>{helper.rating_count} ratings</Text></View>
+          </View>
+        </View>
+        <View style={styles.detailCard}>
+          <Text style={styles.sectionTitle}>Services offered</Text>
+          {profile.services.length ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{profile.services.map((service) => <View key={service} style={{ backgroundColor: C.primarySoft, borderRadius: 12, paddingHorizontal: 11, paddingVertical: 8 }}><Text style={{ color: C.primary, fontSize: 12, fontWeight: "700" }}>{service}</Text></View>)}</View> : <Text style={styles.cardSub}>No approved services are listed yet.</Text>}
+        </View>
+        <View style={styles.detailCard}>
+          <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Customer reviews</Text><Text style={styles.smallMuted}>{profile.reviews.length} shown</Text></View>
+          {profile.reviews.length ? profile.reviews.map((review) => <View key={review.id} style={{ paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.line, gap: 7 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>{[1,2,3,4,5].map((star) => <Ionicons key={star} name={star <= review.rating ? "star" : "star-outline"} size={15} color="#C58B37" />)}</View>
+              <Text style={styles.smallMuted}>{new Date(review.created_at).toLocaleDateString("en-NG")}</Text>
+            </View>
+            <Text style={styles.cardSub}>{review.comment?.trim() || "No written comment was added."}</Text>
+            <Text style={styles.smallMuted}>Customer review</Text>
+          </View>) : <Text style={styles.cardSub}>This helper has no approved public reviews yet. New reviews appear here after moderation.</Text>}
+        </View>
+      </> : <EmptyState icon="person-circle-outline" title="Profile unavailable" detail="This helper profile could not be loaded. Return to your request and try again." />}
+    </ScrollView>
+  </View>;
 }
 
 function CustomerReviewScreen({ request, helper, existingReview, onBack, onSave, liveAccount = false }: {
