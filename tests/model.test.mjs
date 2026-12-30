@@ -57,9 +57,9 @@ test("serviceFor returns a known service and has a safe unknown-id fallback", ()
   assert.equal(serviceFor("missing-service").id, SERVICES[0].id);
 });
 
-test("the first campus launch exposes only laundry, cleaning and market shopping", () => {
-  assert.deepEqual(getLaunchServices().map((service) => service.id), ["laundry", "cleaning", "market"]);
-  for (const deferred of ["gas", "water", "waste", "plumbing", "electrical", "parcel", "moving"]) {
+test("the launch includes all six selected categories and keeps plumbing/electrical separately qualified", () => {
+  assert.deepEqual(getLaunchServices().map((service) => service.id), ["laundry", "cleaning", "market", "water", "plumbing", "electrical", "waste"]);
+  for (const deferred of ["gas", "parcel", "moving"]) {
     assert.equal(LAUNCH_SERVICE_IDS.has(deferred), false);
     assert.equal(getLaunchServices().some((service) => service.id === deferred), false);
   }
