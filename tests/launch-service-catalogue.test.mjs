@@ -35,11 +35,9 @@ test("the launch migration enables only the agreed service IDs and disables defe
   assert.match(migration, /WHEN 'waste' THEN 'Waste Disposal'/);
 });
 
-test("live helper availability stays off until the helper explicitly switches it on", () => {
-  assert.doesNotMatch(app, /enableOnlineAutomatically|autoOnlineAttemptRef/);
-  assert.match(app, /accessibilityLabel="Live helper availability"/);
-  assert.match(app, /props\.onAvailability\(available\)/);
-  assert.match(app, /const changeHelperAvailability = async \(available: boolean\)/);
-  assert.match(app, /if \(!available\) \{[\s\S]*setHelperAvailability\(false\)/);
-  assert.match(app, /const position = await requestDeviceGpsPosition\(\);[\s\S]*setHelperAvailability\(true,/);
+test("approved helpers are automatically activated without a manual availability switch", () => {
+  assert.match(app, /helperAutoEnableRef/);
+  assert.match(app, /helperSessionStatus !== "ready"[\s\S]*requestDeviceGpsPosition\(\)[\s\S]*setHelperAvailability\(true,/);
+  assert.doesNotMatch(app, /accessibilityLabel="Live helper availability"/);
+  assert.doesNotMatch(app, /onAvailability=\{changeHelperAvailability\}/);
 });

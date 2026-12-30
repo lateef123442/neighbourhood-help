@@ -89,13 +89,11 @@ test("approval notifications refresh the decision without forcing approved helpe
   assert.match(mobileApp, /if \(approved\) \{[\s\S]*setView\("home"\)/);
 });
 
-test("approved helpers stay offline until they explicitly switch live availability on", () => {
-  assert.doesNotMatch(mobileApp, /enableOnlineAutomatically|autoOnlineAttemptRef/);
-  assert.match(mobileApp, /accessibilityLabel="Live helper availability"/);
-  assert.match(mobileApp, /props\.onAvailability\(available\)/);
-  assert.match(mobileApp, /const changeHelperAvailability = async \(available: boolean\)/);
-  assert.match(mobileApp, /if \(!available\) \{[\s\S]*setHelperAvailability\(false\)/);
-  assert.match(mobileApp, /const position = await requestDeviceGpsPosition\(\);[\s\S]*setHelperAvailability\(true,/);
+test("approved helpers are automatically activated without a manual availability switch", () => {
+  assert.match(mobileApp, /helperAutoEnableRef/);
+  assert.match(mobileApp, /helperSessionStatus !== "ready"[\s\S]*requestDeviceGpsPosition\(\)[\s\S]*setHelperAvailability\(true,/);
+  assert.doesNotMatch(mobileApp, /accessibilityLabel="Live helper availability"/);
+  assert.doesNotMatch(mobileApp, /onAvailability=\{changeHelperAvailability\}/);
 });
 
 
