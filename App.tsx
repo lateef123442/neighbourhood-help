@@ -26,7 +26,7 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, LAUNCH_SERVICE_IDS, getLaunchServices, getLaunchServiceGroups, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, backendErrorMessage, signInCustomer, signInWithGoogle, signOutCustomer, signUpCustomer, requestPasswordReset, updateMyPassword, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, sendHelperLocationHeartbeat, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, getHelperAvailabilitySchedule, saveHelperAvailabilitySchedule, getMyCustomerWorkflows, getPublicHelperProfile, saveMyCustomerAddress, setMyCustomerAddressDefault, deleteMyCustomerAddress, updateMyCustomerProfile, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, getMyHelperSupport, createHelperSupportCase, sendHelperSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getHelperPayoutWallet, getHelperPayoutBanks, resolveHelperPayoutBankAccount, saveHelperPayoutBankAccount, withdrawHelperPayout, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, backendErrorMessage, isBackendNetworkError, signInCustomer, signInWithGoogle, signOutCustomer, signUpCustomer, requestPasswordReset, updateMyPassword, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, sendHelperLocationHeartbeat, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, getHelperAvailabilitySchedule, saveHelperAvailabilitySchedule, getMyCustomerWorkflows, getPublicHelperProfile, saveMyCustomerAddress, setMyCustomerAddressDefault, deleteMyCustomerAddress, updateMyCustomerProfile, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, getMyHelperSupport, createHelperSupportCase, sendHelperSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getHelperPayoutWallet, getHelperPayoutBanks, resolveHelperPayoutBankAccount, saveHelperPayoutBankAccount, withdrawHelperPayout, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, RemotePriceNegotiation, RemoteRequestChat, RemoteRequestChatMessage, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemoteHelperSupportData, RemotePrivacyRequest, RemoteCustomerAddress, RemoteServiceArea, RemotePublicHelperProfile, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage, HelperPayoutWallet, HelperPayoutBank } from "./src/native/api";
@@ -274,7 +274,7 @@ function LiveHelperWorkspaceScreen(props: {
     pendingActionRef.current = true;
     setPendingAction(key);
     try { await action(); }
-    catch (error) { Alert.alert("Action not completed", error instanceof Error ? error.message : "Please try again."); }
+    catch (error) { Alert.alert("Action not completed", backendErrorMessage(error, "Please try again.")); }
     finally { pendingActionRef.current = false; setPendingAction(null); }
   };
   const { work, section } = props;
@@ -448,7 +448,7 @@ function PasswordResetScreen(props: { onSubmit: (password: string) => Promise<vo
     if (saving) return;
     setSaving(true);
     try { await props.onSubmit(password); }
-    catch (error) { Alert.alert("Password not updated", error instanceof Error ? error.message : "Request a new reset link and try again."); }
+    catch (error) { Alert.alert("Password not updated", backendErrorMessage(error, "Request a new reset link and try again.")); }
     finally { setSaving(false); }
   };
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -503,7 +503,7 @@ function NativeApp() {
   const [activeRequestChatMessages, setActiveRequestChatMessages] = useState<RemoteRequestChatMessage[]>([]);
   const [requestChatLoading, setRequestChatLoading] = useState(false);
   const [requestChatSending, setRequestChatSending] = useState(false);
-  const [helperSessionStatus, setHelperSessionStatus] = useState<"unknown" | "signed_out" | "loading" | "ready" | "blocked">("unknown");
+  const [helperSessionStatus, setHelperSessionStatus] = useState<"unknown" | "signed_out" | "loading" | "ready" | "blocked" | "offline">("unknown");
   const helperAutoEnableRef = useRef(false);
   const [helperSessionMessage, setHelperSessionMessage] = useState("");
   const [completionCodes, setCompletionCodes] = useState<Record<string, { code: string; expiresAt: string }>>({});
@@ -533,7 +533,7 @@ function NativeApp() {
         await requestDeviceGpsPosition();
       } catch (error) {
         if (cancelled) return;
-        const message = error instanceof Error ? error.message : "Turn on your phone's GPS and allow location access to use nearby services.";
+        const message = backendErrorMessage(error, "Turn on your phone's GPS and allow location access to use nearby services.");
         Alert.alert("Turn on your location", message, [
           { text: "Not now", style: "cancel" },
           { text: "Try again", onPress: () => { void checkGpsOnLaunch(); } },
@@ -890,7 +890,7 @@ function NativeApp() {
     void getHelperAvailabilitySchedule().then((schedule) => {
       if (active) setState((previous) => ({ ...previous, helperAvailabilitySchedule: schedule }));
     }).catch((error) => {
-      if (active) Alert.alert("Working hours unavailable", error instanceof Error ? error.message : "Your saved working hours could not be loaded.");
+      if (active) Alert.alert("Working hours unavailable", backendErrorMessage(error, "Your saved working hours could not be loaded."));
     });
     return () => { active = false; };
   }, [view, state.mode, currentAuthUserId]);
@@ -919,12 +919,16 @@ function NativeApp() {
       const work = await getHelperWork();
       setRemoteHelperWork(work); setHelperSessionStatus("ready"); setHelperSessionMessage("");
     } catch (error) {
-      setRemoteHelperWork(null); setHelperSessionStatus("blocked");
-      setHelperSessionMessage(error instanceof Error ? error.message : "This account cannot access live helper jobs yet.");
+      const connectionUnavailable = isBackendNetworkError(error);
+      setRemoteHelperWork(null);
+      setHelperSessionStatus(connectionUnavailable ? "offline" : "blocked");
+      setHelperSessionMessage(backendErrorMessage(error, connectionUnavailable
+        ? "Check your internet connection and try again later."
+        : "This account cannot access live helper jobs yet."));
     }
   };
   useEffect(() => {
-    if (!loaded || state.mode !== "helper" || !currentAuthUserId) return;
+    if (!loaded || state.mode !== "helper") return;
     void refreshLiveHelperWork();
   }, [loaded, state.mode, currentAuthUserId]);
   useEffect(() => {
@@ -989,7 +993,7 @@ function NativeApp() {
         if (latest) patchRequest(requestId, mapRemoteCustomerRequest(latest));
       } catch { /* Keep the negotiation data visible even if the separate request refresh is unavailable. */ }
     } catch (error) {
-      Alert.alert("Price offers unavailable", error instanceof Error ? error.message : "Please refresh this request.");
+      Alert.alert("Price offers unavailable", backendErrorMessage(error, "Please refresh this request."));
     } finally { setPriceNegotiationLoading(false); }
   };
   const refreshRequestChats = async () => {
@@ -1031,7 +1035,7 @@ function NativeApp() {
       void refreshRequestChats();
     } catch (error) {
       setView(view);
-      Alert.alert("Chat could not be opened", error instanceof Error ? error.message : "Please refresh your messages and try again.");
+      Alert.alert("Chat could not be opened", backendErrorMessage(error, "Please refresh your messages and try again."));
     } finally { setRequestChatLoading(false); }
   };
   const refreshActiveRequestChat = async () => {
@@ -1041,7 +1045,7 @@ function NativeApp() {
       setActiveRequestChat(thread.chat);
       setActiveRequestChatMessages(thread.messages);
       void refreshRequestChats();
-    } catch (error) { Alert.alert("Chat refresh failed", error instanceof Error ? error.message : "Please try again."); }
+    } catch (error) { Alert.alert("Chat refresh failed", backendErrorMessage(error, "Please try again.")); }
   };
   const sendRequestChatText = async (message: string) => {
     if (!activeRequestChat || requestChatSending) return;
@@ -1080,25 +1084,6 @@ function NativeApp() {
       void refreshRequestChats();
     }
   }, [view, state.mode, selectedRequestId]);
-  useEffect(() => {
-    if (!loaded || state.mode !== "helper") return;
-    let mounted = true;
-    const load = async () => {
-      setHelperSessionStatus("loading");
-      try {
-        const profile = await getCurrentAuthProfile();
-        if (!mounted) return;
-        if (!profile) { setRemoteHelperWork(null); setHelperSessionStatus("signed_out"); setHelperSessionMessage(""); return; }
-        const work = await getHelperWork();
-        if (mounted) { setRemoteHelperWork(work); setHelperSessionStatus("ready"); setHelperSessionMessage(""); }
-      } catch (error) {
-        if (mounted) { setRemoteHelperWork(null); setHelperSessionStatus("blocked"); setHelperSessionMessage(error instanceof Error ? error.message : "Live helper access is not available."); }
-      }
-    };
-    void load();
-    return () => { mounted = false; };
-  }, [loaded, state.mode]);
-
   // Keep the customer request list synchronized with server-side matching,
   // assignment and completion updates while the Requests tab is visible.
   useEffect(() => {
@@ -1165,7 +1150,7 @@ function NativeApp() {
           await completeSignedInAccount(profile);
         }
       } catch (error) {
-        if (mounted) Alert.alert("Email confirmation failed", error instanceof Error ? error.message : "Please try signing in again.");
+        if (mounted) Alert.alert("Email confirmation failed", backendErrorMessage(error, "Please try signing in again."));
       }
     };
     Linking.getInitialURL().then((url) => { if (url) void finishConfirmation(url); }).catch(() => undefined);
@@ -1201,7 +1186,7 @@ function NativeApp() {
       }
       await Linking.openURL(`tel:${contact.phone_e164}`);
     } catch (error) {
-      Alert.alert("Call unavailable", error instanceof Error ? error.message : "Your device could not open the phone dialler. You can still use the in-app support inbox.", [
+      Alert.alert("Call unavailable", backendErrorMessage(error, "Your device could not open the phone dialler. You can still use the in-app support inbox."), [
         { text: "OK" }, { text: "Open support inbox", onPress: openSupport },
       ]);
     }
@@ -1410,7 +1395,7 @@ function NativeApp() {
       }
       const saved = await sendCustomerSupportMessage(caseId, message);
       setRemoteSupportMessages((previous) => [...previous, saved]);
-    } catch (error) { Alert.alert("Message not sent", error instanceof Error ? error.message : "Please try again."); }
+    } catch (error) { Alert.alert("Message not sent", backendErrorMessage(error, "Please try again.")); }
   };
 
   const saveNotificationPreferences = async (preferences: NotificationPreferences) => {
@@ -1419,7 +1404,7 @@ function NativeApp() {
       try {
         await updateCustomerNotificationPreferences({ requestUpdates: preferences.requestUpdates, routineReminders: preferences.routineReminders, communityNews: preferences.communityNews, smsRequestUpdates: preferences.smsRequestUpdates, smsRoutineReminders: preferences.smsRoutineReminders });
       } catch (error) {
-        Alert.alert("Preferences not saved", error instanceof Error ? error.message : "Could not save notification preferences.");
+        Alert.alert("Preferences not saved", backendErrorMessage(error, "Could not save notification preferences."));
         return;
       }
     }
@@ -1430,7 +1415,7 @@ function NativeApp() {
     if (helperOnlyAccount && currentAuthUserId) { setReviewQueue(null); setReviewQueueError("This account is limited to the helper workspace."); return; }
     setReviewQueueLoading(true); setReviewQueueError("");
     try { setReviewQueue(await getVerificationReviewQueue()); }
-    catch (error) { setReviewQueue(null); setReviewQueueError(error instanceof Error ? error.message : "This account does not have reviewer access."); }
+    catch (error) { setReviewQueue(null); setReviewQueueError(backendErrorMessage(error, "This account does not have reviewer access.")); }
     finally { setReviewQueueLoading(false); }
   };
   const openOperationsDashboard = async () => {
@@ -1443,12 +1428,12 @@ function NativeApp() {
   };
   const openReviewerEvidence = async (evidenceId: string) => {
     try { const result = await getReviewerEvidenceLink(evidenceId); await Linking.openURL(result.signedUrl); }
-    catch (error) { Alert.alert("Document not opened", error instanceof Error ? error.message : "The file is not available for review."); }
+    catch (error) { Alert.alert("Document not opened", backendErrorMessage(error, "The file is not available for review.")); }
   };
   const decideApplication = async (applicationId: string, decision: "approved" | "rejected" | "more_information_required") => {
     const reasonCode = decision === "approved" ? "verification_completed" : decision === "rejected" ? "verification_failed" : "additional_information_required";
     try { await decideHelperApplication(applicationId, decision, reasonCode); await loadReviewQueue(); Alert.alert("Decision recorded", "The helper application decision has been saved and audited."); }
-    catch (error) { Alert.alert("Decision not saved", error instanceof Error ? error.message : "The server rejected this decision."); }
+    catch (error) { Alert.alert("Decision not saved", backendErrorMessage(error, "The server rejected this decision.")); }
   };
 
   const saveHelperApplication = async (application: HelperApplicationDraft, ninImageUri: string, additionalDocumentUri?: string): Promise<string> => {
@@ -1509,7 +1494,7 @@ function NativeApp() {
           : "Your application is still in manual review. You will receive an update when the review status changes.");
       }
     } catch (error) {
-      Alert.alert("Status not refreshed", error instanceof Error ? error.message : "Please try again.");
+      Alert.alert("Status not refreshed", backendErrorMessage(error, "Please try again."));
     }
   };
 
@@ -1551,15 +1536,15 @@ function NativeApp() {
       await respondToHelperOffer(offerId, false);
       await refreshLiveHelperWork();
       Alert.alert("Offer declined", "You declined this request.");
-    } catch (error) { Alert.alert("Offer response not saved", error instanceof Error ? error.message : "Refresh your offers and try again."); }
+    } catch (error) { Alert.alert("Offer response not saved", backendErrorMessage(error, "Refresh your offers and try again.")); }
   };
   const handleHelperAdvance = async (requestId: string, status: HelperJobStage) => {
     try { await updateHelperJobStatus(requestId, status); patchRequest(requestId, { status }); await refreshLiveHelperWork(); }
-    catch (error) { Alert.alert("Job update not saved", error instanceof Error ? error.message : "The server rejected this job transition."); }
+    catch (error) { Alert.alert("Job update not saved", backendErrorMessage(error, "The server rejected this job transition.")); }
   };
   const handleHelperCompletion = async (requestId: string, code: string) => {
     try { await confirmHelperJobCompletion(requestId, code); await refreshLiveHelperWork(); Alert.alert("Job completed", "The customer's code was accepted. The job has been marked completed on the server."); }
-    catch (error) { Alert.alert("Completion not confirmed", error instanceof Error ? error.message : "Check the code with the customer and try again."); }
+    catch (error) { Alert.alert("Completion not confirmed", backendErrorMessage(error, "Check the code with the customer and try again.")); }
   };
 
   const signOut = () => Alert.alert("Sign out?", "You'll return to the welcome screen. Your local preview data will stay saved on this device.", [
@@ -1640,7 +1625,7 @@ function NativeApp() {
         Alert.alert("Routine saved", "Your recurring schedule is saved in Supabase. Each scheduled visit becomes a separate request and goes through normal helper matching.");
         return;
       } catch (error) {
-        Alert.alert("Routine not saved", error instanceof Error ? error.message : "Check the date, address and network connection.");
+        Alert.alert("Routine not saved", backendErrorMessage(error, "Check the date, address and network connection."));
         return;
       }
     }
@@ -1665,7 +1650,7 @@ function NativeApp() {
           const isRemote = Boolean(profile && /^[0-9a-f-]{36}$/i.test(routine.id));
           if (isRemote) {
             try { await setCustomerRoutineStatus(routine.id, "cancelled"); }
-            catch (error) { Alert.alert("Schedule not cancelled", error instanceof Error ? error.message : "Please retry."); return; }
+            catch (error) { Alert.alert("Schedule not cancelled", backendErrorMessage(error, "Please retry.")); return; }
           }
           setState((previous) => ({ ...previous, routines: previous.routines.filter((item) => item.id !== routine.id) }));
           Alert.alert("Schedule cancelled", isRemote ? "Future recurring visits have been stopped on the server." : "This demo schedule was removed from this device.");
@@ -1690,7 +1675,7 @@ function NativeApp() {
     try {
       await markAllNotificationsRead();
       setRemoteNotifications((previous) => previous.map((item) => ({ ...item, read_at: item.read_at ?? new Date().toISOString() })));
-    } catch (error) { Alert.alert("Notifications not updated", error instanceof Error ? error.message : "Please try again."); }
+    } catch (error) { Alert.alert("Notifications not updated", backendErrorMessage(error, "Please try again.")); }
   };
   const openRemoteNotification = async (notification: RemoteNotification) => {
     if (!notification.read_at) {
@@ -1708,7 +1693,7 @@ function NativeApp() {
           setState((previous) => ({ ...previous, requests: [mapped, ...previous.requests.filter((item) => item.id !== mapped.id)] }));
           openDetail(mapped, "notifications");
         } else Alert.alert("Request update", "This request is no longer available in your account.");
-      } catch (error) { Alert.alert("Request unavailable", error instanceof Error ? error.message : "Refresh your requests and try again."); }
+      } catch (error) { Alert.alert("Request unavailable", backendErrorMessage(error, "Refresh your requests and try again.")); }
     } else if (reference.aggregateType === "helper_application") {
       void refreshHelperApplicationStatus(false);
     }
@@ -1739,7 +1724,7 @@ function NativeApp() {
       const result = await issueCustomerCompletionCode(request.id);
       setCompletionCodes((previous) => ({ ...previous, [request.id]: { code: result.code, expiresAt: result.expiresAt } }));
     } catch (error) {
-      Alert.alert("Code not generated", error instanceof Error ? error.message : "Please try again after a short wait.");
+      Alert.alert("Code not generated", backendErrorMessage(error, "Please try again after a short wait."));
     } finally { setCompletionCodeLoading(false); }
   };
 
@@ -1758,7 +1743,7 @@ function NativeApp() {
             patchRequest(request.id, { status: "cancelled", helperId: null, completionCode: null });
             Alert.alert("Request cancelled", authProfile ? "Your request has been cancelled on the server." : "This demo request has been cancelled on this device.");
           } catch (error) {
-            Alert.alert("Cancellation not completed", error instanceof Error ? error.message : "Please try again.");
+            Alert.alert("Cancellation not completed", backendErrorMessage(error, "Please try again."));
           }
         })();
       } }
@@ -1813,7 +1798,7 @@ function NativeApp() {
       setPublicHelperProfile(profile);
     } catch (error) {
       setView("request-detail");
-      Alert.alert("Profile not available", error instanceof Error ? error.message : "Please try again.");
+      Alert.alert("Profile not available", backendErrorMessage(error, "Please try again."));
     } finally {
       setPublicHelperProfileLoading(false);
     }
@@ -1837,7 +1822,7 @@ function NativeApp() {
         setReviewingRequest(null); setView("request-detail");
         Alert.alert("Thanks for your feedback", "Your review has been submitted to Supabase and is awaiting moderation.");
         return;
-      } catch (error) { Alert.alert("Review not submitted", error instanceof Error ? error.message : "This service may not be eligible for a review yet."); return; }
+      } catch (error) { Alert.alert("Review not submitted", backendErrorMessage(error, "This service may not be eligible for a review yet.")); return; }
     }
     const review: ServiceReview = { id: "RV-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6), requestId: reviewingRequest.id, helperId: reviewingRequest.helperId, rating, comment: comment.trim(), submittedAt: new Date().toISOString() };
     setState((previous) => ({ ...previous, reviews: [...previous.reviews.filter((item) => item.requestId !== reviewingRequest.id), review] }));
@@ -1869,7 +1854,7 @@ function NativeApp() {
         }
         setReportingRequest(null); setView("request-detail");
         return;
-      } catch (error) { Alert.alert("Support request not sent", error instanceof Error ? error.message : "Please try again."); return; }
+      } catch (error) { Alert.alert("Support request not sent", backendErrorMessage(error, "Please try again.")); return; }
     }
     const supportCase: SupportCase = { id: "CASE-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 6), requestId: reportingRequest.id, category, description: description.trim(), status: "open", createdAt: new Date().toISOString() };
     setState((previous) => ({ ...previous, supportCases: [supportCase, ...previous.supportCases] }));
@@ -2387,8 +2372,12 @@ function NativeApp() {
     );
   };
 
+  const helperLoadingScreen = (title: string) => <View style={styles.flex}><BackHeader title={title} onBack={goBack} /><View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading your helper workspace…</Text></View></View>;
+  const helperConnectionProblem = (title: string) => <View style={styles.flex}><BackHeader title={title} onBack={goBack} /><View style={styles.subPageContent}><View style={styles.infoStrip}><Ionicons name="wifi-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Connection problem</Text></View><Text style={styles.formTitle}>Check your connection</Text><Text style={styles.formSubtitle}>We couldn’t reach Neighbourhood Help. Check your internet connection and try again later. Your helper account has not been marked inactive.</Text><AppButton label="Try again" icon="refresh-outline" onPress={() => { void refreshLiveHelperWork(); }} /></View></View>;
+
   const helperHome = () => {
-    if (helperSessionStatus === "loading" || helperSessionStatus === "unknown") return <View style={styles.flex}><BackHeader title="Helper workspace" onBack={goBack} /><View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Checking your helper approval and live job access…</Text></View></View>;
+    if (helperSessionStatus === "loading" || helperSessionStatus === "unknown") return helperLoadingScreen("Helper workspace");
+    if (helperSessionStatus === "offline") return helperConnectionProblem("Helper workspace");
     if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" helperName={displayPersonName(state.helperApplication?.fullName || state.customerName)} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onRespond={handleHelperOffer} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
     if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="Helper workspace" onBack={goBack} /><View style={styles.subPageContent}><View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Live helper access is available after an admin approves your NIN-card image and helper application.</Text></View><Text style={styles.formTitle}>Not ready for live jobs yet</Text><Text style={styles.formSubtitle}>{helperSessionMessage || "Your helper account has not passed all required checks."}</Text><AppButton label="Check again" icon="refresh-outline" onPress={() => { void refreshLiveHelperWork(); }} /><AppButton label="View helper application" variant="secondary" onPress={() => setView(state.helperApplication ? "application-status" : "helper-application-edit")} /></View></View>;
     const jobs = state.requests.filter((item) => item.helperId === currentHelper.id && !["completed", "cancelled"].includes(item.status));
@@ -2419,6 +2408,8 @@ function NativeApp() {
   };
 
   const helperRequests = () => {
+    if (helperSessionStatus === "loading" || helperSessionStatus === "unknown") return helperLoadingScreen("Available requests");
+    if (helperSessionStatus === "offline") return helperConnectionProblem("Available requests");
     if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="offers" helperName={displayPersonName(state.helperApplication?.fullName || state.customerName)} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onRespond={handleHelperOffer} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
     if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="Available requests" onBack={goBack} /><View style={styles.subPageContent}><Text style={styles.formTitle}>Live offers unavailable</Text><Text style={styles.formSubtitle}>{helperSessionMessage}</Text><AppButton label="Refresh eligibility" onPress={() => { void refreshLiveHelperWork(); }} /></View></View>;
     return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
@@ -2429,6 +2420,8 @@ function NativeApp() {
   };
 
   const helperJobs = () => {
+    if (helperSessionStatus === "loading" || helperSessionStatus === "unknown") return helperLoadingScreen("My jobs");
+    if (helperSessionStatus === "offline") return helperConnectionProblem("My jobs");
     if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" helperName={displayPersonName(state.helperApplication?.fullName || state.customerName)} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onRespond={handleHelperOffer} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
     if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="My jobs" onBack={goBack} /><View style={styles.subPageContent}><Text style={styles.formTitle}>Live jobs unavailable</Text><Text style={styles.formSubtitle}>{helperSessionMessage}</Text><AppButton label="Refresh eligibility" onPress={() => { void refreshLiveHelperWork(); }} /></View></View>;
     const jobs = state.requests.filter((item) => item.helperId === currentHelper.id && item.status !== "cancelled");
@@ -2494,14 +2487,15 @@ function NativeApp() {
   const helperYou = () => {
     const isLiveApproved = helperSessionStatus === "ready" && Boolean(remoteHelperWork);
     const isLiveBlocked = helperSessionStatus === "blocked";
-    const displayName = displayPersonName(isLiveApproved ? (state.helperApplication?.fullName || state.customerName) : currentHelper.name, "Helper");
+    const isConnectionUnavailable = helperSessionStatus === "offline";
+    const displayName = displayPersonName(isLiveApproved || isConnectionUnavailable ? (state.helperApplication?.fullName || state.customerName) : currentHelper.name, "Helper");
     const liveAvailability = remoteHelperWork?.availability_state;
     const availabilityLabel = isLiveApproved ? (liveAvailability === "online" ? "Online and receiving eligible offers" : liveAvailability === "busy" ? "At active job capacity" : "Offline") : isLiveBlocked ? "Unavailable until admin approval" : state.helperOnline ? "Demo preview · online" : "Demo preview · offline";
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <ScreenHeading title="Helper profile" subtitle="Your work profile and admin approval status." />
-        <View style={styles.profileCard}><Avatar initials={displayName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} /><View style={{ flex: 1 }}><Text style={styles.profileName}>{displayName}</Text><Text style={styles.rowSub}>{isLiveApproved ? (state.helperApplication?.services.map((id) => serviceFor(id).shortName).join(", ") || "Approved helper") : currentHelper.specialty}</Text><Text style={styles.memberLabel}>{isLiveApproved ? "APPROVED HELPER" : isLiveBlocked ? "APPROVAL REQUIRED" : "DEMO PROFILE ONLY"}</Text></View></View>
-        {isLiveApproved ? <View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Your helper access is active because an admin approved your NIN-card image and application.</Text></View> : <View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>{isLiveBlocked ? helperSessionMessage : "This is sample helper data only. It is not approved for real work."}</Text></View>}
+        <View style={styles.profileCard}><Avatar initials={displayName.split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()} /><View style={{ flex: 1 }}><Text style={styles.profileName}>{displayName}</Text><Text style={styles.rowSub}>{isLiveApproved ? (state.helperApplication?.services.map((id) => serviceFor(id).shortName).join(", ") || "Approved helper") : currentHelper.specialty}</Text><Text style={styles.memberLabel}>{isLiveApproved ? "APPROVED HELPER" : isConnectionUnavailable ? "STATUS TEMPORARILY UNAVAILABLE" : isLiveBlocked ? "APPROVAL REQUIRED" : "DEMO PROFILE ONLY"}</Text></View></View>
+        {isLiveApproved ? <View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Your helper access is active because an admin approved your NIN-card image and application.</Text></View> : <View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>{isConnectionUnavailable ? "Your helper status could not be refreshed. Check your internet connection and try again later." : isLiveBlocked ? helperSessionMessage : "This is sample helper data only. It is not approved for real work."}</Text></View>}
         {state.helperApplication ? <MenuRow icon="clipboard-outline" title="Application status" detail={state.helperApplication.remoteStatus?.replaceAll("_", " ") ?? "Local preview application"} onPress={openApplicationStatus} /> : null}
         <MenuRow icon="create-outline" title="Edit work profile" detail="The live helper profile is managed after reviewer approval." onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
         <MenuRow icon="briefcase-outline" title="Services" detail={isLiveApproved ? (state.helperApplication?.services.map((id) => serviceFor(id).shortName).join(", ") || "Approved services") : currentHelper.services.map((id) => serviceFor(id).shortName).join(", ")} onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
@@ -2587,7 +2581,7 @@ function NativeApp() {
         setView("you");
         Alert.alert("Working hours saved", "Your saved days and hours will be used when nearby jobs are matched to you.");
       } catch (error) {
-        Alert.alert("Couldn't save working hours", error instanceof Error ? error.message : "Please try again.");
+        Alert.alert("Couldn't save working hours", backendErrorMessage(error, "Please try again."));
       }
     })();
   }} />;
@@ -2734,7 +2728,7 @@ function HelperSupportScreen({ onBack, currentUserId }: { onBack: () => void; cu
       setData(next);
       setSelectedCaseId((current) => current && next.cases.some((item) => item.id === current) ? current : next.cases[0]?.id ?? null);
     } catch (error) {
-      if (!quiet) Alert.alert("Support inbox unavailable", error instanceof Error ? error.message : "Please check your connection and try again.");
+      if (!quiet) Alert.alert("Support inbox unavailable", backendErrorMessage(error, "Please check your connection and try again."));
     } finally { if (!quiet) setLoading(false); }
   };
   useEffect(() => { void refresh(); const timer = setInterval(() => { void refresh(true); }, 20000); return () => clearInterval(timer); }, []);
@@ -2750,14 +2744,14 @@ function HelperSupportScreen({ onBack, currentUserId }: { onBack: () => void; cu
       setNewMessage(""); setShowNewCase(false); setSelectedCaseId(result.id);
       await refresh(true);
       Alert.alert("Support case created", "Your message has been added to the secure helper support queue.");
-    } catch (error) { Alert.alert("Support case not created", error instanceof Error ? error.message : "Please try again."); }
+    } catch (error) { Alert.alert("Support case not created", backendErrorMessage(error, "Please try again.")); }
     finally { setBusy(false); }
   };
   const sendReply = async () => {
     if (!selected || busy || closed || !reply.trim()) return;
     setBusy(true);
     try { await sendHelperSupportMessage(selected.id, reply.trim()); setReply(""); await refresh(true); }
-    catch (error) { Alert.alert("Message not sent", error instanceof Error ? error.message : "Please refresh and try again."); }
+    catch (error) { Alert.alert("Message not sent", backendErrorMessage(error, "Please refresh and try again.")); }
     finally { setBusy(false); }
   };
   return <View style={styles.flex}>
@@ -2892,7 +2886,7 @@ function PaymentsScreen({ request, onBack, onHelp, onPaid }: { request: ServiceR
       if (result.status === "not_configured") setNotice(result.message ?? "A final service total is not available yet. Please contact support for a quote.");
       else if (result.status === "refund_pending") setNotice("We received your payment, but this request could not continue. A refund has been queued for review. Contact support with the receipt reference.");
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "We could not load your service total. Please refresh.");
+      setNotice(backendErrorMessage(error, "We could not load your service total. Please refresh."));
     } finally { setQuoteLoading(false); }
   };
   useEffect(() => {
@@ -2924,7 +2918,7 @@ function PaymentsScreen({ request, onBack, onHelp, onPaid }: { request: ServiceR
         setNotice("Paystack has not confirmed the payment yet. Do not pay again. We are checking the same payment reference; refresh its status shortly.");
       }
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "We could not verify the payment yet. Do not pay again; try checking the same payment status.");
+      setNotice(backendErrorMessage(error, "We could not verify the payment yet. Do not pay again; try checking the same payment status."));
     } finally { setBusy(null); }
   };
   const verifyPaymentRef = useRef(verifyPayment);
@@ -2962,7 +2956,7 @@ function PaymentsScreen({ request, onBack, onHelp, onPaid }: { request: ServiceR
         setNotice("The same checkout is still being checked. Do not pay again. Try refreshing its status in a moment.");
       }
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "We could not recover the saved checkout yet. Do not start another payment.");
+      setNotice(backendErrorMessage(error, "We could not recover the saved checkout yet. Do not start another payment."));
     } finally { setBusy(null); }
   };
 
@@ -2993,7 +2987,7 @@ This is the amount Neighbourhood Help will send to Paystack. Check it before con
           await Linking.openURL(result.authorization_url);
           setNotice("Finish the payment on Paystack. When you return, we will check this same payment reference. Do not pay again.");
         } catch (error) {
-          setNotice(error instanceof Error ? error.message : "We could not open secure checkout. Your request has not been marked paid. Refresh the status before trying again.");
+          setNotice(backendErrorMessage(error, "We could not open secure checkout. Your request has not been marked paid. Refresh the status before trying again."));
         } finally { setBusy(null); }
       })(); } },
     ]);
@@ -3013,7 +3007,7 @@ This is the amount Neighbourhood Help will send to Paystack. Check it before con
           await respondToServiceQuote(estimate.id, decision);
           await loadQuote();
           setNotice(decision === "approved" ? "Estimate approved. Review the locked total and confirm payment separately." : "Estimate declined. No payment has been started. Contact support if you need a revised estimate.");
-        } catch (error) { setNotice(error instanceof Error ? error.message : "Your estimate decision could not be saved. Refresh and try again."); }
+        } catch (error) { setNotice(backendErrorMessage(error, "Your estimate decision could not be saved. Refresh and try again.")); }
         finally { setQuoteDecisionLoading(false); }
       })(); } }]);
   };
@@ -3098,7 +3092,7 @@ function EarningsScreen({ onBack, onHelp, showBack = true }: { onBack: () => voi
       setWallet(result);
       if (!silent) setNotice("");
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Your earnings could not be loaded. Check your connection and try again.");
+      setNotice(backendErrorMessage(error, "Your earnings could not be loaded. Check your connection and try again."));
     } finally { setLoading(false); }
   };
 
@@ -3114,7 +3108,7 @@ function EarningsScreen({ onBack, onHelp, showBack = true }: { onBack: () => voi
       setBanks(result.banks);
       if (!result.banks.length) setNotice("The bank list is unavailable right now. Please try again shortly.");
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "We could not load the bank list. Please try again.");
+      setNotice(backendErrorMessage(error, "We could not load the bank list. Please try again."));
     } finally { setBusy(null); }
   };
 
@@ -3128,7 +3122,7 @@ function EarningsScreen({ onBack, onHelp, showBack = true }: { onBack: () => voi
       const result = await resolveHelperPayoutBankAccount(accountNumber.trim(), selectedBank.code);
       setVerifiedAccountName(result.account_name);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "We could not verify this account. Check the bank and account number.");
+      setNotice(backendErrorMessage(error, "We could not verify this account. Check the bank and account number."));
     } finally { setBusy(null); }
   };
 
@@ -3144,7 +3138,7 @@ function EarningsScreen({ onBack, onHelp, showBack = true }: { onBack: () => voi
       await loadWallet(true);
       setNotice("Your verified bank account has been saved for withdrawals.");
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Your bank account could not be saved. Please try again.");
+      setNotice(backendErrorMessage(error, "Your bank account could not be saved. Please try again."));
     } finally { setBusy(null); }
   };
 
@@ -3161,7 +3155,7 @@ function EarningsScreen({ onBack, onHelp, showBack = true }: { onBack: () => voi
           setNotice(result.message ?? "Your withdrawal request has been sent to Paystack.");
         } catch (error) {
           await loadWallet(true);
-          setNotice(error instanceof Error ? error.message : "Your withdrawal could not be started. Please try again.");
+          setNotice(backendErrorMessage(error, "Your withdrawal could not be started. Please try again."));
         } finally { setBusy(null); }
       })(); } },
     ]);
@@ -3293,7 +3287,7 @@ function PrivacyDataScreen({ onBack, onClear, authenticated }: { onBack: () => v
     if (!authenticated) return;
     setLoading(true);
     try { setRequests(await getMyPrivacyRequests()); }
-    catch (error) { Alert.alert("Privacy requests unavailable", error instanceof Error ? error.message : "Please try again."); }
+    catch (error) { Alert.alert("Privacy requests unavailable", backendErrorMessage(error, "Please try again.")); }
     finally { setLoading(false); }
   };
   useEffect(() => { void refresh(); }, [authenticated]);
@@ -3303,7 +3297,7 @@ function PrivacyDataScreen({ onBack, onClear, authenticated }: { onBack: () => v
       const result = await requestMyDataExport("Customer requested an account data export.");
       setRequests((previous) => [result.request, ...previous.filter((item) => item.id !== result.request.id)]);
       await Share.share({ title: "Neighbourhood Help data export", message: JSON.stringify(result.export, null, 2) });
-    } catch (error) { Alert.alert("Export not ready", error instanceof Error ? error.message : "Please verify your email and try again."); }
+    } catch (error) { Alert.alert("Export not ready", backendErrorMessage(error, "Please verify your email and try again.")); }
     finally { setBusy(null); }
   };
   const requestDeletion = () => Alert.alert("Request account deletion", "This sends a formal deletion request for review. Your account is not deleted immediately; records needed for payments, safety and support may have to be retained by law.", [
@@ -3314,7 +3308,7 @@ function PrivacyDataScreen({ onBack, onClear, authenticated }: { onBack: () => v
         const result = await requestMyAccountDeletion("Customer requested account deletion.");
         await refresh();
         Alert.alert("Request recorded", result.message ?? "Your account-deletion request has been recorded for review.");
-      } catch (error) { Alert.alert("Request not submitted", error instanceof Error ? error.message : "Please try again."); }
+      } catch (error) { Alert.alert("Request not submitted", backendErrorMessage(error, "Please try again.")); }
       finally { setBusy(null); }
     })(); } },
   ]);
@@ -3323,7 +3317,7 @@ function PrivacyDataScreen({ onBack, onClear, authenticated }: { onBack: () => v
     { text: "Cancel request", style: "destructive", onPress: () => { void (async () => {
       setBusy(request.id);
       try { await cancelMyPrivacyRequest(request.id); await refresh(); }
-      catch (error) { Alert.alert("Could not cancel", error instanceof Error ? error.message : "Please try again."); }
+      catch (error) { Alert.alert("Could not cancel", backendErrorMessage(error, "Please try again.")); }
       finally { setBusy(null); }
     })(); } },
   ]);
@@ -3497,7 +3491,7 @@ function HelperApplicationEditScreen({ application, onBack, onSubmit }: {
         services, areas, available, verificationConsent: true,
         status: "pending", submittedAt: new Date().toISOString(),
       }, ninImageUri ?? "", additionalDocumentUri ?? undefined)
-        .catch((error) => setFormError(error instanceof Error ? error.message : "Your application could not be submitted. Please try again."))
+        .catch((error) => setFormError(backendErrorMessage(error, "Your application could not be submitted. Please try again.")))
         .finally(() => setSubmitting(false));
     }
   };
@@ -3907,7 +3901,7 @@ function ComposeScreen(props: { initialServiceId: string | null; addresses: stri
     } catch (error) {
       setLocation(undefined);
       setLocationPermissionDenied(true);
-      Alert.alert("Turn on your location", error instanceof Error ? error.message : "Enable GPS and allow location access, then try again.", [
+      Alert.alert("Turn on your location", backendErrorMessage(error, "Enable GPS and allow location access, then try again."), [
         { text: "Not now", style: "cancel" },
         { text: "Try again", onPress: () => { void useLocation(); } },
         { text: "Open settings", onPress: () => { void Linking.openSettings().catch(() => undefined); } },
@@ -4099,7 +4093,7 @@ function RoutineComposeScreen(props: {
           setSaving(true);
           void (async () => {
             try { await props.onSave({ serviceId, title: title.trim(), address: address.trim(), frequency, nextDate, scheduledAt: firstRun.toISOString() }); }
-            catch (error) { Alert.alert("Routine not saved", error instanceof Error ? error.message : "Please check your connection and try again."); }
+            catch (error) { Alert.alert("Routine not saved", backendErrorMessage(error, "Please check your connection and try again.")); }
             finally { saveLock.current = false; setSaving(false); }
           })();
         }} />
@@ -4201,7 +4195,7 @@ function RequestChatScreen(props: {
     if (actionBusy) return;
     setActionBusy(true);
     try { await props.onAcceptPrice(); }
-    catch (error) { Alert.alert("Price not accepted", error instanceof Error ? error.message : "Refresh the conversation and try again."); }
+    catch (error) { Alert.alert("Price not accepted", backendErrorMessage(error, "Refresh the conversation and try again.")); }
     finally { setActionBusy(false); }
   };
   const counter = async () => {
@@ -4211,7 +4205,7 @@ function RequestChatScreen(props: {
     if (actionBusy) return;
     setActionBusy(true);
     try { await props.onCounterPrice(minor); setCounterInput(""); }
-    catch (error) { Alert.alert("Price not sent", error instanceof Error ? error.message : "Refresh the conversation and try again."); }
+    catch (error) { Alert.alert("Price not sent", backendErrorMessage(error, "Refresh the conversation and try again.")); }
     finally { setActionBusy(false); }
   };
   const counterpartInitials = (props.chat?.counterpart_name || "NH").split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase();
@@ -4960,7 +4954,7 @@ function AddressesScreen(props: {
       resetEditor();
       if (!props.isLiveCustomer) Alert.alert("Address saved", "This address is available in your local preview.");
     } catch (error) {
-      Alert.alert("Address not saved", error instanceof Error ? error.message : "Please try again.");
+      Alert.alert("Address not saved", backendErrorMessage(error, "Please try again."));
     } finally { setSaving(false); }
   };
   const beginEdit = (item: RemoteCustomerAddress | (typeof savedItems)[number]) => {
@@ -4991,7 +4985,7 @@ function AddressesScreen(props: {
               <Ionicons name="create-outline" size={13} color={C.primary} /><Text style={styles.savedAddressActionText}>Edit</Text>
             </Pressable>
             {!item.is_default ? <Pressable accessibilityRole="button" onPress={() => {
-              if (props.isLiveCustomer) void props.onSetDefaultRemote(item.id).catch((error) => Alert.alert("Could not change default", error instanceof Error ? error.message : "Please try again."));
+              if (props.isLiveCustomer) void props.onSetDefaultRemote(item.id).catch((error) => Alert.alert("Could not change default", backendErrorMessage(error, "Please try again.")));
               else props.onSetDefault(item.address_line);
             }} style={styles.savedAddressAction}>
               <Ionicons name="star-outline" size={13} color={C.primary} /><Text style={styles.savedAddressActionText}>Set as default</Text>
@@ -5002,7 +4996,7 @@ function AddressesScreen(props: {
           { text: "Keep", style: "cancel" },
           { text: "Remove", style: "destructive", onPress: () => {
             if (editingAddress === item.address_line) resetEditor();
-            if (props.isLiveCustomer) void props.onRemoveRemote(item.id).catch((error) => Alert.alert("Could not remove address", error instanceof Error ? error.message : "Please try again."));
+            if (props.isLiveCustomer) void props.onRemoveRemote(item.id).catch((error) => Alert.alert("Could not remove address", backendErrorMessage(error, "Please try again.")));
             else props.onRemove(item.address_line);
           } },
         ])} hitSlop={8} style={styles.savedAddressRemove}><Ionicons name="trash-outline" size={17} color={C.danger} /></Pressable>
@@ -5062,7 +5056,7 @@ function ProfileEditScreen(props: {
     }
     setSaving(true);
     try { await props.onSave(name.trim(), emailValue.toLowerCase(), phoneValue); }
-    catch (error) { Alert.alert("Profile not saved", error instanceof Error ? error.message : "Please try again."); }
+    catch (error) { Alert.alert("Profile not saved", backendErrorMessage(error, "Please try again.")); }
     finally { setSaving(false); }
   };
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}><BackHeader title="Edit profile" onBack={props.onBack} /><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.subPageContent}>
@@ -5680,7 +5674,7 @@ class StartupErrorBoundary extends React.Component<React.PropsWithChildren, { me
   state = { message: null as string | null };
 
   static getDerivedStateFromError(error: unknown) {
-    return { message: error instanceof Error ? error.message : String(error) };
+    return { message: backendErrorMessage(error, "Something went wrong. Close and reopen the app.") };
   }
 
   componentDidCatch(error: Error) {
@@ -5763,7 +5757,7 @@ function AdminServicesScreen({ onBack }: { onBack: () => void }) {
       if (nextSelectedServiceId && nextOverview.services.some((item) => item.id === nextSelectedServiceId)) setSelectedServiceId(nextSelectedServiceId);
       else setSelectedServiceId(nextOverview.services[0]?.id ?? "");
       if (!quoteRequestId && nextOverview.requests[0]) setQuoteRequestId(nextOverview.requests[0].id);
-    } catch (e) { setError(e instanceof Error ? e.message : "This account cannot access the operations workspace."); }
+    } catch (e) { setError(backendErrorMessage(e, "This account cannot access the operations workspace.")); }
     finally { setLoading(false); }
   };
   useEffect(() => { void refresh(); }, []);
@@ -5788,7 +5782,7 @@ function AdminServicesScreen({ onBack }: { onBack: () => void }) {
     if (!serviceIcon.trim()) { setNotice("Enter an icon name for this service."); return; }
     setBusy(true); setNotice("");
     try { await saveAdminService({ id, name: serviceName.trim(), description: serviceDescription.trim(), icon: serviceIcon.trim(), active: serviceActive }); setNewServiceMode(false); setSelectedServiceId(id); await refresh(id); setNotice("Service catalogue entry saved."); }
-    catch (e) { setNotice(e instanceof Error ? e.message : "Service could not be saved."); }
+    catch (e) { setNotice(backendErrorMessage(e, "Service could not be saved.")); }
     finally { setBusy(false); }
   };
   const savePrice = async () => {
@@ -5796,21 +5790,21 @@ function AdminServicesScreen({ onBack }: { onBack: () => void }) {
     if (!selectedService || minor === null || minor <= 0 || !/^[A-Z]{3}$/.test(priceCurrency.trim().toUpperCase())) { setNotice("Enter a positive price and a three-letter currency code. Do not enter an unapproved price."); return; }
     setBusy(true); setNotice("");
     try { await setAdminFixedPrice({ serviceId: selectedService.id, amountMinor: minor, currency: priceCurrency.trim().toUpperCase() }); await refresh(); setNotice("Fixed service price saved. The catalogue price is now active."); }
-    catch (e) { setNotice(e instanceof Error ? e.message : "Price could not be saved."); }
+    catch (e) { setNotice(backendErrorMessage(e, "Price could not be saved.")); }
     finally { setBusy(false); }
   };
   const clearPrice = async () => {
     if (!selectedService) return;
     setBusy(true); setNotice("");
     try { await clearAdminFixedPrice(selectedService.id); await refresh(); setFixedPrice(""); setNotice("Fixed price removed. New requests for this service will not be charged until a new fixed price or approved quote exists."); }
-    catch (e) { setNotice(e instanceof Error ? e.message : "Price could not be cleared."); }
+    catch (e) { setNotice(backendErrorMessage(e, "Price could not be cleared.")); }
     finally { setBusy(false); }
   };
   const saveArea = async () => {
     if (areaName.trim().length < 2) { setNotice("Enter a neighbourhood name."); return; }
     setBusy(true); setNotice("");
     try { await saveAdminArea({ id: areaId, name: areaName.trim(), active: areaActive }); await refresh(); setAreaId(null); setAreaName(""); setAreaActive(true); setNotice("Service area saved."); }
-    catch (e) { setNotice(e instanceof Error ? e.message : "Area could not be saved."); }
+    catch (e) { setNotice(backendErrorMessage(e, "Area could not be saved.")); }
     finally { setBusy(false); }
   };
   const saveSupportContact = async () => {
@@ -5818,7 +5812,7 @@ function AdminServicesScreen({ onBack }: { onBack: () => void }) {
     if (normalized && !/^\+[1-9][0-9]{7,14}$/.test(normalized)) { setNotice("Use the official number in international format, for example +2348012345678."); return; }
     setBusy(true); setNotice("");
     try { await setAdminSupportPhone(normalized || null); await refresh(); setNotice(normalized ? "Official support number saved. Call Support buttons will use this number." : "Support phone cleared. In-app messaging remains available."); }
-    catch (e) { setNotice(e instanceof Error ? e.message : "Support phone could not be saved."); }
+    catch (e) { setNotice(backendErrorMessage(e, "Support phone could not be saved.")); }
     finally { setBusy(false); }
   };
   const clearSupportPhone = async () => {
@@ -5828,7 +5822,7 @@ function AdminServicesScreen({ onBack }: { onBack: () => void }) {
       setSupportPhone("");
       await refresh();
       setNotice("Support phone cleared. In-app messaging remains available.");
-    } catch (e) { setNotice(e instanceof Error ? e.message : "Could not clear the support number."); }
+    } catch (e) { setNotice(backendErrorMessage(e, "Could not clear the support number.")); }
     finally { setBusy(false); }
   };
   const createQuote = async () => {
@@ -5841,20 +5835,20 @@ function AdminServicesScreen({ onBack }: { onBack: () => void }) {
     try {
       await createAdminServiceQuote({ requestId: selectedRequest.id, scopeDescription: quoteScope.trim(), labourMinor: labour, materialsMinor: materials, transportMinor: transport, platformFeeMinor: fee, currency: quoteCurrency.trim().toUpperCase(), expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() });
       await refresh(); setQuoteScope(""); setQuoteLabour(""); setQuoteMaterials(""); setQuoteTransport(""); setQuoteFee(""); setNotice("Itemised estimate sent to the customer for approval. Checkout remains unavailable until the customer approves it.");
-    } catch (e) { setNotice(e instanceof Error ? e.message : "Estimate could not be sent."); }
+    } catch (e) { setNotice(backendErrorMessage(e, "Estimate could not be sent.")); }
     finally { setBusy(false); }
   };
   const sendReply = async (caseId: string) => {
     const message = (replies[caseId] ?? "").trim(); if (!message) return;
     setBusy(true); setNotice("");
     try { await replyAdminSupportCase(caseId, message); setReplies((previous) => ({ ...previous, [caseId]: "" })); await refresh(); setNotice("Reply sent to the customer."); }
-    catch (e) { setNotice(e instanceof Error ? e.message : "Reply could not be sent."); }
+    catch (e) { setNotice(backendErrorMessage(e, "Reply could not be sent.")); }
     finally { setBusy(false); }
   };
   const closeCase = async (caseId: string) => {
     setBusy(true); setNotice("");
     try { await closeAdminSupportCase(caseId, true); await refresh(); setNotice("Support case marked resolved."); }
-    catch (e) { setNotice(e instanceof Error ? e.message : "Support case could not be closed."); }
+    catch (e) { setNotice(backendErrorMessage(e, "Support case could not be closed.")); }
     finally { setBusy(false); }
   };
 

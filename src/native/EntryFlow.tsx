@@ -7,6 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { palette as C } from "./theme";
 import * as Location from "expo-location";
 import { SERVICES } from "./model";
+import { backendErrorMessage, isBackendNetworkError } from "./api";
 import type { HelperApplicationDraft } from "./model";
 export type { HelperApplicationDraft } from "./model";
 
@@ -287,8 +288,9 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
         setRoute("verification-pending");
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Please check your details and try again.";
-      Alert.alert(intent === "signup" ? "Account could not be created" : "Sign-in failed", message);
+      const networkIssue = isBackendNetworkError(error);
+      const message = backendErrorMessage(error, "Please check your details and try again.");
+      Alert.alert(networkIssue ? "Connection problem" : intent === "signup" ? "Account could not be created" : "Sign-in failed", message);
     } finally {
       authSubmitLock.current = false;
       setAuthSubmitting(false);
@@ -321,7 +323,8 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
     try {
       await onGoogleAccess();
     } catch (error) {
-      Alert.alert("Google sign-in failed", error instanceof Error ? error.message : "Please try again or use email sign-in.");
+      const networkIssue = isBackendNetworkError(error);
+      Alert.alert(networkIssue ? "Connection problem" : "Google sign-in failed", backendErrorMessage(error, "Please try again or use email sign-in."));
     } finally {
       authSubmitLock.current = false;
       setAuthSubmitting(false);
@@ -435,7 +438,7 @@ export function EntryFlow({ hasApplication, localCustomerEmail, onCustomerAccess
       if (!/^\S+@\S+\.\S+$/.test(address)) { Alert.alert("Enter a valid email", "Check the email address and try again."); return; }
       setResetSubmitting(true);
       try { await onRequestPasswordReset(address); setRoute("forgot-sent"); }
-      catch (error) { Alert.alert("Reset link not sent", error instanceof Error ? error.message : "Check your connection and try again."); }
+      catch (error) { Alert.alert(isBackendNetworkError(error) ? "Connection problem" : "Reset link not sent", backendErrorMessage(error, "Check your connection and try again later.")); }
       finally { setResetSubmitting(false); }
     })(); }} />
     <Text style={s.demoNoteText}>We’ll send a secure link to the email address if it belongs to an account. Open it on this phone to choose a new password.</Text>

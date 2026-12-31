@@ -14,11 +14,22 @@ const SUPABASE_URL = (process.env.EXPO_PUBLIC_SUPABASE_URL || "https://czfkfufhp
 // Publishable keys are designed for mobile clients. Never place a service-role key here.
 const SUPABASE_PUBLISHABLE_KEY = (process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_rUCY1B342Vz00_SKiVZJeA_3NyZvQXn").trim();
 
+const NETWORK_FAILURE_PATTERN = /unknownhostexception|unable to resolve host|no address associated with hostname|enotfound|eai_again|getaddrinfo|network request failed|networkerror|failed to fetch|fetch failed|internet disconnected|err_internet_disconnected|network is unreachable|econnreset|econnrefused|etimedout|connection reset|connection refused|socketexception|timed out|timeout/i;
+
+export function isBackendNetworkError(error: unknown): boolean {
+  const value = error && typeof error === "object" ? error as Record<string, unknown> : {};
+  const cause = value.cause && typeof value.cause === "object" ? value.cause as Record<string, unknown> : {};
+  const message = [
+    error instanceof Error ? error.message : String(error ?? ""),
+    value.name, value.code, cause.name, cause.message, cause.code,
+  ].filter((part) => part !== undefined && part !== null).join(" ");
+  return NETWORK_FAILURE_PATTERN.test(message);
+}
+
 export function backendErrorMessage(error: unknown, fallback: string): string {
-  const message = error instanceof Error ? error.message : String(error ?? "");
-  if (/unknownhostexception|unable to resolve host|enotfound|eai_again|getaddrinfo|network request failed|failed to fetch|fetch failed/i.test(message)) {
-    return "Connection problem. Check your internet connection and try again.";
-  }
+  if (isBackendNetworkError(error)) return "Check your internet connection and try again later.";
+  const details = error && typeof error === "object" ? error as Record<string, unknown> : {};
+  const message = error instanceof Error ? error.message : typeof details.message === "string" ? details.message : String(error ?? "");
   return message.trim() || fallback;
 }
 const AUTH_REDIRECT_URL = "neighbourhoodhelp://auth/callback";
