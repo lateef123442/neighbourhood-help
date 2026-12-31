@@ -297,12 +297,12 @@ function LiveHelperWorkspaceScreen(props: {
         <View style={{ flex: 1 }}><Text style={styles.helperStatusTitle}>{work.availability_state === "busy" ? "You're at capacity" : "You're available"}</Text><Text style={styles.helperStatusSub}>{work.availability_state === "busy" ? "You have reached your active job limit. New offers resume when you have capacity." : "Your approved services and neighbourhood are active. Matching requests will appear here."}</Text></View>
       </View>
       <View style={styles.helperStats}>
-        <View><Text style={styles.helperStatValue}>{work.offers.length}</Text><Text style={styles.helperStatLabel}>Open offers</Text></View><View style={styles.statDivider} />
+        <View><Text style={styles.helperStatValue}>{work.offers.length}</Text><Text style={styles.helperStatLabel}>Available requests</Text></View><View style={styles.statDivider} />
         <View><Text style={styles.helperStatValue}>{work.jobs.length}</Text><Text style={styles.helperStatLabel}>Active jobs</Text></View>
       </View>
     </View>
     {showOffers ? <>
-      <SectionHeading title="New offers" />
+      <SectionHeading title="Available requests" />
       {work.offers.length ? work.offers.map((offer) => {
         const requestDetails = splitRequestDetails(offer.description);
         return <View key={offer.offer_id} style={styles.requestCard}>
@@ -332,7 +332,7 @@ function LiveHelperWorkspaceScreen(props: {
         </View>
         <Text style={styles.formFootnote}>The exact service address is shared only after both sides agree on the price and the job is assigned.</Text>
       </View>;
-      }) : <EmptyState icon="mail-open-outline" title="No open offers" detail="New requests will appear here only when they match your verified services and neighbourhood." />}
+      }) : <EmptyState icon="mail-open-outline" title="No available requests right now" detail="New nearby requests will appear here when your approved services, location and capacity match." />}
     </> : null}
     {showJobs ? <>
       <SectionHeading title="Assigned jobs" />
