@@ -928,7 +928,7 @@ function NativeApp() {
     }
   };
   useEffect(() => {
-    if (!loaded || state.mode !== "helper") return;
+    if (!loaded || state.mode !== "helper" || !currentAuthUserId) return;
     void refreshLiveHelperWork();
   }, [loaded, state.mode, currentAuthUserId]);
   useEffect(() => {

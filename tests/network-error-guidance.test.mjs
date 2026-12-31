@@ -29,6 +29,6 @@ test("helper connection failure is not presented as failed approval or account d
 });
 
 test("helper workspace uses one session loader instead of two parallel startup fetches", () => {
-  assert.match(app, /if \(!loaded \|\| state\.mode !== "helper"\) return;\s*void refreshLiveHelperWork\(\);/);
+  assert.match(app, /if \(!loaded \|\| state\.mode !== "helper" \|\| !currentAuthUserId\) return;\s*void refreshLiveHelperWork\(\);/);
   assert.doesNotMatch(app, /const load = async \(\) => \{\s*setHelperSessionStatus\("loading"\);\s*try \{\s*const profile = await getCurrentAuthProfile\(\);/);
 });
