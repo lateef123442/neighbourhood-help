@@ -85,25 +85,35 @@ Deno.serve(async (request: Request) => {
     }
     if (!chat || chatError) return json({ error: { code: "CHAT_UNAVAILABLE", message: "The conversation could not be opened." } },503);
 
-    // Show the customer's original budget as the first price card in the chat.
-    if (Number(serviceRequest.customer_budget_minor ?? 0) >= 10000) {
-      const { data: budgetCards } = await db.from("request_chat_messages")
-        .select("id,metadata").eq("chat_id",chat.id).eq("message_type","price_offer");
-      if (!(budgetCards ?? []).some((item: Record<string,any>) => item.metadata?.origin === "customer_budget")) {
-        await db.from("request_chat_messages").insert({
-          chat_id: chat.id, sender_id: serviceRequest.customer_id, message_type: "price_offer",
-          body: "Customer's opening budget", created_at: serviceRequest.created_at,
-          metadata: { origin: "customer_budget", sender_role: "customer", amount_minor: serviceRequest.customer_budget_minor,
-            currency: "NGN", round_no: 0, status: serviceRequest.agreed_price_minor != null ? "accepted" : "pending" },
-        });
-      }
+    // Read event history and negotiation proposals together. Earlier code made
+    // these checks as three serial round-trips every time a chat was opened.
+    const [existingEventsResult, proposalsResult] = await Promise.all([
+      db.from("request_chat_messages").select("id,message_type,proposal_id,metadata")
+        .eq("chat_id",chat.id).in("message_type",["price_offer","system"]),
+      db.from("request_price_proposals")
+        .select("id,sender_id,sender_role,amount_minor,currency,round_no,status,created_at")
+        .eq("request_offer_id",requestOfferId).order("round_no",{ascending:true}),
+    ]);
+    const existingEvents = existingEventsResult.data ?? [];
+
+    // Preserve the customer's opening budget as the first price card.
+    if (Number(serviceRequest.customer_budget_minor ?? 0) >= 10000
+      && !existingEvents.some((item: Record<string,any>) => item.metadata?.origin === "customer_budget")) {
+      await db.from("request_chat_messages").insert({
+        chat_id: chat.id, sender_id: serviceRequest.customer_id, message_type: "price_offer",
+        body: "Customer's opening budget", created_at: serviceRequest.created_at,
+        metadata: { origin: "customer_budget", sender_role: "customer", amount_minor: serviceRequest.customer_budget_minor,
+          currency: "NGN", round_no: 0, status: serviceRequest.agreed_price_minor != null ? "accepted" : "pending" },
+      });
     }
-    // Backfill later proposal history in case this chat was opened after negotiation began.
-    const { data: proposals } = await db.from("request_price_proposals")
-      .select("id,sender_id,sender_role,amount_minor,currency,round_no,status,created_at")
-      .eq("request_offer_id",requestOfferId).order("round_no",{ascending:true});
-    if (proposals?.length) {
-      const events = proposals.map((proposal: Record<string,any>) => ({
+
+    // Backfill only proposal events that are not already present.
+    const existingProposalIds = new Set((existingEvents as Array<Record<string,any>>)
+      .map((item) => item.proposal_id ?? item.metadata?.proposal_id).filter(Boolean));
+    const proposals = proposalsResult.data ?? [];
+    const missingProposalEvents = proposals.filter((proposal: Record<string,any>) => !existingProposalIds.has(proposal.id));
+    if (missingProposalEvents.length) {
+      const events = missingProposalEvents.map((proposal: Record<string,any>) => ({
         chat_id: chat!.id, sender_id: proposal.sender_id, message_type: "price_offer",
         body: proposal.sender_role === "helper" ? "Helper sent a price offer" : "Customer sent a counteroffer",
         proposal_id: proposal.id, created_at: proposal.created_at,
@@ -113,30 +123,47 @@ Deno.serve(async (request: Request) => {
       }));
       await db.from("request_chat_messages").upsert(events,{onConflict:"proposal_id",ignoreDuplicates:true});
     }
-    if (serviceRequest.agreed_price_minor != null) {
-      const { data: agreementEvents } = await db.from("request_chat_messages")
-        .select("id,metadata").eq("chat_id",chat.id).eq("message_type","system");
-      if (!(agreementEvents ?? []).some((item: Record<string,any>) => item.metadata?.event === "price_agreed")) {
-        await db.from("request_chat_messages").insert({
-          chat_id: chat.id, sender_id: null, message_type: "system",
-          body: "The customer and helper agreed on the service price.",
-          metadata: { event: "price_agreed", amount_minor: serviceRequest.agreed_price_minor,
-            currency: String(serviceRequest.agreed_currency ?? "NGN").trim() },
-        });
-      }
+
+    if (serviceRequest.agreed_price_minor != null
+      && !existingEvents.some((item: Record<string,any>) => item.metadata?.event === "price_agreed")) {
+      await db.from("request_chat_messages").insert({
+        chat_id: chat.id, sender_id: null, message_type: "system",
+        body: "The customer and helper agreed on the service price.",
+        metadata: { event: "price_agreed", amount_minor: serviceRequest.agreed_price_minor,
+          currency: String(serviceRequest.agreed_currency ?? "NGN").trim() },
+      });
     }
-    const { data: messages, error: messagesError } = await db.from("request_chat_messages")
-      .select("id,chat_id,sender_id,message_type,body,proposal_id,metadata,created_at")
-      .eq("chat_id",chat.id).order("created_at",{ascending:true}).limit(300);
-    if (messagesError) return json({ error: { code: "CHAT_HISTORY_UNAVAILABLE", message: "This conversation history could not be loaded." } },503);
+
+    // Load history and the other participant's display name in parallel.
+    const [messagesResult, counterpartName] = await Promise.all([
+      db.from("request_chat_messages")
+        .select("id,chat_id,sender_id,message_type,body,proposal_id,metadata,created_at")
+        .eq("chat_id",chat.id).order("created_at",{ascending:true}).limit(300),
+      profileName(isCustomer ? offer.helper_id : serviceRequest.customer_id, isCustomer ? "helper" : "customer"),
+    ]);
+    if (messagesResult.error) return json({ error: { code: "CHAT_HISTORY_UNAVAILABLE", message: "This conversation history could not be loaded." } },503);
+    const messages = messagesResult.data ?? [];
     const actorRole = isCustomer ? "customer" : "helper";
-    const counterpartName = await profileName(isCustomer ? offer.helper_id : serviceRequest.customer_id, isCustomer ? "helper" : "customer");
-    const summary = await chatSummary(chat,actorId);
+    const counterpartRole = isCustomer ? "helper" : "customer";
+    const latestMessage = messages[messages.length - 1] ?? null;
     const chatCanSend = activeRequest(serviceRequest.status) && !chat.closed_at
       && ((offer.status === "offered" && serviceRequest.status === "matching")
         || (offer.status === "accepted" && serviceRequest.status !== "matching"));
-    return json({ data: { chat: { ...summary, actor_role: actorRole, counterpart_name: counterpartName,
-      can_send: chatCanSend }, messages: messages ?? [] } });
+
+    // Build the response from data already loaded above. The previous
+    // chatSummary() call repeated request, latest-message, and profile queries.
+    const summary = {
+      chat_id: chat.id, request_id: chat.request_id, request_offer_id: chat.request_offer_id,
+      task_title: serviceRequest.task_title ?? "Service request", service_id: serviceRequest.service_id ?? "",
+      counterpart_name: counterpartName, counterpart_role: counterpartRole,
+      request_status: serviceRequest.status, agreed_price_minor: serviceRequest.agreed_price_minor ?? null,
+      agreed_currency: String(serviceRequest.agreed_currency ?? "NGN").trim(),
+      last_message: latestMessage?.body ?? "Start the conversation with your helper.",
+      last_message_type: latestMessage?.message_type ?? "system", last_message_at: latestMessage?.created_at ?? chat.created_at,
+      last_sender_id: latestMessage?.sender_id ?? null, created_at: chat.created_at,
+      actor_role: actorRole, can_send: chatCanSend,
+    };
+    return json({ data: { chat: summary, messages } });
   }
 
   let input: Record<string, unknown>;
