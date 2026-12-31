@@ -61,8 +61,28 @@ async function handleWebhook(request: Request) {
     }
     return json({ error: { code: "INVALID_WEBHOOK_SIGNATURE" } }, 401);
   }
-  let event: { event?: string; data?: { reference?: string } };
+  let event: { event?: string; data?: { reference?: string; id?: string | number; transfer_code?: string } };
   try { event = JSON.parse(raw); } catch { return json({ error: { code: "INVALID_WEBHOOK_PAYLOAD" } }, 400); }
+
+  if (["transfer.success", "transfer.failed", "transfer.reversed"].includes(event.event ?? "")) {
+    const reference = event.data?.reference;
+    if (typeof reference !== "string") return json({ error: { code: "INVALID_TRANSFER_WEBHOOK" } }, 400);
+    const digest = hex(await crypto.subtle.digest("SHA-256", encoder.encode(raw)));
+    const providerEventId = `${event.event}:${String(event.data?.id ?? reference)}`;
+    const { error } = await admin.rpc("record_helper_transfer_event", {
+      p_provider_event_id: providerEventId,
+      p_provider_reference: reference,
+      p_event_type: event.event,
+      p_payload_digest: digest,
+      p_transfer_code: typeof event.data?.transfer_code === "string" ? event.data.transfer_code : null,
+    });
+    if (error) {
+      console.error("Paystack transfer webhook settlement failed", error.message);
+      return json({ error: { code: "TRANSFER_WEBHOOK_SETTLEMENT_FAILED" } }, 503);
+    }
+    return json({ received: true });
+  }
+
   if (event.event !== "charge.success" || typeof event.data?.reference !== "string") return json({ received: true, ignored: true });
   const { data: intent, error } = await admin.from("payment_intents")
     .select("id,provider_reference,amount_minor,currency,status")
