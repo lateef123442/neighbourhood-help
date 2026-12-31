@@ -903,6 +903,60 @@ export async function verifyPaystackPayment(paymentIntentId: string): Promise<{ 
 }
 
 
+
+
+export interface HelperPayoutBank { name: string; code: string; }
+export interface HelperPayoutAccount {
+  bank_name: string;
+  account_name: string;
+  account_number_last4: string;
+  currency: string;
+}
+export interface HelperPayoutEarning {
+  request_id: string;
+  gross_minor: number;
+  fee_minor: number;
+  net_minor: number;
+  currency: string;
+  status: "pending" | "processing" | "paid" | "failed" | "reversed";
+  created_at: string;
+}
+export interface HelperPayoutWithdrawal {
+  id: string;
+  amount_minor: number;
+  currency: string;
+  status: "pending" | "processing" | "paid" | "failed" | "reversed";
+  provider_reference: string;
+  created_at: string;
+  updated_at: string;
+  paid_at: string | null;
+}
+export interface HelperPayoutWallet {
+  total_earned_minor: number;
+  available_minor: number;
+  pending_withdrawal_minor: number;
+  withdrawn_minor: number;
+  currency: string;
+  payout_account: HelperPayoutAccount | null;
+  recent_earnings: HelperPayoutEarning[];
+  recent_withdrawals: HelperPayoutWithdrawal[];
+}
+export async function getHelperPayoutWallet(): Promise<HelperPayoutWallet> {
+  return authenticatedFunctionFetch<HelperPayoutWallet>("neighbourhood-help-helper-payouts", "POST", { action: "wallet" });
+}
+export async function getHelperPayoutBanks(): Promise<{ banks: HelperPayoutBank[] }> {
+  return authenticatedFunctionFetch("neighbourhood-help-helper-payouts", "POST", { action: "banks" });
+}
+export async function resolveHelperPayoutBankAccount(accountNumber: string, bankCode: string): Promise<{ account_name: string; account_number_last4: string }> {
+  return authenticatedFunctionFetch("neighbourhood-help-helper-payouts", "POST", { action: "resolve_account", accountNumber, bankCode });
+}
+export async function saveHelperPayoutBankAccount(accountNumber: string, bankCode: string, bankName: string, confirmOwnership: boolean): Promise<{ saved: boolean; payout_account: HelperPayoutAccount }> {
+  return authenticatedFunctionFetch("neighbourhood-help-helper-payouts", "POST", { action: "save_account", accountNumber, bankCode, bankName, confirmOwnership });
+}
+export async function withdrawHelperPayout(): Promise<{ status: string; amount_minor?: number; currency?: string; reference?: string; message?: string }> {
+  return authenticatedFunctionFetch("neighbourhood-help-helper-payouts", "POST", { action: "withdraw" });
+}
+
 export interface SupportContact { phone_e164: string | null; }
 export async function getSupportContact(): Promise<SupportContact> { return readEndpoint<SupportContact>("support_contact"); }
 export interface AdminService { id: string; name: string; description: string; icon: string; active: boolean; updated_at?: string; }
