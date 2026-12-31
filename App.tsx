@@ -26,10 +26,10 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, LAUNCH_SERVICE_IDS, getLaunchServices, getLaunchServiceGroups, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, backendErrorMessage, signInCustomer, signInWithGoogle, signOutCustomer, signUpCustomer, requestPasswordReset, updateMyPassword, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, sendHelperLocationHeartbeat, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, getHelperAvailabilitySchedule, saveHelperAvailabilitySchedule, getMyCustomerWorkflows, getPublicHelperProfile, saveMyCustomerAddress, setMyCustomerAddressDefault, deleteMyCustomerAddress, updateMyCustomerProfile, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, getMyHelperSupport, createHelperSupportCase, sendHelperSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, backendErrorMessage, signInCustomer, signInWithGoogle, signOutCustomer, signUpCustomer, requestPasswordReset, updateMyPassword, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, sendHelperLocationHeartbeat, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, getHelperAvailabilitySchedule, saveHelperAvailabilitySchedule, getMyCustomerWorkflows, getPublicHelperProfile, saveMyCustomerAddress, setMyCustomerAddressDefault, deleteMyCustomerAddress, updateMyCustomerProfile, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, getMyHelperSupport, createHelperSupportCase, sendHelperSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getHelperPayoutWallet, getHelperPayoutBanks, resolveHelperPayoutBankAccount, saveHelperPayoutBankAccount, withdrawHelperPayout, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
-import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, RemotePriceNegotiation, RemoteRequestChat, RemoteRequestChatMessage, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemoteHelperSupportData, RemotePrivacyRequest, RemoteCustomerAddress, RemoteServiceArea, RemotePublicHelperProfile, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage } from "./src/native/api";
+import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, RemotePriceNegotiation, RemoteRequestChat, RemoteRequestChatMessage, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemoteHelperSupportData, RemotePrivacyRequest, RemoteCustomerAddress, RemoteServiceArea, RemotePublicHelperProfile, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage, HelperPayoutWallet, HelperPayoutBank } from "./src/native/api";
 
 let gpsPositionRequest: Promise<Location.LocationObject> | null = null;
 
@@ -3072,15 +3072,215 @@ This is the amount Neighbourhood Help will send to Paystack. Check it before con
 }
 
 function EarningsScreen({ onBack, onHelp, showBack = true }: { onBack: () => void; onHelp: () => void; showBack?: boolean }) {
+  const [wallet, setWallet] = useState<HelperPayoutWallet | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<"banks" | "verify" | "save" | "withdraw" | null>(null);
+  const [notice, setNotice] = useState("");
+  const [bankFormOpen, setBankFormOpen] = useState(false);
+  const [bankListOpen, setBankListOpen] = useState(false);
+  const [banks, setBanks] = useState<HelperPayoutBank[]>([]);
+  const [bankSearch, setBankSearch] = useState("");
+  const [selectedBank, setSelectedBank] = useState<HelperPayoutBank | null>(null);
+  const [accountNumber, setAccountNumber] = useState("");
+  const [verifiedAccountName, setVerifiedAccountName] = useState("");
+  const [confirmOwnership, setConfirmOwnership] = useState(false);
+
+  const money = (minor: number | null | undefined, currency = "NGN") => {
+    const amount = Number(minor ?? 0) / 100;
+    try { return new Intl.NumberFormat("en-NG", { style: "currency", currency }).format(amount); }
+    catch { return `${currency} ${amount.toFixed(2)}`; }
+  };
+
+  const loadWallet = async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const result = await getHelperPayoutWallet();
+      setWallet(result);
+      if (!silent) setNotice("");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Your earnings could not be loaded. Check your connection and try again.");
+    } finally { setLoading(false); }
+  };
+
+  useEffect(() => { void loadWallet(); }, []);
+
+  const openBankForm = async () => {
+    setBankFormOpen(true);
+    setNotice("");
+    if (banks.length) return;
+    setBusy("banks");
+    try {
+      const result = await getHelperPayoutBanks();
+      setBanks(result.banks);
+      if (!result.banks.length) setNotice("The bank list is unavailable right now. Please try again shortly.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "We could not load the bank list. Please try again.");
+    } finally { setBusy(null); }
+  };
+
+  const verifyBankAccount = async () => {
+    if (!selectedBank || !/^\d{10}$/.test(accountNumber.trim())) {
+      setNotice("Choose your bank and enter the 10-digit account number.");
+      return;
+    }
+    setBusy("verify"); setNotice(""); setVerifiedAccountName(""); setConfirmOwnership(false);
+    try {
+      const result = await resolveHelperPayoutBankAccount(accountNumber.trim(), selectedBank.code);
+      setVerifiedAccountName(result.account_name);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "We could not verify this account. Check the bank and account number.");
+    } finally { setBusy(null); }
+  };
+
+  const saveBankAccount = async () => {
+    if (!selectedBank || !verifiedAccountName || !confirmOwnership) {
+      setNotice("Verify the account name and confirm that the account belongs to you.");
+      return;
+    }
+    setBusy("save"); setNotice("");
+    try {
+      await saveHelperPayoutBankAccount(accountNumber.trim(), selectedBank.code, selectedBank.name, true);
+      setBankFormOpen(false); setAccountNumber(""); setSelectedBank(null); setVerifiedAccountName(""); setConfirmOwnership(false);
+      await loadWallet(true);
+      setNotice("Your verified bank account has been saved for withdrawals.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Your bank account could not be saved. Please try again.");
+    } finally { setBusy(null); }
+  };
+
+  const beginWithdrawal = () => {
+    if (!wallet?.payout_account || wallet.available_minor <= 0 || wallet.pending_withdrawal_minor > 0 || busy) return;
+    const amount = money(wallet.available_minor, wallet.currency);
+    Alert.alert("Confirm withdrawal", `Withdraw ${amount} to ${wallet.payout_account.bank_name}, account ending ${wallet.payout_account.account_number_last4}?`, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Withdraw", onPress: () => { void (async () => {
+        setBusy("withdraw"); setNotice("");
+        try {
+          const result = await withdrawHelperPayout();
+          await loadWallet(true);
+          setNotice(result.message ?? "Your withdrawal request has been sent to Paystack.");
+        } catch (error) {
+          await loadWallet(true);
+          setNotice(error instanceof Error ? error.message : "Your withdrawal could not be started. Please try again.");
+        } finally { setBusy(null); }
+      })(); } },
+    ]);
+  };
+
+  const filteredBanks = banks.filter((bank) => `${bank.name} ${bank.code}`.toLowerCase().includes(bankSearch.trim().toLowerCase()));
+  const account = wallet?.payout_account ?? null;
+  const canWithdraw = Boolean(account && wallet && wallet.available_minor > 0 && wallet.pending_withdrawal_minor === 0);
+
   return <View style={styles.flex}>
     {showBack ? <BackHeader title="Earnings & payouts" onBack={onBack} /> : null}
-    <ScrollView contentContainerStyle={showBack ? styles.subPageContent : styles.scrollContent}>
-      {!showBack ? <ScreenHeading title="Earnings" subtitle="Payout is not connected yet. Your earnings breakdown will appear here after payout setup is enabled." /> : null}
-      <View style={styles.placeholderHero}><View style={styles.placeholderIcon}><Ionicons name="wallet-outline" size={25} color={C.primary} /></View><Text style={styles.placeholderTitle}>Payout is not connected yet.</Text><Text style={styles.placeholderSub}>Helpers cannot receive or withdraw earnings through Neighbourhood Help yet. The payout provider and verified helper payout-account process are not connected. Earnings totals, platform fees, available balances and payout dates will appear here after payout setup is completed.</Text></View>
-      <Text style={styles.opsSectionTitle}>What will appear here later</Text>
-      {["A breakdown of completed and eligible jobs.", "Clear earnings, platform fees and adjustments.", "Verified payout account and payment status.", "Payout history, receipts and support for payment issues."].map((item) => <View key={item} style={styles.futureListRow}><Ionicons name="checkmark-circle-outline" size={17} color={C.primary} /><Text style={styles.futureListText}>{item}</Text></View>)}
-      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>The demo helper's completed-job count and rating are sample profile data, not an earnings record.</Text></View>
+    <ScrollView contentContainerStyle={showBack ? styles.subPageContent : styles.scrollContent} keyboardShouldPersistTaps="handled">
+      {!showBack ? <ScreenHeading title="Earnings" subtitle="Track what you have earned and withdraw available money to your bank account." /> : null}
+      <View style={[styles.placeholderHero, { alignItems: "flex-start", marginBottom: 13 }]}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <View style={styles.placeholderIcon}><Ionicons name="wallet-outline" size={24} color={C.primary} /></View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.placeholderTitle}>Your helper wallet</Text>
+            <Text style={styles.placeholderSub}>Only completed jobs with confirmed customer payments count as earnings.</Text>
+          </View>
+        </View>
+      </View>
+
+      {loading && !wallet ? <View style={styles.loadingStage}><ActivityIndicator color={C.primary} /><Text style={styles.cardSub}>Loading your earnings…</Text></View> : null}
+      {wallet ? <>
+        <View style={[styles.detailCard, { borderColor: C.primary, gap: 5 }]}>
+          <Text style={styles.smallMuted}>AVAILABLE TO WITHDRAW</Text>
+          <Text style={{ color: C.ink, fontSize: 31, fontWeight: "900", letterSpacing: -0.7 }}>{money(wallet.available_minor, wallet.currency)}</Text>
+          <Text style={styles.cardSub}>This is your confirmed helper balance that is not already in a withdrawal.</Text>
+          <AppButton label={busy === "withdraw" ? "Sending withdrawal…" : wallet.available_minor > 0 ? `Withdraw ${money(wallet.available_minor, wallet.currency)}` : "No available balance yet"} icon="arrow-up-circle-outline" loading={busy === "withdraw"} disabled={!canWithdraw || busy !== null} onPress={beginWithdrawal} />
+          {wallet.pending_withdrawal_minor > 0 ? <Text style={styles.formFootnote}>A withdrawal is still processing. Your reserved amount will return to available balance if Paystack cannot complete it.</Text> : null}
+        </View>
+
+        <View style={styles.opsMetricGrid}>
+          <View style={styles.opsMetricCard}><Text style={styles.opsMetricValue}>{money(wallet.total_earned_minor, wallet.currency)}</Text><Text style={styles.opsMetricLabel}>Total earned</Text></View>
+          <View style={styles.opsMetricCard}><Text style={styles.opsMetricValue}>{money(wallet.pending_withdrawal_minor, wallet.currency)}</Text><Text style={styles.opsMetricLabel}>Processing</Text></View>
+          <View style={styles.opsMetricCard}><Text style={styles.opsMetricValue}>{money(wallet.withdrawn_minor, wallet.currency)}</Text><Text style={styles.opsMetricLabel}>Withdrawn</Text></View>
+        </View>
+
+        <View style={styles.detailCard}>
+          <View style={styles.sectionHeading}>
+            <Text style={styles.sectionTitle}>Bank account</Text>
+            <Pressable onPress={() => { void openBankForm(); }}><Text style={styles.sectionAction}>{account ? "Change" : "Add account"}</Text></Pressable>
+          </View>
+          {account ? <View style={{ flexDirection: "row", alignItems: "center", gap: 11 }}>
+            <View style={styles.placeholderIcon}><Ionicons name="business-outline" size={21} color={C.primary} /></View>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={styles.rowTitle}>{account.bank_name}</Text>
+              <Text style={styles.rowSub}>{account.account_name}</Text>
+              <Text style={styles.smallMuted}>Account ending {account.account_number_last4}</Text>
+            </View>
+            <Ionicons name="checkmark-circle" size={20} color={C.primary} />
+          </View> : <>
+            <Text style={styles.cardSub}>Add a verified Nigerian bank account to receive your withdrawals.</Text>
+            <AppButton label="Add bank account" icon="add-circle-outline" onPress={() => { void openBankForm(); }} disabled={busy !== null} />
+          </>}
+        </View>
+
+        {bankFormOpen ? <View style={styles.detailCard}>
+          <Text style={styles.sectionTitle}>Set up bank withdrawals</Text>
+          <Text style={styles.cardSub}>Choose your bank and verify the account name before saving. Your full account number is sent securely to Paystack and is not stored in this app's payout table.</Text>
+          <Text style={styles.opsCardTitle}>Bank</Text>
+          <Pressable style={styles.locationAction} onPress={() => setBankListOpen((value) => !value)}>
+            <Ionicons name="business-outline" size={17} color={C.primary} />
+            <Text style={styles.locationActionText}>{selectedBank?.name ?? "Choose your bank"}</Text>
+            <Ionicons name="chevron-down" size={17} color={C.primary} />
+          </Pressable>
+          {bankListOpen ? <View style={{ borderWidth: 1, borderColor: C.line, borderRadius: 13, padding: 8, marginBottom: 10 }}>
+            <NativeTextInput value={bankSearch} onChangeText={setBankSearch} placeholder="Search banks" placeholderTextColor={C.subtle} style={styles.textInput} />
+            <ScrollView nestedScrollEnabled style={{ maxHeight: 190 }} keyboardShouldPersistTaps="handled">
+              {filteredBanks.map((bank) => <Pressable key={bank.code} onPress={() => { setSelectedBank(bank); setBankListOpen(false); setVerifiedAccountName(""); setConfirmOwnership(false); }} style={{ paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: C.line }}>
+                <Text style={styles.rowTitle}>{bank.name}</Text><Text style={styles.smallMuted}>{bank.code}</Text>
+              </Pressable>)}
+              {!filteredBanks.length ? <Text style={styles.cardSub}>No matching bank found.</Text> : null}
+            </ScrollView>
+          </View> : null}
+          <Text style={styles.opsCardTitle}>10-digit account number</Text>
+          <NativeTextInput value={accountNumber} onChangeText={(value) => { setAccountNumber(value.replace(/\D/g, "").slice(0, 10)); setVerifiedAccountName(""); setConfirmOwnership(false); }} keyboardType="number-pad" maxLength={10} placeholder="Enter account number" placeholderTextColor={C.subtle} style={styles.textInput} />
+          <AppButton label={busy === "verify" ? "Verifying account…" : "Verify account name"} icon="shield-checkmark-outline" loading={busy === "verify"} disabled={busy !== null || !selectedBank || accountNumber.length !== 10} onPress={() => { void verifyBankAccount(); }} />
+          {verifiedAccountName ? <View style={styles.noticeBox}>
+            <Ionicons name="checkmark-circle" size={18} color={C.primary} />
+            <View style={{ flex: 1, gap: 5 }}>
+              <Text style={styles.noticeText}>Verified account name</Text>
+              <Text style={styles.rowTitle}>{verifiedAccountName}</Text>
+            </View>
+          </View> : null}
+          {verifiedAccountName ? <Pressable onPress={() => setConfirmOwnership((value) => !value)} style={{ flexDirection: "row", alignItems: "center", gap: 9, paddingVertical: 12 }}>
+            <Ionicons name={confirmOwnership ? "checkbox" : "square-outline"} size={21} color={C.primary} />
+            <Text style={styles.cardSub}>I confirm this bank account belongs to me and is where I want to receive my earnings.</Text>
+          </Pressable> : null}
+          <AppButton label={busy === "save" ? "Saving bank account…" : "Save bank account"} icon="checkmark-circle-outline" loading={busy === "save"} disabled={busy !== null || !verifiedAccountName || !confirmOwnership} onPress={() => { void saveBankAccount(); }} />
+          <AppButton label="Cancel" variant="secondary" disabled={busy !== null} onPress={() => { setBankFormOpen(false); setBankListOpen(false); setNotice(""); }} />
+        </View> : null}
+
+        <Text style={styles.opsSectionTitle}>Recent earnings</Text>
+        {wallet.recent_earnings.length ? wallet.recent_earnings.map((item) => <View key={item.request_id} style={styles.futureListRow}>
+          <Ionicons name="briefcase-outline" size={17} color={C.primary} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.rowTitle}>Completed service</Text>
+            <Text style={styles.smallMuted}>{new Date(item.created_at).toLocaleDateString()} · {item.status === "pending" ? "Available" : item.status === "processing" ? "In withdrawal" : item.status === "paid" ? "Withdrawn" : item.status}</Text>
+          </View>
+          <Text style={styles.rowTitle}>{money(item.net_minor, item.currency)}</Text>
+        </View>) : <Text style={styles.cardSub}>Your confirmed job earnings will appear here after a customer payment is verified.</Text>}
+
+        <Text style={[styles.opsSectionTitle, { marginTop: 20 }]}>Withdrawal history</Text>
+        {wallet.recent_withdrawals.length ? wallet.recent_withdrawals.map((item) => <View key={item.id} style={styles.futureListRow}>
+          <Ionicons name={item.status === "paid" ? "checkmark-circle-outline" : "time-outline"} size={17} color={C.primary} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.rowTitle}>{item.status === "paid" ? "Paid to bank" : item.status === "processing" ? "Processing with Paystack" : item.status === "reversed" ? "Transfer reversed" : "Transfer not completed"}</Text>
+            <Text style={styles.smallMuted}>{new Date(item.created_at).toLocaleString()} · Ref {item.provider_reference.slice(0, 12)}</Text>
+          </View>
+          <Text style={styles.rowTitle}>{money(item.amount_minor, item.currency)}</Text>
+        </View>) : <Text style={styles.cardSub}>Your withdrawals will appear here.</Text>}
+      </> : null}
+
+      {notice ? <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>{notice}</Text></View> : null}
+      <AppButton label="Refresh earnings" icon="refresh-outline" variant="secondary" disabled={loading || busy !== null} onPress={() => { void loadWallet(); }} />
       <AppButton label="Visit Help Centre" variant="secondary" icon="help-circle-outline" onPress={onHelp} />
+      <Text style={styles.formFootnote}>Withdrawals are sent through Paystack and remain pending until Paystack confirms their final status. Transfers also depend on Neighbourhood Help's Paystack transfer access and available Paystack balance.</Text>
     </ScrollView>
   </View>;
 }
