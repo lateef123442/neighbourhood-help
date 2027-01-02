@@ -13,7 +13,7 @@ test("gate and flat details are optional customer request instructions", () => {
 
 test("helpers see access instructions on matching offers and assigned jobs", () => {
   assert.match(app, /function splitRequestDetails\(description: string\)/);
-  assert.match(app, /work\.offers\.length \? work\.offers\.map\(\(offer\) => \{[\s\S]*?splitRequestDetails\(offer\.description\)/);
+  assert.match(app, /orderedOffers\.length \? orderedOffers\.map\(\(offer\) => \{[\s\S]*?splitRequestDetails\(offer\.description\)/);
   assert.match(app, /ACCESS INSTRUCTIONS[\s\S]*requestDetails\.accessDetails/);
   assert.match(app, /const requestDetails = splitRequestDetails\(job\.description\)/);
 });
