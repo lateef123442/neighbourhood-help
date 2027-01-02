@@ -6,7 +6,7 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf
 const app = read("App.tsx");
 const api = read("src/native/api.ts");
 const edge = read("supabase/functions/neighbourhood-help-helper-applications/index.ts");
-const migration = read("supabase/migrations/20270102120000_helper_self_service_profile_updates.sql");
+const migration = read("supabase/migrations/20270102115614_helper_self_service_profile_updates.sql");
 
 test("approved helper edit screen is initialized from the approved remote profile", () => {
   assert.match(app, /helperProfileForEditing: Helper = isApprovedHelperProfile/);
