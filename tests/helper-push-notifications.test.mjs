@@ -8,6 +8,7 @@ const migration = readFileSync(new URL("../supabase/migrations/20270102133800_ba
 test("background offer notifications deep-link to the matching helper request", () => {
   assert.match(app, /addNotificationResponseReceivedListener\(handlePushResponse\)/);
   assert.match(app, /getLastNotificationResponseAsync\(\)/);
+  assert.match(app, /clearLastNotificationResponseAsync\(\)/);
   assert.match(app, /data\.kind !== "request\.offers_created"/);
   assert.match(app, /data\.requestId/);
   assert.match(app, /setView\("jobs"\)/);

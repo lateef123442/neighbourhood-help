@@ -904,6 +904,9 @@ function NativeApp() {
       const responseKey = response.notification.request.identifier || `${String(data.kind ?? "notification")}:${String(data.requestId ?? "")}`;
       if (handledPushResponseRef.current === responseKey) return;
       handledPushResponseRef.current = responseKey;
+      void Notifications.clearLastNotificationResponseAsync().catch((error) => {
+        console.warn("The handled push response could not be cleared", error);
+      });
       if (data.kind !== "request.offers_created" || typeof data.requestId !== "string") {
         setView("notifications");
         return;
