@@ -260,6 +260,7 @@ function LiveHelperWorkspaceScreen(props: {
   section: "all" | "offers" | "jobs";
   work: RemoteHelperWork;
   helperName?: string;
+  focusRequestId?: string | null;
   onRefresh: () => void;
   onRespond: (offerId: string, accept: boolean) => Promise<void>;
   onOpenChat: (offerId: string) => void;
@@ -278,6 +279,9 @@ function LiveHelperWorkspaceScreen(props: {
     finally { pendingActionRef.current = false; setPendingAction(null); }
   };
   const { work, section } = props;
+  const orderedOffers = props.focusRequestId
+    ? [...work.offers].sort((a, b) => Number(b.request_id === props.focusRequestId) - Number(a.request_id === props.focusRequestId))
+    : work.offers;
   const showOffers = section !== "jobs";
   const showJobs = section !== "offers";
   const nextStage = (status: RemoteHelperJob["status"]): HelperJobStage | null => {
@@ -303,10 +307,12 @@ function LiveHelperWorkspaceScreen(props: {
     </View>
     {showOffers ? <>
       <SectionHeading title="Available requests" />
-      {work.offers.length ? work.offers.map((offer) => {
+      {orderedOffers.length ? orderedOffers.map((offer) => {
         const requestDetails = splitRequestDetails(offer.description);
-        return <View key={offer.offer_id} style={styles.requestCard}>
-        <View style={styles.requestCardTop}><ServiceIcon service={serviceFor(offer.service_id)} size={21} /><Text style={styles.smallMuted}>Expires {new Date(offer.expires_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</Text></View>
+        const isFocusedOffer = offer.request_id === props.focusRequestId;
+        return <View key={offer.offer_id} style={[styles.requestCard, isFocusedOffer && { borderColor: C.primary, borderWidth: 2 }]}>
+        <View style={styles.requestCardTop}><ServiceIcon service={serviceFor(offer.service_id)} size={21} /><Text style={styles.smallMuted}>Expires {new Date(offer.expires_at).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" })}</Text></View>
+        {isFocusedOffer ? <Text style={{ color: C.primary, fontSize: 10, fontWeight: "800", letterSpacing: 0.7 }}>OPENED FROM NOTIFICATION</Text> : null}
         <Text style={styles.cardTitle}>{offer.task_title}</Text><Text style={styles.cardSub}>{offerLabel(offer)}</Text>{requestDetails.serviceDetails ? <Text style={styles.cardSub}>{requestDetails.serviceDetails}</Text> : null}
         {requestDetails.accessDetails ? <View style={{ marginTop: 10, padding: 12, borderRadius: 14, backgroundColor: C.primarySoft, gap: 5 }}>
           <Text style={styles.smallMuted}>ACCESS INSTRUCTIONS</Text>
@@ -494,6 +500,7 @@ function NativeApp() {
   const [catalogueCategory, setCatalogueCategory] = useState<"All" | "Home" | "Repairs" | "Errands">("All");
   const [routineHintDismissed, setRoutineHintDismissed] = useState(false);
   const [remoteHelperWork, setRemoteHelperWork] = useState<RemoteHelperWork | null>(null);
+  const [focusedHelperOfferRequestId, setFocusedHelperOfferRequestId] = useState<string | null>(null);
   const [priceNegotiations, setPriceNegotiations] = useState<Record<string, RemotePriceNegotiation>>({});
   const [priceNegotiationLoading, setPriceNegotiationLoading] = useState(false);
   const [requestChats, setRequestChats] = useState<RemoteRequestChat[]>([]);
@@ -522,6 +529,7 @@ function NativeApp() {
   const [customerServiceAreas, setCustomerServiceAreas] = useState<RemoteServiceArea[]>([]);
   const [notificationsLoading, setNotificationsLoading] = useState(false);
   const expoPushTokenRef = useRef<string | null>(null);
+  const handledPushResponseRef = useRef<string | null>(null);
   const startupGpsPromptRef = useRef(false);
 
   useEffect(() => {
@@ -890,9 +898,61 @@ function NativeApp() {
   useEffect(() => {
     if (!loaded) return;
     let mounted = true;
-    const responseSubscription = Notifications.addNotificationResponseReceivedListener(() => {
-      if (mounted) setView("notifications");
-    });
+    const handlePushResponse = (response: Notifications.NotificationResponse) => {
+      if (!mounted) return;
+      const data = response.notification.request.content.data as Record<string, unknown>;
+      const responseKey = response.notification.request.identifier || `${String(data.kind ?? "notification")}:${String(data.requestId ?? "")}`;
+      if (handledPushResponseRef.current === responseKey) return;
+      handledPushResponseRef.current = responseKey;
+      if (data.kind !== "request.offers_created" || typeof data.requestId !== "string") {
+        setView("notifications");
+        return;
+      }
+      const requestId = data.requestId;
+      void (async () => {
+        let locationMessage = "";
+        try {
+          // The matcher can use a recent last-known position while the app is
+          // backgrounded. Refresh the device position when the helper taps the
+          // alert so acceptance still uses a fresh, server-validated location.
+          const position = await requestDeviceGpsPosition();
+          await sendHelperLocationHeartbeat({
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+          });
+        } catch (error) {
+          locationMessage = backendErrorMessage(error, "Turn on GPS and allow location access to confirm that this request is still near you.");
+        }
+        try {
+          const work = await getHelperWork();
+          if (!mounted) return;
+          const matchingOffer = work.offers.find((offer) => offer.request_id === requestId);
+          setRemoteHelperWork(work);
+          setHelperSessionStatus("ready");
+          setHelperSessionMessage("");
+          setState((previous) => ({ ...previous, mode: "helper", entryCompleted: true, hasLocalCustomerProfile: true }));
+          setFocusedHelperOfferRequestId(matchingOffer ? requestId : null);
+          setReturnTab("jobs");
+          setView("jobs");
+          if (!matchingOffer) {
+            Alert.alert("Offer no longer available", "This request may have been accepted by another helper, cancelled by the customer or reached its 24-hour expiry.");
+          } else if (locationMessage) {
+            Alert.alert("Refresh your location", locationMessage, [
+              { text: "Not now", style: "cancel" },
+              { text: "Turn on GPS", onPress: openPhoneLocationSettings },
+            ]);
+          }
+        } catch (error) {
+          if (!mounted) return;
+          setView("notifications");
+          Alert.alert("Offer could not be opened", backendErrorMessage(error, "Sign in with your approved helper account and try again."));
+        }
+      })();
+    };
+    const responseSubscription = Notifications.addNotificationResponseReceivedListener(handlePushResponse);
+    void Notifications.getLastNotificationResponseAsync().then((response) => {
+      if (response) handlePushResponse(response);
+    }).catch((error) => console.warn("The last push notification response could not be read", error));
     const registerDevice = async () => {
       if (Platform.OS !== "android" && Platform.OS !== "ios") return;
       try {
@@ -2420,7 +2480,7 @@ function NativeApp() {
   const helperHome = () => {
     if (helperSessionStatus === "loading" || helperSessionStatus === "unknown") return helperLoadingScreen("Helper workspace");
     if (helperSessionStatus === "offline") return helperConnectionProblem("Helper workspace");
-    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" helperName={displayPersonName(state.helperApplication?.fullName || state.customerName)} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onRespond={handleHelperOffer} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
+    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" helperName={displayPersonName(state.helperApplication?.fullName || state.customerName)} work={remoteHelperWork} focusRequestId={focusedHelperOfferRequestId} onRefresh={() => { void refreshLiveHelperWork(); }} onRespond={handleHelperOffer} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
     if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="Helper workspace" onBack={goBack} /><View style={styles.subPageContent}><View style={styles.infoStrip}><Ionicons name="shield-checkmark-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>Live helper access is available after an admin approves your NIN-card image and helper application.</Text></View><Text style={styles.formTitle}>Not ready for live jobs yet</Text><Text style={styles.formSubtitle}>{helperSessionMessage || "Your helper account has not passed all required checks."}</Text><AppButton label="Check again" icon="refresh-outline" onPress={() => { void refreshLiveHelperWork(); }} /><AppButton label="View helper application" variant="secondary" onPress={() => setView(state.helperApplication ? "application-status" : "helper-application-edit")} /></View></View>;
     const jobs = state.requests.filter((item) => item.helperId === currentHelper.id && !["completed", "cancelled"].includes(item.status));
     return (
@@ -2452,7 +2512,7 @@ function NativeApp() {
   const helperRequests = () => {
     if (helperSessionStatus === "loading" || helperSessionStatus === "unknown") return helperLoadingScreen("Available requests");
     if (helperSessionStatus === "offline") return helperConnectionProblem("Available requests");
-    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="offers" helperName={displayPersonName(state.helperApplication?.fullName || state.customerName)} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onRespond={handleHelperOffer} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
+    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="offers" helperName={displayPersonName(state.helperApplication?.fullName || state.customerName)} work={remoteHelperWork} focusRequestId={focusedHelperOfferRequestId} onRefresh={() => { void refreshLiveHelperWork(); }} onRespond={handleHelperOffer} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
     if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="Available requests" onBack={goBack} /><View style={styles.subPageContent}><Text style={styles.formTitle}>Live offers unavailable</Text><Text style={styles.formSubtitle}>{helperSessionMessage}</Text><AppButton label="Refresh eligibility" onPress={() => { void refreshLiveHelperWork(); }} /></View></View>;
     return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
       <View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>DEMO PREVIEW · These sample requests are stored on this device. They are not live customer assignments.</Text></View>
@@ -2464,7 +2524,7 @@ function NativeApp() {
   const helperJobs = () => {
     if (helperSessionStatus === "loading" || helperSessionStatus === "unknown") return helperLoadingScreen("My jobs");
     if (helperSessionStatus === "offline") return helperConnectionProblem("My jobs");
-    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" helperName={displayPersonName(state.helperApplication?.fullName || state.customerName)} work={remoteHelperWork} onRefresh={() => { void refreshLiveHelperWork(); }} onRespond={handleHelperOffer} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
+    if (helperSessionStatus === "ready" && remoteHelperWork) return <LiveHelperWorkspaceScreen section="all" helperName={displayPersonName(state.helperApplication?.fullName || state.customerName)} work={remoteHelperWork} focusRequestId={focusedHelperOfferRequestId} onRefresh={() => { void refreshLiveHelperWork(); }} onRespond={handleHelperOffer} onOpenChat={(offerId) => { void openRequestChat(offerId); }} onAdvance={handleHelperAdvance} onConfirm={handleHelperCompletion} />;
     if (helperSessionStatus === "blocked") return <View style={styles.flex}><BackHeader title="My jobs" onBack={goBack} /><View style={styles.subPageContent}><Text style={styles.formTitle}>Live jobs unavailable</Text><Text style={styles.formSubtitle}>{helperSessionMessage}</Text><AppButton label="Refresh eligibility" onPress={() => { void refreshLiveHelperWork(); }} /></View></View>;
     const jobs = state.requests.filter((item) => item.helperId === currentHelper.id && item.status !== "cancelled");
     return <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}><View style={styles.infoStrip}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.infoStripText}>DEMO PREVIEW · Sample offers and jobs are stored only on this device.</Text></View><ScreenHeading title="Jobs" subtitle="Incoming requests and work you've accepted." /><SectionHeading title="New requests" />{!state.helperOnline ? <EmptyState icon="pause-circle-outline" title="You're offline" detail="Turn your status on from the Home tab." /> : eligibleRequests.length ? eligibleRequests.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="search-outline" title="No new requests" detail="Matching offers appear when your services and area fit." />}<SectionHeading title="Active jobs" />{jobs.length ? jobs.map((request) => <HelperRequestCard key={request.id} request={request} onPress={() => openDetail(request, "jobs")} />) : <EmptyState icon="briefcase-outline" title="No active jobs" detail="Accepted requests will appear here." />}<SectionHeading title="Customer messages" action="View all" onAction={() => setView("inbox")} /><RequestChatsList chats={requestChats} loading={requestChatsLoading} onRefresh={() => { void refreshRequestChats(); }} onOpen={(offerId) => { void openRequestChat(offerId); }} /></ScrollView>;
@@ -2544,7 +2604,7 @@ function NativeApp() {
         <MenuRow icon="location-outline" title="Service areas" detail={isLiveApproved ? (state.helperApplication?.areas.join(", ") || "Approved areas") : currentHelper.areas.join(", ")} onPress={() => { setReturnTab("you"); setView("helper-profile-edit"); }} />
         <MenuRow icon="notifications-outline" title="Notifications" detail="Matching offers and active job updates" onPress={() => { setReturnTab("you"); setView("notifications"); }} />
         <MenuRow icon="calendar-outline" title="Working hours" detail={state.helperAvailabilitySchedule.days.length ? state.helperAvailabilitySchedule.days.map((day) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day]).join(" · ") + " · " + state.helperAvailabilitySchedule.startTime + "–" + state.helperAvailabilitySchedule.endTime : "No working days selected"} onPress={() => { setReturnTab("you"); setView("helper-schedule"); }} />
-        <MenuRow icon="wallet-outline" title="Earnings & payouts" detail="Payout is not connected yet" onPress={() => setView("earnings")} />
+        <MenuRow icon="wallet-outline" title="Earnings & payouts" detail="Manage earnings, bank details and withdrawals" onPress={() => setView("earnings")} />
         <MenuRow icon="help-circle-outline" title="Help Centre" detail="Helper guidance and common questions" onPress={() => { setReturnTab("you"); setView("help-centre"); }} />
         <MenuRow icon="shield-checkmark-outline" title="Trust and safety" detail="Location, customer privacy and job completion" onPress={() => { setReturnTab("you"); setView("trust-safety"); }} />
         <MenuRow icon="lock-closed-outline" title="Data & privacy" detail="What stays on this device and how to clear it" onPress={() => { setReturnTab("you"); setView("privacy-data"); }} />
@@ -2874,7 +2934,7 @@ function HelpCentreScreen({ mode, cases, onBack, onContact, onCall, onOpenCase }
     { category: "Helpers & safety", q: "Does submitting an application make me approved?", a: "No. Your application and identity images are sent to an admin for review. You cannot receive real jobs until an admin approves your application." },
     { category: "My account", q: "Can I control when I work?", a: "Use the availability switch to go online or offline. Your approved services, verification state and current job capacity are checked before matching offers are sent." },
     { category: "My account", q: "How do I progress an accepted job?", a: "Use the job actions to mark that you are heading out, start work and mark the work ready for customer confirmation. The customer then checks the service and provides the private completion code." },
-    { category: "Payments", q: "When will I receive my earnings?", a: "Payout is not connected yet. Helpers cannot receive or withdraw earnings through Neighbourhood Help until the payout provider, payout schedule, platform fee and verified payout-account process are configured." },
+    { category: "Payments", q: "When will I receive my earnings?", a: "Your wallet is credited only after Paystack confirms a completed customer payment. Add and verify a Nigerian bank account, then withdraw your available balance. Transfers require active Paystack transfer access and sufficient business balance." },
     { category: "Helpers & safety", q: "Can the customer see my location?", a: "Only when you choose to share it for an active job and the operating system grants foreground location access. Stop sharing from the job screen when you are done." },
   ];
   const faq = mode === "customer" ? customerFaq : helperFaq;
@@ -2908,7 +2968,7 @@ function HelpCentreScreen({ mode, cases, onBack, onContact, onCall, onOpenCase }
       {liveSupportCases.length ? <View style={{ marginTop: 16, gap: 9 }}><Text style={styles.opsSectionTitle}>Your support requests</Text>{liveSupportCases.map((item) => <Pressable key={item.id} accessibilityRole="button" onPress={() => onOpenCase(item.id)} style={{ backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, borderRadius: 16, padding: 14, gap: 6 }}><View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}><Text style={{ color: C.ink, fontSize: 14, fontWeight: "700", flex: 1 }}>{item.category.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase())}</Text><View style={{ borderRadius: 20, paddingHorizontal: 9, paddingVertical: 4, backgroundColor: item.status === "closed" ? C.surfaceMuted : C.primarySoft }}><Text style={{ color: item.status === "closed" ? C.secondary : C.primary, fontSize: 11, fontWeight: "700", textTransform: "capitalize" }}>{item.status}</Text></View></View><Text style={{ color: C.secondary, fontSize: 12 }}>Opened {new Date(item.createdAt).toLocaleDateString("en-NG")} · Tap to view conversation</Text></Pressable>)}</View> : null}
       <AppButton label="Call official support" icon="call-outline" variant="secondary" onPress={onCall} />
       <AppButton label="Message support" icon="chatbubble-ellipses-outline" onPress={onContact} />
-      <Text style={styles.formFootnote}>Payment is not requested until the service is completed and you confirm it. SMS and Google sign-in require their provider setup. Helper payouts are not connected yet.</Text>
+      <Text style={styles.formFootnote}>Payment is not requested until the service is completed and you confirm it. SMS and Google sign-in require their provider setup. Helper earnings are credited after Paystack confirms the customer payment. Withdrawals require a verified bank account and active Paystack transfer access.</Text>
     </ScrollView>
   </View>;
 }
@@ -3803,7 +3863,7 @@ function TrustSafetyScreen({ onBack, onContactSupport, onCallSupport }: { onBack
       <SafetyTip icon="key-outline" title="Protect your completion code" detail="The code belongs to the customer. Share it only after the work is finished and you have checked it. A helper should never ask for it before starting or while work is still in progress." />
       <SafetyTip icon="location-outline" title="You control location sharing" detail="Location permission is requested when an active job needs it. Sharing is controlled from the job screen and should be stopped when it is no longer needed." />
       <SafetyTip icon="lock-closed-outline" title="Keep private information private" detail="Never share your password, sign-in code or private completion code. Identity evidence is uploaded through the private verification flow; a submitted document is not the same as an approved helper account." />
-      <View style={styles.safetyWarning}><Ionicons name="alert-circle-outline" size={19} color={C.amber} /><Text style={styles.safetyWarningText}>Payouts are not connected yet. SMS and email also require production configuration. For immediate danger, contact local emergency services first.</Text></View>
+      <View style={styles.safetyWarning}><Ionicons name="alert-circle-outline" size={19} color={C.amber} /><Text style={styles.safetyWarningText}>Helper earnings are credited after Paystack confirms a customer payment. Withdrawals require a verified bank account and active transfer access. SMS and email also require production configuration. For immediate danger, contact local emergency services first.</Text></View>
       <AppButton label="Call official support" icon="call-outline" variant="secondary" onPress={onCallSupport} />
       <AppButton label="Message support" icon="chatbubble-ellipses-outline" variant="secondary" onPress={onContactSupport} />
       <Text style={styles.formFootnote}>These are product guidelines for the preview, not a substitute for local emergency or professional assistance.</Text>
