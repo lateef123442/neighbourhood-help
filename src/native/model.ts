@@ -33,6 +33,7 @@ export interface HelperEvidenceStatus {
 
 export interface HelperApplicationDraft {
   fullName: string;
+  specialty?: string;
   email: string;
   phone: string;
   whatsappPhone: string;

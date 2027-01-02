@@ -26,7 +26,7 @@ import {
   ServiceRequest, SERVICES, SERVICE_AREAS, LAUNCH_SERVICE_IDS, getLaunchServices, getLaunchServiceGroups, HelperEvidenceStatus, applyRemoteCatalogue, customerCanCancelRequest, customerCanConfirmCompletion, helperCanReceiveRequest, helperScheduleAllowsRequest, serviceFor, statusLabel
 } from "./src/native/model";
 import { palette as C } from "./src/native/theme";
-import { getBackendSnapshot, getCurrentAuthProfile, backendErrorMessage, isBackendNetworkError, signInCustomer, signInWithGoogle, signOutCustomer, signUpCustomer, requestPasswordReset, updateMyPassword, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, sendHelperLocationHeartbeat, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, getHelperAvailabilitySchedule, saveHelperAvailabilitySchedule, getMyCustomerWorkflows, getPublicHelperProfile, saveMyCustomerAddress, setMyCustomerAddressDefault, deleteMyCustomerAddress, updateMyCustomerProfile, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, getMyHelperSupport, createHelperSupportCase, sendHelperSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getHelperPayoutWallet, getHelperPayoutBanks, resolveHelperPayoutBankAccount, saveHelperPayoutBankAccount, withdrawHelperPayout, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
+import { getBackendSnapshot, getCurrentAuthProfile, backendErrorMessage, isBackendNetworkError, signInCustomer, signInWithGoogle, signOutCustomer, signUpCustomer, requestPasswordReset, updateMyPassword, handleAuthRedirect, createServiceRequest, getCustomerRequests, cancelCustomerRequest, getRequestPriceNegotiation, sendPriceCounterOffer, acceptNegotiatedPrice, getMyRequestChats, getRequestChat, sendRequestChatMessage, subscribeToRequestChatMessages, getMyHelperApplication, submitHelperApplication, updateApprovedHelperProfile, getMyHelperEvidence, uploadHelperEvidence, getHelperWork, setHelperAvailability, sendHelperLocationHeartbeat, startRequestLocationSharing, publishRequestLocation, stopRequestLocationSharing, getRequestLiveLocation, respondToHelperOffer, updateHelperJobStatus, confirmHelperJobCompletion, issueCustomerCompletionCode, getVerificationReviewQueue, getReviewerEvidenceLink, decideHelperApplication, getMyNotifications, markNotificationRead, markAllNotificationsRead, subscribeToMyNotifications, registerExpoPushToken, unregisterExpoPushToken, getHelperAvailabilitySchedule, saveHelperAvailabilitySchedule, getMyCustomerWorkflows, getPublicHelperProfile, saveMyCustomerAddress, setMyCustomerAddressDefault, deleteMyCustomerAddress, updateMyCustomerProfile, createCustomerReview, createCustomerSupportCase, sendCustomerSupportMessage, getMyHelperSupport, createHelperSupportCase, sendHelperSupportMessage, saveCustomerRoutine, setCustomerRoutineStatus, updateCustomerNotificationPreferences, getMyPrivacyRequests, requestMyDataExport, requestMyAccountDeletion, cancelMyPrivacyRequest, getPaystackQuote, createPaystackCheckout, verifyPaystackPayment, getHelperPayoutWallet, getHelperPayoutBanks, resolveHelperPayoutBankAccount, saveHelperPayoutBankAccount, withdrawHelperPayout, getSupportContact, getAdminOverview, getAdminSupportQueue, saveAdminService, saveAdminArea, setAdminFixedPrice, clearAdminFixedPrice, setAdminSupportPhone, createAdminServiceQuote, replyAdminSupportCase, closeAdminSupportCase, respondToServiceQuote } from "./src/native/api";
 import { EntryFlow, HelperApplicationStatusScreen } from "./src/native/EntryFlow";
 import type { CustomerEntryProfile, HelperApplicationDraft } from "./src/native/EntryFlow";
 import type { RemoteHelperWork, RemoteHelperOffer, RemoteHelperJob, RemotePriceNegotiation, RemoteRequestChat, RemoteRequestChatMessage, HelperJobStage, RemoteReviewQueue, RemoteReviewEvidence, RemoteNotification, RemoteSupportMessage, RemoteHelperSupportData, RemotePrivacyRequest, RemoteCustomerAddress, RemoteServiceArea, RemotePublicHelperProfile, PaystackCheckout, PaystackQuote, AdminOverview, AdminSupportQueue, AdminSupportMessage, HelperPayoutWallet, HelperPayoutBank } from "./src/native/api";
@@ -78,13 +78,13 @@ const CURRENT_HELPER_ID = "helper-kemi";
 
 
 function mapRemoteHelperApplication(remote: {
-  full_name: string; phone_e164: string; whatsapp_e164?: string | null;
+  full_name: string; phone_e164: string; whatsapp_e164?: string | null; specialty?: string | null;
   services: string[]; areas: string[]; availability_preference: boolean;
   submitted_at?: string | null; status: string;
   manual_nin_status?: string | null; review_due_at?: string | null; reviewer_note?: string | null;
 }, email: string, evidence: HelperEvidenceStatus[] = []): HelperApplicationDraft {
   return {
-    fullName: remote.full_name, email, phone: remote.phone_e164,
+    fullName: remote.full_name, specialty: remote.specialty ?? "Home and errands helper", email, phone: remote.phone_e164,
     whatsappPhone: remote.whatsapp_e164 ?? remote.phone_e164,
     manualNinStatus: remote.manual_nin_status ?? "pending",
     reviewDueAt: remote.review_due_at ?? null,
@@ -612,6 +612,14 @@ function NativeApp() {
   };
 
   const currentHelper = state.helperProfile ?? HELPERS.find((item) => item.id === CURRENT_HELPER_ID) ?? HELPERS[0];
+  const isApprovedHelperProfile = state.helperApplication?.remoteStatus === "approved";
+  const helperProfileForEditing: Helper = isApprovedHelperProfile && state.helperApplication ? {
+    ...currentHelper,
+    name: state.helperApplication.fullName || currentHelper.name,
+    specialty: state.helperApplication.specialty || currentHelper.specialty,
+    services: state.helperApplication.services,
+    areas: state.helperApplication.areas,
+  } : currentHelper;
   const helperOnlyAccount = helperAccountLocked || state.helperApplication?.remoteStatus === "approved";
   const helperOnlyViews: ViewId[] = ["home", "jobs", "earnings", "you", "notifications", "request-chat", "request-detail", "helper-profile-edit", "application-status", "helper-application-edit", "helper-schedule", "helper-support", "trust-safety", "privacy-data", "help-centre", "password-reset"];
   const selectedRequest = state.requests.find((item) => item.id === selectedRequestId) ?? null;
@@ -2567,7 +2575,30 @@ function NativeApp() {
       }
     }}
   />;
-  else if (view === "helper-profile-edit") body = <HelperProfileEditScreen helper={currentHelper} onBack={goBack} onSave={(profile) => { setState((previous) => ({ ...previous, helperProfile: { ...currentHelper, ...profile } })); setView("you"); Alert.alert("Work profile updated", "Your local helper preview profile has been saved."); }} />;
+  else if (view === "helper-profile-edit") body = <HelperProfileEditScreen helper={helperProfileForEditing} isLiveApproved={isApprovedHelperProfile} onBack={goBack} onSave={async (profile) => {
+    if (isApprovedHelperProfile) {
+      if (!currentAuthUserId) throw new Error("Sign in again before updating your approved helper profile.");
+      const saved = await updateApprovedHelperProfile({ fullName: profile.name, specialty: profile.specialty, services: profile.services, areas: profile.areas });
+      setState((previous) => ({
+        ...previous,
+        helperApplication: previous.helperApplication ? {
+          ...previous.helperApplication,
+          fullName: saved.full_name,
+          specialty: saved.specialty ?? profile.specialty,
+          services: saved.services,
+          areas: saved.areas,
+        } : previous.helperApplication,
+        helperProfile: { ...currentHelper, ...profile },
+      }));
+      void refreshLiveHelperWork();
+      setView("you");
+      Alert.alert("Work profile updated", "Your name, work description, services and work areas have been saved to your approved helper profile. Your updated services and coverage will be used for matching.");
+      return;
+    }
+    setState((previous) => ({ ...previous, helperProfile: { ...currentHelper, ...profile } }));
+    setView("you");
+    Alert.alert("Work profile updated", "Your local helper preview profile has been saved.");
+  }} />;
   else if (view === "application-status" && state.helperApplication) body = <HelperApplicationStatusScreen application={state.helperApplication} onBack={goBack} onEdit={() => setView("helper-application-edit")} onOpenCustomer={() => switchMode("customer")} onOpenHelperWorkspace={openApprovedHelperWorkspace} onRefresh={() => { void refreshHelperApplicationStatus(); }} />;
   else if (view === "helper-application-edit") body = <HelperApplicationEditScreen application={state.helperApplication ?? { fullName: displayPersonName(state.customerName), email: state.email, phone: state.phone, whatsappPhone: state.phone, services: [], areas: [], available: true, verificationConsent: false, status: "pending", submittedAt: new Date().toISOString() }} onBack={goBack} onSubmit={submitSignedInHelperApplication} />;
   else if (view === "helper-public-profile") body = <PublicHelperProfileScreen profile={publicHelperProfile} loading={publicHelperProfileLoading} fallbackName={selectedRequest?.helperName ?? "Your helper"} onBack={() => setView("request-detail")} />;
@@ -3661,11 +3692,13 @@ function NotificationPreferencesScreen({ preferences, onBack, onChange }: { pref
 
 
 
-function HelperProfileEditScreen({ helper, onBack, onSave }: {
+function HelperProfileEditScreen({ helper, onBack, onSave, isLiveApproved = false }: {
   helper: Helper;
   onBack: () => void;
-  onSave: (profile: Pick<Helper, "name" | "initials" | "specialty" | "services" | "areas">) => void;
+  isLiveApproved?: boolean;
+  onSave: (profile: Pick<Helper, "name" | "initials" | "specialty" | "services" | "areas">) => void | Promise<void>;
 }) {
+  const [saving, setSaving] = useState(false);
   const [name, setName] = useState(helper.name);
   const [specialty, setSpecialty] = useState(helper.specialty);
   const [services, setServices] = useState(helper.services);
@@ -3677,7 +3710,7 @@ function HelperProfileEditScreen({ helper, onBack, onSave }: {
     <BackHeader title="Edit work profile" onBack={onBack} />
     <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.subPageContent}>
       <Text style={styles.formTitle}>Keep your work profile up to date.</Text>
-      <Text style={styles.formSubtitle}>Customers see an accurate description when you're assigned. Changes here are stored only in this device preview.</Text>
+      <Text style={styles.formSubtitle}>{isLiveApproved ? "Keep your approved helper details, services and work areas up to date. Changes are saved to your account." : "Customers see an accurate description when you're assigned. Changes here are stored only in this device preview."}</Text>
       <Text style={styles.inputLabel}>Full name</Text>
       <TextInput accessibilityLabel="Helper full name" value={name} onChangeText={setName} autoCapitalize="words" placeholder="Your full name" placeholderTextColor={C.subtle} style={styles.textInput} />
       <Text style={styles.inputLabel}>What best describes your work?</Text>
@@ -3698,12 +3731,17 @@ function HelperProfileEditScreen({ helper, onBack, onSave }: {
           {selected ? <Ionicons name="checkmark-circle" size={15} color={C.primary} /> : null}
         </Pressable>;
       })}</View>
-      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>In production, changes to skills and coverage may need approval before they affect request matching. This preview updates local helper eligibility immediately.</Text></View>
-      <AppButton label="Save work profile" icon="checkmark" onPress={() => {
+      <View style={styles.noticeBox}><Ionicons name="information-circle-outline" size={18} color={C.primary} /><Text style={styles.noticeText}>{isLiveApproved ? "Saved services and work areas will be used when new jobs are matched to you. Your existing admin approval and verification status will remain unchanged." : "Changes to this sample profile are saved only in this device preview."}</Text></View>
+      <AppButton label={saving ? "Saving profile…" : "Save work profile"} icon="checkmark" loading={saving} onPress={() => {
         if (!name.trim() || !specialty.trim()) { Alert.alert("Complete your profile", "Add your name and a short work description."); return; }
         if (!services.length || !areas.length) { Alert.alert("Choose your coverage", "Select at least one service and one neighbourhood."); return; }
         const initials = name.trim().split(/\s+/).slice(0, 2).map((part: string) => part[0]).join("").toUpperCase();
-        onSave({ name: name.trim(), initials, specialty: specialty.trim(), services, areas });
+        void (async () => {
+          setSaving(true);
+          try { await onSave({ name: name.trim(), initials, specialty: specialty.trim(), services, areas }); }
+          catch (error) { Alert.alert("Profile not saved", backendErrorMessage(error, "Check your connection and try again.")); }
+          finally { setSaving(false); }
+        })();
       }} />
       <Text style={styles.formFootnote}>Approval status, photo-check status, rating and completed-job totals are not editable here.</Text>
     </ScrollView>

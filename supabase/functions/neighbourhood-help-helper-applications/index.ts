@@ -9,7 +9,7 @@ const authClient = createClient(supabaseUrl, publishableKey, { auth: { persistSe
 const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
   "Content-Type": "application/json; charset=utf-8",
   "Cache-Control": "no-store",
@@ -30,7 +30,7 @@ function isStringArray(value: unknown, min: number, max: number, itemMax: number
 
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (!["GET", "POST"].includes(request.method)) return json({ error: { code: "METHOD_NOT_ALLOWED", message: "Use GET or POST." } }, 405);
+  if (!["GET", "POST", "PATCH"].includes(request.method)) return json({ error: { code: "METHOD_NOT_ALLOWED", message: "Use GET, POST or PATCH." } }, 405);
 
   const authorization = request.headers.get("Authorization") ?? "";
   const match = /^Bearer\s+(.+)$/i.exec(authorization);
@@ -48,20 +48,22 @@ Deno.serve(async (request: Request) => {
       return json({ error: { code: "APPLICATION_LOOKUP_FAILED", message: "We could not load your helper application." } }, 503);
     }
     if (!application) return json({ data: null });
-    const [serviceResult, areaResult, evidenceResult, identityResult] = await Promise.all([
+    const [serviceResult, areaResult, evidenceResult, identityResult, helperProfileResult] = await Promise.all([
       admin.from("helper_application_services").select("service_id").eq("application_id", application.id),
       admin.from("helper_application_areas").select("area_id,areas(name)").eq("application_id", application.id),
       admin.from("verification_evidence").select("id", { count: "exact", head: true }).eq("application_id", application.id).is("deleted_at", null),
       admin.rpc("get_my_helper_identity_summary", { p_user_id: userId, p_application_id: application.id }),
+      admin.from("helper_profiles").select("specialty").eq("user_id", userId).maybeSingle(),
     ]);
-    if (serviceResult.error || areaResult.error || evidenceResult.error || identityResult.error) {
+    if (serviceResult.error || areaResult.error || evidenceResult.error || identityResult.error || helperProfileResult.error) {
       console.error("Helper application detail lookup failed", {
-        services: serviceResult.error?.code, areas: areaResult.error?.code, evidence: evidenceResult.error?.code, identity: identityResult.error?.code,
+        services: serviceResult.error?.code, areas: areaResult.error?.code, evidence: evidenceResult.error?.code, identity: identityResult.error?.code, specialty: helperProfileResult.error?.code,
       });
       return json({ error: { code: "APPLICATION_LOOKUP_FAILED", message: "We could not load all application details." } }, 503);
     }
     return json({ data: {
       ...application,
+      specialty: helperProfileResult.data?.specialty ?? "Home and errands helper",
       services: (serviceResult.data ?? []).map((row: { service_id: string }) => row.service_id),
       areas: (areaResult.data ?? []).map((row: { area_id: string; areas: { name: string } | null }) => row.areas?.name).filter(Boolean),
       evidence_count: evidenceResult.count ?? 0,
@@ -73,6 +75,41 @@ Deno.serve(async (request: Request) => {
       nin_last_viewed_at: identityResult.data?.nin_last_viewed_at ?? null,
       review_due_at: identityResult.data?.review_due_at ?? application.review_due_at ?? null,
     } });
+  }
+
+  if (request.method === "PATCH") {
+    let input: Record<string, unknown>;
+    try {
+      const raw = await request.text();
+      if (raw.length > 8192) return json({ error: { code: "PAYLOAD_TOO_LARGE", message: "The profile details are too large." } }, 413);
+      input = JSON.parse(raw) as Record<string, unknown>;
+    } catch {
+      return json({ error: { code: "INVALID_JSON", message: "The profile update must be valid JSON." } }, 400);
+    }
+    const fullName = cleanText(input.fullName, 100);
+    const specialty = cleanText(input.specialty, 120);
+    if (input.action !== "update_profile" || !fullName || fullName.length < 2 || !specialty || specialty.length < 2 ||
+        !isStringArray(input.services, 1, 20, 64) || !isStringArray(input.areas, 1, 30, 80)) {
+      return json({ error: { code: "INVALID_PROFILE_INPUT", message: "Add a valid name, work description, at least one service and at least one work area." } }, 400);
+    }
+    const { data, error } = await admin.rpc("update_approved_helper_profile", {
+      p_user_id: userId,
+      p_full_name: fullName,
+      p_specialty: specialty,
+      p_service_ids: (input.services as string[]).map((value) => value.trim()),
+      p_area_names: (input.areas as string[]).map((value) => value.trim()),
+    });
+    if (error) {
+      const message = error.message ?? "";
+      if (message.includes("HELPER_NOT_APPROVED")) return json({ error: { code: "HELPER_NOT_APPROVED", message: "Only an already-approved helper can edit this live work profile." } }, 403);
+      if (message.includes("ACTIVE_VERIFIED_ACCOUNT_REQUIRED")) return json({ error: { code: "ACCOUNT_NOT_READY", message: "Your account must be active and email-verified to update this profile." } }, 403);
+      if (message.includes("INVALID_SERVICES")) return json({ error: { code: "INVALID_SERVICES", message: "One or more selected services are no longer available." } }, 400);
+      if (message.includes("INVALID_AREAS")) return json({ error: { code: "INVALID_AREAS", message: "One or more selected work areas are no longer available." } }, 400);
+      if (message.includes("APPROVED_APPLICATION_NOT_FOUND")) return json({ error: { code: "APPLICATION_NOT_FOUND", message: "Your approved helper profile could not be found." } }, 404);
+      console.error("Approved helper profile update failed", { code: error.code, message });
+      return json({ error: { code: "PROFILE_UPDATE_FAILED", message: "We could not save your work profile. Please try again." } }, 503);
+    }
+    return json({ data }, 200);
   }
 
   let input: Record<string, unknown>;

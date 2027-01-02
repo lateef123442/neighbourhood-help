@@ -277,7 +277,7 @@ export async function cancelCustomerRequest(requestId: string): Promise<void> {
 
 
 export interface RemoteHelperApplication {
-  id: string; status: string; full_name: string; phone_e164: string;
+  id: string; status: string; full_name: string; phone_e164: string; specialty?: string;
   whatsapp_e164?: string | null; manual_nin_status?: string | null;
   review_due_at?: string | null;
   availability_preference: boolean; consent_version?: string; submitted_at?: string | null;
@@ -285,7 +285,7 @@ export interface RemoteHelperApplication {
   services: string[]; areas: string[]; evidence_count?: number; evidence_upload_enabled?: boolean;
 }
 
-async function authenticatedHelperApplicationFetch(method: "GET" | "POST", body?: unknown): Promise<unknown> {
+async function authenticatedHelperApplicationFetch(method: "GET" | "POST" | "PATCH", body?: unknown): Promise<unknown> {
   const { data, error } = await supabase.auth.getSession();
   if (error) throw error;
   const token = data.session?.access_token;
@@ -305,6 +305,16 @@ async function authenticatedHelperApplicationFetch(method: "GET" | "POST", body?
 export async function getMyHelperApplication(): Promise<RemoteHelperApplication | null> {
   const data = await authenticatedHelperApplicationFetch("GET");
   return data && typeof data === "object" ? data as RemoteHelperApplication : null;
+}
+
+export async function updateApprovedHelperProfile(input: {
+  fullName: string; specialty: string; services: string[]; areas: string[];
+}): Promise<RemoteHelperApplication> {
+  const data = await authenticatedHelperApplicationFetch("PATCH", { action: "update_profile", ...input });
+  if (!data || typeof data !== "object" || !("id" in data)) {
+    throw new Error("The server did not confirm your helper profile update.");
+  }
+  return data as RemoteHelperApplication;
 }
 
 export async function submitHelperApplication(input: {
