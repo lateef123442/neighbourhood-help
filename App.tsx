@@ -831,6 +831,36 @@ function NativeApp() {
     if (!loaded) return;
     let mounted = true;
     let unsubscribe: () => void = () => {};
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const refreshWorkspaceFromNotification = (notification: RemoteNotification) => {
+      // Request notifications are the server's realtime signal for new offers,
+      // assignments, cancellations and job progress. Refresh only after a short
+      // debounce so a burst of related events produces one API request.
+      if (!notification.kind.startsWith("request.") && !notification.kind.startsWith("chat.")) return;
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        void (async () => {
+          if (!mounted || NativeAppState.currentState !== "active") return;
+          try {
+            if (state.mode === "helper") {
+              const work = await getHelperWork();
+              if (mounted) setRemoteHelperWork(work);
+            } else {
+              const rows = await getCustomerRequests();
+              if (!mounted) return;
+              const liveRequests = rows.map(mapRemoteCustomerRequest);
+              setState((previous) => ({
+                ...previous,
+                requests: [...liveRequests, ...previous.requests.filter((item) => !/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(item.id))],
+              }));
+            }
+          } catch (error) {
+            console.warn("Realtime workspace update could not be loaded", error);
+          }
+        })();
+      }, 250);
+    };
     const connectNotifications = async () => {
       setNotificationsLoading(true);
       try {
@@ -842,6 +872,7 @@ function NativeApp() {
         unsubscribe = subscribeToMyNotifications(profile.id, (notification) => {
           if (!mounted) return;
           setRemoteNotifications((previous) => [notification, ...previous.filter((item) => item.id !== notification.id)].slice(0, 100));
+          refreshWorkspaceFromNotification(notification);
         });
       } catch (error) {
         console.warn("Could not load live notifications", error);
@@ -849,8 +880,12 @@ function NativeApp() {
       } finally { if (mounted) setNotificationsLoading(false); }
     };
     void connectNotifications();
-    return () => { mounted = false; unsubscribe(); };
-  }, [loaded, state.entryCompleted, state.email]);
+    return () => {
+      mounted = false;
+      if (refreshTimer) clearTimeout(refreshTimer);
+      unsubscribe();
+    };
+  }, [loaded, state.entryCompleted, state.email, state.mode]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -1092,10 +1127,10 @@ function NativeApp() {
       void refreshRequestChats();
     }
   }, [view, state.mode, selectedRequestId]);
-  // Keep the customer request list synchronized with server-side matching,
-  // assignment and completion updates while the Requests tab is visible.
+  // Realtime notifications update the customer workspace immediately. Keep a
+  // slower foreground refresh as a fallback for a missed or delayed event.
   useEffect(() => {
-    if (!loaded || state.mode !== "customer" || view !== "requests" || !currentAuthUserId) return;
+    if (!loaded || state.mode !== "customer" || !["home", "requests", "request-detail"].includes(view) || !currentAuthUserId) return;
     let disposed = false;
     let loading = false;
     const refresh = async () => {
@@ -1114,17 +1149,16 @@ function NativeApp() {
       } finally { loading = false; }
     };
     void refresh();
-    const timer = setInterval(() => { void refresh(); }, 20_000);
+    const timer = setInterval(() => { void refresh(); }, 60_000);
     const appState = NativeAppState.addEventListener("change", (next) => { if (next === "active") void refresh(); });
     return () => { disposed = true; clearInterval(timer); appState.remove(); };
   }, [loaded, state.mode, view, currentAuthUserId]);
 
-  // New offers and assignment changes are created server-side. Refresh the
-  // online helper workspace periodically so an offer appears without a manual
-  // pull-to-refresh or waiting for the user to open a notification.
+  // Realtime notifications refresh helper offers and active jobs immediately.
+  // Retain a slower foreground refresh in case the device misses a notification.
   useEffect(() => {
-    if (!loaded || state.mode !== "helper" || view !== "jobs"
-      || helperSessionStatus !== "ready" || remoteHelperWork?.availability_state !== "online") return;
+    if (!loaded || state.mode !== "helper" || !["home", "jobs", "requests"].includes(view)
+      || helperSessionStatus !== "ready") return;
     let disposed = false;
     let loading = false;
     const refresh = async () => {
@@ -1137,10 +1171,10 @@ function NativeApp() {
         console.warn("Live helper offers refresh failed", error);
       } finally { loading = false; }
     };
-    const timer = setInterval(() => { void refresh(); }, 15_000);
+    const timer = setInterval(() => { void refresh(); }, 60_000);
     const appState = NativeAppState.addEventListener("change", (next) => { if (next === "active") void refresh(); });
     return () => { disposed = true; clearInterval(timer); appState.remove(); };
-  }, [loaded, state.mode, view, helperSessionStatus, remoteHelperWork?.availability_state, currentAuthUserId]);
+  }, [loaded, state.mode, view, helperSessionStatus, currentAuthUserId]);
 
   useEffect(() => {
     let mounted = true;
