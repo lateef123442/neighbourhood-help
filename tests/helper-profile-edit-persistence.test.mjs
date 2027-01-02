@@ -10,7 +10,7 @@ const migration = read("supabase/migrations/20270102115614_helper_self_service_p
 
 test("approved helper edit screen is initialized from the approved remote profile", () => {
   assert.match(app, /helperProfileForEditing: Helper = isApprovedHelperProfile/);
-  assert.match(app, /services: state\.helperApplication\.services/);
+  assert.match(app, /services: state\.helperApplication\.services\.filter\(\(serviceId\) => LAUNCH_SERVICE_IDS\.has\(serviceId\)\)/);
   assert.match(app, /areas: state\.helperApplication\.areas/);
 });
 

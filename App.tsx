@@ -617,7 +617,7 @@ function NativeApp() {
     ...currentHelper,
     name: state.helperApplication.fullName || currentHelper.name,
     specialty: state.helperApplication.specialty || currentHelper.specialty,
-    services: state.helperApplication.services,
+    services: state.helperApplication.services.filter((serviceId) => LAUNCH_SERVICE_IDS.has(serviceId)),
     areas: state.helperApplication.areas,
   } : currentHelper;
   const helperOnlyAccount = helperAccountLocked || state.helperApplication?.remoteStatus === "approved";
